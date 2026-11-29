@@ -54,6 +54,10 @@
 
 ```text
 .
+├── .github/workflows      # 部署与评测 Workflow（main 触发部署）
+├── anki-visualizer        # Anki 卡片数据可视化小工具（Python + 静态页）
+├── docs                   # Agent 方案调研与设计文档
+├── scripts/acceptance     # 验收脚本（PowerShell）
 ├── zhiguang_be
 │   ├── docs               # 后端接口文档与 SQL
 │   ├── scripts
