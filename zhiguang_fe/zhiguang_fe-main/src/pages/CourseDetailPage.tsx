@@ -505,11 +505,11 @@ const CourseDetailPage = () => {
                     <p>
                       {tokens?.accessToken
                         ? "仅“公开”知文支持问答，这篇知文暂时无法提问。"
-                        : "登录后，可以让 AI 帮你快速读懂这篇知文。"}
+                        : "AI 助手可以帮你快速读懂这篇知文，需要先登录。"}
                     </p>
                     {!tokens?.accessToken ? (
-                      <button type="button" className={styles.ragLogin} onClick={goLogin}>
-                        登录后提问
+                      <button type="button" className={styles.ragLoginLink} onClick={goLogin}>
+                        登录后可用 ↗
                       </button>
                     ) : null}
                   </div>
