@@ -100,6 +100,19 @@ export async function apiFetch<TResponse>(path: string, options: ApiFetchOptions
       }
     }
     const fallbackMessage = response.status === 401 ? "登录已过期，请重新登录" : `请求失败：${response.status}`;
+
+    // 令牌失效统一处理：清掉本地登录态并回登录页（登录接口自身的 401 交给页面展示）
+    if (response.status === 401 && !path.startsWith("/api/v1/auth/") && typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem("zhiguang_auth_tokens");
+        window.localStorage.removeItem("zhiguang_current_user");
+      } catch {
+        // 忽略存储异常
+      }
+      if (!window.location.pathname.startsWith("/login")) {
+        window.location.replace("/login");
+      }
+    }
     const message = typeof errorData === "object" && errorData !== null && "message" in errorData
       ? (errorData as { message: string }).message
       : rawText || fallbackMessage;
