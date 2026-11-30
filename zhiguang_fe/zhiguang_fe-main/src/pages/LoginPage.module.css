@@ -282,6 +282,8 @@
 
 .providerButton {
   flex: 1 1 42%;
+  min-width: 140px;
+  min-height: 44px;
 }
 
 .error {
@@ -311,5 +313,20 @@
   .oauthRow {
     flex-direction: column;
     gap: 10px;
+  }
+
+  /* 竖排时 flex 的 basis 会变成高度，必须显式给尺寸，否则按钮会被压得很小 */
+  .providerButton {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    height: 48px;
+    font-size: 15px;
+    gap: 10px;
+  }
+
+  .providerButton svg {
+    width: 20px;
+    height: 20px;
   }
 }
