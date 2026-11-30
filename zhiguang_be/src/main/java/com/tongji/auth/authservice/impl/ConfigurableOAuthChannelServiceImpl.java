@@ -1,8 +1,9 @@
-package com.tongji.auth.oauth;
+package com.tongji.auth.authservice.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tongji.auth.authservice.OAuthChannelService;
+import com.tongji.auth.config.OAuthProviderProperties;
 import com.tongji.auth.pojo.cmd.LoginCommand;
 import com.tongji.auth.pojo.dto.LoginSuccess;
 import com.tongji.common.exception.BusinessException;
@@ -39,7 +40,7 @@ import java.util.concurrent.TimeUnit;
  * 特殊流程（如校园 PKCE + id_token 验签）仍保留各自的实现，不受影响。
  */
 @Slf4j
-public class ConfigurableOAuthChannelService implements OAuthChannelService {
+public class ConfigurableOAuthChannelServiceImpl implements OAuthChannelService {
 
     private static final String STATE_KEY_PREFIX = "oauth:state:";
     private static final long STATE_TTL_MINUTES = 10;
@@ -57,7 +58,7 @@ public class ConfigurableOAuthChannelService implements OAuthChannelService {
             .build();
     private final SecureRandom secureRandom = new SecureRandom();
 
-    public ConfigurableOAuthChannelService(String type,
+    public ConfigurableOAuthChannelServiceImpl(String type,
                                            OAuthProviderProperties.Provider config,
                                            UserService userService,
                                            UserIdentityService userIdentityService,

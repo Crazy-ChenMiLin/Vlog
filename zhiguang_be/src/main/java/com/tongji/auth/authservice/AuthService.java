@@ -17,7 +17,7 @@ import com.tongji.auth.pojo.dto.ClientInfo;
 import com.tongji.auth.enums.IdentifierType;
 import com.tongji.auth.pojo.cmd.LoginCommand;
 import com.tongji.auth.pojo.dto.LoginSuccess;
-import com.tongji.auth.oauth.OAuthChannelRegistry;
+import com.tongji.auth.authservice.OAuthChannelRegistry;
 import com.tongji.auth.tokenservice.JwtService;
 import com.tongji.auth.tokenservice.RefreshTokenStore;
 import com.tongji.auth.tokenservice.TokenPair;

@@ -6,9 +6,27 @@
 | 类型 | 谁来实现 | 适用场景 |
 | --- | --- | --- |
 | 代码实现 | `authservice/impl/*`（如校园 PKCE） | 流程特殊：PKCE、id_token 验签、多步换取 |
-| 配置驱动 | `auth.oauth.providers.<key>` | 标准 OAuth2 / OIDC：授权码 → token → 用户信息 |
+| 配置驱动 | `authservice/impl/ConfigurableOAuthChannelServiceImpl` + `auth.oauth.providers.<key>` | 标准 OAuth2 / OIDC：授权码 → token → 用户信息 |
 
-配置驱动的渠道由 `ConfigurableOAuthChannelService` 统一处理，官方 GitHub 与 Cloudflare Access 都走这条路。
+配置驱动的渠道由 `ConfigurableOAuthChannelServiceImpl` 统一处理，GitHub、Cloudflare Access、Google 都走这条路。
+
+包结构（接口与实现分离）：
+
+```text
+auth/
+├── authservice/
+│   ├── LoginChannelService.java        # 策略接口
+│   ├── OAuthChannelService.java        # 子接口：额外提供授权链接
+│   ├── OAuthChannelRegistry.java       # 注册表接口
+│   └── impl/
+│       ├── PasswordLoginChannelServiceImpl.java
+│       ├── CampusLoginChannelServiceImpl.java
+│       ├── ConfigurableOAuthChannelServiceImpl.java
+│       └── OAuthChannelRegistryImpl.java
+├── config/OAuthProviderProperties.java # 渠道配置模型
+├── pojo/dto/RemoteOAuthUser.java       # 渠道无关的用户信息 DTO
+└── api/OAuthController.java            # 通用接口
+```
 
 ## 一、新增一家登录方式（以 QQ 为例）
 
