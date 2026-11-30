@@ -54,6 +54,8 @@ const LikeFavBar = ({
   const [particles, setParticles] = useState<Particle[]>([]);
   const [likePop, setLikePop] = useState(false);
   const [countBump, setCountBump] = useState(false);
+  const [favPop, setFavPop] = useState(false);
+  const [favBump, setFavBump] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -113,6 +115,16 @@ const LikeFavBar = ({
     });
   }, []);
 
+  // 收藏弹跳：与点赞同样的“移除再添加”技巧，保证连续点击也能重放动画
+  const triggerFavPop = useCallback(() => {
+    setFavPop(false);
+    setFavBump(false);
+    requestAnimationFrame(() => {
+      setFavPop(true);
+      setFavBump(true);
+    });
+  }, []);
+
   const mustLogin = () => {
     navigate("/login", { state: { from: location.pathname } });
   };
@@ -125,22 +137,26 @@ const LikeFavBar = ({
       return;
     }
     if (loadingLike) return;
+
+    // 乐观更新：先把视觉状态改掉，再让请求在后台跑，手感与网络延迟无关
+    const next = !liked;
+    setLiked(next);
+    setLikeCount((c) => Math.max(0, c + (next ? 1 : -1)));
+    if (next) spawnHearts();
     setLoadingLike(true);
     try {
-      if (!liked) {
-        const resp = await knowpostService.like(entityId, tokens.accessToken, entityType);
+      const resp = next
+        ? await knowpostService.like(entityId, tokens.accessToken, entityType)
+        : await knowpostService.unlike(entityId, tokens.accessToken, entityType);
+      // 服务端纠偏：本地状态和返回值不一致时以服务端为准
+      if (typeof resp.liked === "boolean" && resp.liked !== next) {
         setLiked(resp.liked);
-        if (resp.changed && resp.liked) {
-          setLikeCount((c) => c + 1);
-          spawnHearts();
-        }
-      } else {
-        const resp = await knowpostService.unlike(entityId, tokens.accessToken, entityType);
-        setLiked(resp.liked);
-        if (resp.changed && !resp.liked) setLikeCount((c) => Math.max(0, c - 1));
+        setLikeCount((c) => Math.max(0, c + (resp.liked ? 1 : -1)));
       }
     } catch {
-      // 可选：提示错误
+      // 失败回滚
+      setLiked(!next);
+      setLikeCount((c) => Math.max(0, c + (next ? -1 : 1)));
     } finally {
       setLoadingLike(false);
     }
@@ -154,19 +170,23 @@ const LikeFavBar = ({
       return;
     }
     if (loadingFav) return;
+
+    const next = !faved;
+    setFaved(next);
+    setFavCount((c) => Math.max(0, c + (next ? 1 : -1)));
+    if (next) triggerFavPop();
     setLoadingFav(true);
     try {
-      if (!faved) {
-        const resp = await knowpostService.fav(entityId, tokens.accessToken, entityType);
+      const resp = next
+        ? await knowpostService.fav(entityId, tokens.accessToken, entityType)
+        : await knowpostService.unfav(entityId, tokens.accessToken, entityType);
+      if (typeof resp.faved === "boolean" && resp.faved !== next) {
         setFaved(resp.faved);
-        if (resp.changed && resp.faved) setFavCount((c) => c + 1);
-      } else {
-        const resp = await knowpostService.unfav(entityId, tokens.accessToken, entityType);
-        setFaved(resp.faved);
-        if (resp.changed && !resp.faved) setFavCount((c) => Math.max(0, c - 1));
+        setFavCount((c) => Math.max(0, c + (resp.faved ? 1 : -1)));
       }
     } catch {
-      // 可选：提示错误
+      setFaved(!next);
+      setFavCount((c) => Math.max(0, c + (next ? -1 : 1)));
     } finally {
       setLoadingFav(false);
     }
@@ -221,13 +241,13 @@ const LikeFavBar = ({
       </div>
       <button
         type="button"
-        className={`${styles.btn} ${faved ? styles.faved : ""} ${loadingFav ? styles.disabled : ""}`}
+        className={`${styles.btn} ${styles.favBtn} ${faved ? styles.faved : ""} ${favPop ? styles.pop : ""} ${loadingFav ? styles.disabled : ""}`}
         onClick={onFavClick}
         aria-pressed={faved}
         aria-label={faved ? "取消收藏" : "收藏"}
       >
         <BookmarkIcon width={iconSize} height={iconSize} />
-        <span className={styles.count}>{favCount}</span>
+        <span className={`${styles.count} ${favBump ? styles.bump : ""}`}>{favCount}</span>
       </button>
     </div>
   );
