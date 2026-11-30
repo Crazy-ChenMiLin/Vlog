@@ -130,19 +130,16 @@ public class ConfigurableOAuthChannelServiceImpl implements OAuthChannelService 
         String email = resolveField(profile, config.getUser().getEmail());
         String avatar = resolveField(profile, config.getUser().getAvatar());
 
-        String finalRawJson = rawJson;
         User user = userIdentityService.resolveUser(type, openId, unionId, rawJson,
-                () -> buildUser(nickname, email, avatar));
+                () -> buildUser(nickname, avatar, emailAvailable(email) ? email : null));
 
         boolean changed = false;
         if (isBlankNickname(user.getNickname()) && StringUtils.hasText(nickname)) {
             user.setNickname(nickname);
             changed = true;
         }
-        if (!StringUtils.hasText(user.getEmail()) && StringUtils.hasText(email)) {
-            user.setEmail(email);
-            changed = true;
-        }
+        // 邮箱是唯一键，且 updateProfile 不更新 email 列：只在建号时写入可用邮箱，
+        // 老用户保持原样，避免与已存在的本地邮箱账号冲突。
         if (!StringUtils.hasText(user.getAvatar()) && StringUtils.hasText(avatar)) {
             user.setAvatar(avatar);
             changed = true;
@@ -158,21 +155,28 @@ public class ConfigurableOAuthChannelServiceImpl implements OAuthChannelService 
         String auditChannel = StringUtils.hasText(config.getAuditChannel())
                 ? config.getAuditChannel()
                 : type.toUpperCase();
-        log.debug("[{}] 登录成功 userId={} openId={} raw={}", type, user.getId(), openId, finalRawJson.length());
+        log.debug("[{}] 登录成功 userId={} openId={}", type, user.getId(), openId);
         return new LoginSuccess(user, auditName, auditChannel);
     }
 
-    private User buildUser(String nickname, String email, String avatar) {
+    private User buildUser(String nickname, String avatar, String email) {
         User.UserBuilder builder = User.builder()
                 .nickname(StringUtils.hasText(nickname) ? nickname : "知光用户" + UUID.randomUUID().toString().substring(0, 8))
                 .tagsJson("[]");
-        if (StringUtils.hasText(email)) {
-            builder.email(email);
-        }
         if (StringUtils.hasText(avatar)) {
             builder.avatar(avatar);
         }
+        if (StringUtils.hasText(email)) {
+            builder.email(email);
+        }
         return userService.createUser(builder.build());
+    }
+
+    /**
+     * 第三方返回的邮箱是否还能安全写入：格式非空且未被其它本地账号占用。
+     */
+    private boolean emailAvailable(String email) {
+        return StringUtils.hasText(email) && userService.findByEmail(email).isEmpty();
     }
 
     private boolean isBlankNickname(String nickname) {
