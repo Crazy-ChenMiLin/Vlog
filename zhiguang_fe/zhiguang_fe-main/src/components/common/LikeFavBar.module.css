@@ -30,8 +30,8 @@
 
 .btn:hover { color: var(--color-text-strong); }
 
-.liked { color: var(--color-danger); }
-.faved { color: var(--color-primary-strong); }
+.liked { color: #ff2d55; }
+.faved { color: #f5a623; }
 
 .count {
   min-width: 10px;
@@ -105,7 +105,7 @@
 
 @keyframes favFlash {
   0% { transform: translateY(0) scale(1); }
-  45% { transform: translateY(-3px) scale(1.25); color: var(--color-primary-strong); }
+  45% { transform: translateY(-3px) scale(1.25); color: #f5a623; }
   100% { transform: translateY(0) scale(1); }
 }
 
