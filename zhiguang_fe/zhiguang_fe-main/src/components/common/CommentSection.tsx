@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { commentService } from "@/services/commentService";
 import type { CommentItem } from "@/types/comment";
+import { ChatBubbleIcon } from "@/components/icons/Icon";
 import styles from "./CommentSection.module.css";
 
 type CommentSectionProps = {
@@ -43,14 +44,18 @@ const CommentSection = ({ postId }: CommentSectionProps) => {
   }, [postId]);
 
   useEffect(() => {
-    loadPage(1, false);
+    void loadPage(1, false);
   }, [loadPage]);
+
+  const goLogin = () => {
+    navigate("/login", { state: { from: window.location.pathname } });
+  };
 
   const handleSubmit = async () => {
     const text = input.trim();
-    if (!text) return;
+    if (!text || submitting) return;
     if (!tokens?.accessToken) {
-      navigate("/login", { state: { from: window.location.pathname } });
+      goLogin();
       return;
     }
     setSubmitting(true);
@@ -66,9 +71,16 @@ const CommentSection = ({ postId }: CommentSectionProps) => {
     }
   };
 
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+      event.preventDefault();
+      void handleSubmit();
+    }
+  };
+
   const handleLoadMore = () => {
     if (!loading && hasMore) {
-      loadPage(page + 1, true);
+      void loadPage(page + 1, true);
     }
   };
 
@@ -78,45 +90,85 @@ const CommentSection = ({ postId }: CommentSectionProps) => {
         month: "numeric",
         day: "numeric",
         hour: "2-digit",
-        minute: "2-digit",
+        minute: "2-digit"
       });
     } catch {
       return iso;
     }
   };
 
-  return (
-    <section className={styles.section}>
-      <h3 className={styles.title}>评论 ({comments.length})</h3>
+  const countLabel = hasMore ? `${comments.length}+` : String(comments.length);
 
-      <div className={styles.inputBox}>
-        <textarea
-          className={styles.textarea}
-          placeholder={tokens?.accessToken ? "写下你的评论…" : "请先登录后评论"}
-          value={input}
-          onChange={e => setInput(e.target.value)}
-          maxLength={1024}
-          rows={3}
-          disabled={submitting}
-        />
-        <div className={styles.inputFooter}>
-          <span className={styles.charCount}>{input.length}/1024</span>
-          <button
-            type="button"
-            className={styles.submitBtn}
-            onClick={handleSubmit}
-            disabled={submitting || !input.trim()}
-          >
-            {submitting ? "发送中…" : "发表评论"}
-          </button>
-        </div>
+  return (
+    <section className={styles.section} aria-labelledby="comment-section-title">
+      <div className={styles.heading}>
+        <h3 id="comment-section-title" className={styles.title}>评论</h3>
+        <span className={styles.count}>{countLabel}</span>
       </div>
 
-      {error ? <div className={styles.error}>{error}</div> : null}
+      {tokens?.accessToken ? (
+        <div className={styles.composer}>
+          <div className={styles.composerAvatar} aria-hidden="true">
+            {user?.avatar ? (
+              <img src={user.avatar} alt="" />
+            ) : (
+              <span>{user?.nickname?.trim().charAt(0).toUpperCase() || "我"}</span>
+            )}
+          </div>
+          <div className={styles.composerBox}>
+            <textarea
+              className={styles.textarea}
+              placeholder="写下你的评论，分享你的看法…"
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              maxLength={1024}
+              rows={3}
+              disabled={submitting}
+              aria-label="评论内容"
+            />
+            <div className={styles.inputFooter}>
+              <span className={styles.charCount}>{input.length}/1024</span>
+              <div className={styles.footerRight}>
+                <span className={styles.shortcut}>Ctrl + Enter 发送</span>
+                <button
+                  type="button"
+                  className={styles.submitBtn}
+                  onClick={() => void handleSubmit()}
+                  disabled={submitting || !input.trim()}
+                >
+                  {submitting ? "发送中…" : "发表评论"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className={styles.loginPrompt}>
+          <span className={styles.loginIcon} aria-hidden="true">
+            <ChatBubbleIcon width={20} height={20} />
+          </span>
+          <div className={styles.loginText}>
+            <p>登录后参与讨论</p>
+            <span>说说你的看法，和作者一起交流</span>
+          </div>
+          <button type="button" className={styles.loginButton} onClick={goLogin}>
+            去登录
+          </button>
+        </div>
+      )}
+
+      {error ? <div className={styles.error} role="alert">{error}</div> : null}
 
       <div className={styles.list} ref={listEndRef}>
-        {comments.length === 0 && !loading ? (
-          <div className={styles.empty}>还没有评论，来说点什么吧</div>
+        {loading && comments.length === 0 ? (
+          <div className={styles.loading}>正在加载评论…</div>
+        ) : null}
+        {!loading && comments.length === 0 ? (
+          <div className={styles.empty}>
+            <ChatBubbleIcon width={26} height={26} />
+            <p>还没有评论，来留下第一条想法吧</p>
+          </div>
         ) : null}
         {comments.map(c => (
           <div key={c.id} className={styles.comment}>
@@ -132,7 +184,7 @@ const CommentSection = ({ postId }: CommentSectionProps) => {
             <div className={styles.commentBody}>
               <div className={styles.commentMeta}>
                 <span className={styles.nickname}>{c.nickname}</span>
-                {user && user.id === c.userId ? (
+                {user && String(user.id) === String(c.userId) ? (
                   <span className={styles.selfBadge}>我</span>
                 ) : null}
                 <span className={styles.time}>{formatTime(c.createTime)}</span>
@@ -150,7 +202,7 @@ const CommentSection = ({ postId }: CommentSectionProps) => {
           onClick={handleLoadMore}
           disabled={loading}
         >
-          {loading ? "加载中…" : "加载更多"}
+          {loading ? "加载中…" : "加载更多评论"}
         </button>
       ) : null}
     </section>

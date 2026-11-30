@@ -1,48 +1,99 @@
 .section {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
+}
+
+.heading {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
 }
 
 .title {
-  font-size: 18px;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
   font-weight: 700;
   color: var(--color-text-strong);
-  margin: 0;
 }
 
-.inputBox {
+.count {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(83, 75, 64, 0.06);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ===== 已登录：输入区 ===== */
+
+.composer {
+  display: flex;
+  gap: 12px;
+}
+
+.composerAvatar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #d56d3a 0%, #9f4823 100%);
+  color: #fff7ec;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.composerAvatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.composerBox {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  background: var(--color-surface-soft);
-  border-radius: 16px;
+  gap: 10px;
   padding: 14px 16px;
+  border: 1px solid var(--color-border-soft);
+  border-radius: 18px;
+  background: #fffdf8;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.composerBox:focus-within {
+  border-color: rgba(195, 95, 47, 0.4);
+  box-shadow: 0 0 0 4px rgba(195, 95, 47, 0.07);
 }
 
 .textarea {
   width: 100%;
-  min-height: 64px;
-  resize: vertical;
-  border: 1px solid var(--color-border-soft);
-  border-radius: 12px;
-  padding: 10px 12px;
-  font-size: 14px;
-  line-height: 1.6;
+  min-height: 76px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--color-text);
-  background: var(--color-surface);
+  font-size: 14.5px;
+  line-height: 1.7;
+  resize: vertical;
   outline: none;
-  box-sizing: border-box;
 }
 
-.textarea:focus {
-  border-color: var(--color-primary);
+.textarea::placeholder {
+  color: #9c958a;
 }
 
 .inputFooter {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
 }
 
 .charCount {
@@ -50,71 +101,178 @@
   color: var(--color-text-muted);
 }
 
+.footerRight {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shortcut {
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+  opacity: 0.8;
+}
+
 .submitBtn {
-  border: none;
+  padding: 8px 18px;
+  border: 0;
   border-radius: 999px;
-  padding: 8px 20px;
-  font-size: 14px;
-  font-weight: 600;
   background: var(--color-primary);
   color: #fff;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
-  transition: opacity 120ms ease;
+  transition: background 0.16s ease;
 }
 
 .submitBtn:hover:not(:disabled) {
-  opacity: 0.88;
+  background: var(--color-primary-strong);
 }
 
 .submitBtn:disabled {
-  opacity: 0.4;
+  background: var(--color-secondary);
+  color: var(--color-text-muted);
   cursor: not-allowed;
 }
 
+/* ===== 未登录提示 ===== */
+
+.loginPrompt {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  border: 1px dashed rgba(83, 75, 64, 0.2);
+  border-radius: 18px;
+  background: rgba(255, 253, 247, 0.6);
+}
+
+.loginIcon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: rgba(195, 95, 47, 0.08);
+  color: var(--color-primary);
+}
+
+.loginText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.loginText p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+
+.loginText span {
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+
+.loginButton {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 8px 16px;
+  border: 1px solid rgba(195, 95, 47, 0.3);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--color-primary-strong);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.loginButton:hover {
+  background: #fff;
+  border-color: var(--color-primary);
+}
+
+/* ===== 列表 ===== */
+
 .error {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(180, 63, 53, 0.06);
   color: var(--color-danger);
+  font-size: 13px;
+}
+
+.loading {
+  padding: 20px 0;
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+  text-align: center;
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 26px 12px 10px;
+  color: var(--color-text-muted);
+}
+
+.empty svg {
+  width: 19px;
+  height: 19px;
+  opacity: 0.65;
+  color: var(--color-primary);
+}
+
+.empty p {
+  margin: 0;
   font-size: 13px;
 }
 
 .list {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-.empty {
-  color: var(--color-text-muted);
-  font-size: 14px;
-  text-align: center;
-  padding: 24px 0;
 }
 
 .comment {
   display: flex;
-  gap: 12px;
+  gap: 14px;
+  padding: 18px 0;
+  border-top: 1px solid var(--color-border-soft);
+}
+
+.comment:first-of-type {
+  border-top: 0;
+  padding-top: 4px;
 }
 
 .avatarWrap {
   flex-shrink: 0;
 }
 
+.avatar,
+.avatarFallback {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+}
+
 .avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 999px;
   object-fit: cover;
 }
 
 .avatarFallback {
-  width: 36px;
-  height: 36px;
-  border-radius: 999px;
   display: grid;
   place-items: center;
-  background: linear-gradient(135deg, #ffb36c 0%, #ff9250 100%);
-  color: #fff;
+  background: linear-gradient(135deg, #e9dfd2 0%, #ddd0bd 100%);
+  color: var(--color-primary-strong);
+  font-size: 15px;
   font-weight: 700;
-  font-size: 16px;
 }
 
 .commentBody {
@@ -125,32 +283,34 @@
 .commentMeta {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 4px;
+  margin-bottom: 5px;
 }
 
 .nickname {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--color-text-strong);
 }
 
 .selfBadge {
-  font-size: 11px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--color-primary-light, var(--color-primary));
-  color: #fff;
+  background: rgba(195, 95, 47, 0.12);
+  color: var(--color-primary-strong);
+  font-size: 10.5px;
+  font-weight: 600;
 }
 
 .time {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--color-text-muted);
 }
 
 .commentContent {
   font-size: 14px;
-  line-height: 1.7;
+  line-height: 1.75;
   color: var(--color-text);
   word-break: break-word;
   white-space: pre-wrap;
@@ -158,22 +318,49 @@
 
 .loadMore {
   align-self: center;
+  padding: 8px 24px;
   border: 1px solid var(--color-border);
   border-radius: 999px;
-  padding: 8px 24px;
-  font-size: 14px;
-  color: var(--color-text-muted);
   background: transparent;
+  color: var(--color-text-muted);
+  font-size: 13px;
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: border-color 0.16s ease, color 0.16s ease;
 }
 
 .loadMore:hover:not(:disabled) {
   border-color: var(--color-primary);
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
 }
 
 .loadMore:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .shortcut {
+    display: none;
+  }
+
+  .composer {
+    gap: 10px;
+  }
+
+  .composerAvatar {
+    display: none;
+  }
+
+  .loginPrompt {
+    flex-wrap: wrap;
+    padding: 16px;
+  }
+
+  .loginButton {
+    margin-left: 52px;
+  }
+
+  .comment {
+    gap: 10px;
+  }
 }
