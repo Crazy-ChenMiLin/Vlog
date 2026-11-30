@@ -95,6 +95,16 @@ public class CampusLoginChannelServiceImpl implements OAuthChannelService {
     }
 
     @Override
+    public String getDisplayName() {
+        return "校园账号登录";
+    }
+
+    @Override
+    public String getIcon() {
+        return "campus";
+    }
+
+    @Override
     public String getLoginUrl() {
         String state = generateRandomState();
         String codeVerifier = generateCodeVerifier();

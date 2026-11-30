@@ -91,3 +91,26 @@ export type ErrorResponse = {
   path?: string;
   timestamp?: string;
 };
+
+// ===== 通用 OAuth 渠道 =====
+
+/** 已启用的第三方登录渠道 */
+export type OAuthProvider = {
+  type: string;
+  name: string;
+  icon?: string;
+};
+
+/** GET /api/v1/auth/oauth/providers */
+export type OAuthProvidersResponse = {
+  code: number;
+  message?: string;
+  providers: OAuthProvider[];
+};
+
+/** GET /api/v1/auth/oauth/{provider}/login-url */
+export type OAuthLoginUrlResponse = {
+  code: number;
+  message?: string;
+  loginUrl: string;
+};

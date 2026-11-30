@@ -14,4 +14,18 @@ public interface OAuthChannelService extends LoginChannelService {
      * @return 授权页完整 URL。
      */
     String getLoginUrl();
+
+    /**
+     * 前端按钮显示名，默认用渠道 key。
+     */
+    default String getDisplayName() {
+        return getType();
+    }
+
+    /**
+     * 前端图标标识，默认用渠道 key。
+     */
+    default String getIcon() {
+        return getType();
+    }
 }

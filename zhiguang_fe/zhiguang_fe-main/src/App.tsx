@@ -11,6 +11,7 @@ import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import GitHubCallbackPage from "./pages/GitHubCallbackPage";
 import CampusCallbackPage from "./pages/CampusCallbackPage";
+import OAuthCallbackPage from "./pages/OAuthCallbackPage";
 
 import VipPage from "./pages/VipPage";
 
@@ -30,6 +31,7 @@ function App() {
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/callback" element={<GitHubCallbackPage />} />
       <Route path="/callback/campus" element={<CampusCallbackPage />} />
+      <Route path="/oauth/callback/:provider" element={<OAuthCallbackPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

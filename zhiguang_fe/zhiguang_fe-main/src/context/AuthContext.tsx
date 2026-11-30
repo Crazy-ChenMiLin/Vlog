@@ -30,6 +30,7 @@ type AuthContextValue = {
   login: (payload: LoginRequest) => Promise<void>;
   loginWithGitHubCode: (code: string) => Promise<void>;
   loginWithCampusCode: (code: string, state: string) => Promise<void>;
+  loginWithOAuth: (provider: string, code: string, state: string | null) => Promise<void>;
   register: (payload: RegisterRequest) => Promise<AuthenticatedUser>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -188,6 +189,19 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     [fetchUser]
   );
 
+  const loginWithOAuth = useCallback(
+    async (provider: string, code: string, state: string | null) => {
+      const response = await authService.oauthCallback(provider, code, state);
+      const nextTokens = toTokens(response.token);
+      setTokens(nextTokens);
+      persistTokens(nextTokens);
+      setUser(response.user);
+      persistUser(response.user);
+      await fetchUser(nextTokens.accessToken);
+    },
+    [fetchUser]
+  );
+
   const register = useCallback(async (payload: RegisterRequest) => {
     const result = await authService.register(payload);
     // 注册成功后直接登录：写入令牌与用户信息
@@ -256,12 +270,13 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       login,
       loginWithGitHubCode,
       loginWithCampusCode,
+      loginWithOAuth,
       register,
       logout,
       refresh,
       reloadUser
     }),
-    [user, tokens, isLoading, login, loginWithGitHubCode, loginWithCampusCode, register, logout, refresh, reloadUser]
+    [user, tokens, isLoading, login, loginWithGitHubCode, loginWithCampusCode, loginWithOAuth, register, logout, refresh, reloadUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -275,6 +275,15 @@
   color: var(--color-text-strong);
 }
 
+/* 由后端渠道配置驱动的按钮：与 githubButton 视觉一致，支持多行排列 */
+.oauthRowDynamic {
+  flex-wrap: wrap;
+}
+
+.providerButton {
+  flex: 1 1 42%;
+}
+
 .error {
   padding: 10px 14px;
   border-radius: 12px;
