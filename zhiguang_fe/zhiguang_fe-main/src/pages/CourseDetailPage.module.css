@@ -657,6 +657,23 @@
   background: var(--color-primary-strong);
 }
 
+/* 登录入口文字链：同页已有评论区的「去登录」主按钮，这里用弱化样式避免两个 CTA 打架 */
+.ragLoginLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ragLoginLink:hover {
+  color: var(--color-primary-strong);
+}
+
 .caret {
   display: inline-block;
   width: 2px;
