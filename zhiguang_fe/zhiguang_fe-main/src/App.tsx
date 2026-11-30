@@ -12,6 +12,7 @@ import RegisterPage from "./pages/RegisterPage";
 import GitHubCallbackPage from "./pages/GitHubCallbackPage";
 import CampusCallbackPage from "./pages/CampusCallbackPage";
 import OAuthCallbackPage from "./pages/OAuthCallbackPage";
+import RequireAuth from "./components/RequireAuth";
 
 import VipPage from "./pages/VipPage";
 
@@ -20,11 +21,11 @@ function App() {
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/search" element={<SearchPage />} />
-      <Route path="/create" element={<CreatePage />} />
+      <Route path="/create" element={<RequireAuth><CreatePage /></RequireAuth>} />
       <Route path="/learn" element={<LearningPage />} />
       <Route path="/sites" element={<SitesPage />} />
-      <Route path="/profile" element={<ProfilePage />} />
-      <Route path="/profile/edit" element={<EditProfilePage />} />
+      <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
+      <Route path="/profile/edit" element={<RequireAuth><EditProfilePage /></RequireAuth>} />
       <Route path="/post/:id" element={<CourseDetailPage />} />
       <Route path="/vip" element={<VipPage />} />
       <Route path="/login" element={<LoginPage />} />
