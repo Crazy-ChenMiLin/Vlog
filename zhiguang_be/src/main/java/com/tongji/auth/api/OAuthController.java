@@ -2,7 +2,7 @@ package com.tongji.auth.api;
 
 import com.tongji.auth.authservice.AuthService;
 import com.tongji.auth.authservice.OAuthChannelService;
-import com.tongji.auth.oauth.OAuthChannelRegistry;
+import com.tongji.auth.authservice.OAuthChannelRegistry;
 import com.tongji.auth.pojo.cmd.LoginCommand;
 import com.tongji.auth.pojo.response.AuthResponse;
 import com.tongji.auth.pojo.response.OAuthLoginUrlResponse;

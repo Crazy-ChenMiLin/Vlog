@@ -1,4 +1,4 @@
-package com.tongji.auth.oauth;
+package com.tongji.auth.pojo.dto;
 
 /**
  * 第三方登录返回的用户信息（与具体渠道无关）。

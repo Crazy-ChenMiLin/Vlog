@@ -1,7 +1,9 @@
-package com.tongji.auth.oauth;
+package com.tongji.auth.authservice.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tongji.auth.authservice.OAuthChannelRegistry;
 import com.tongji.auth.authservice.OAuthChannelService;
+import com.tongji.auth.config.OAuthProviderProperties;
 import com.tongji.user.service.UserIdentityService;
 import com.tongji.user.service.UserService;
 import lombok.extern.slf4j.Slf4j;
@@ -15,7 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * 登录渠道注册表。
+ * 登录渠道注册表实现。
  * <p>
  * 两类渠道合并成一个按 key 索引的表：
  * <ul>
@@ -26,16 +28,16 @@ import java.util.Optional;
  */
 @Slf4j
 @Component
-public class OAuthChannelRegistry {
+public class OAuthChannelRegistryImpl implements OAuthChannelRegistry {
 
     private final Map<String, OAuthChannelService> channels = new LinkedHashMap<>();
 
-    public OAuthChannelRegistry(OAuthProviderProperties properties,
-                                List<OAuthChannelService> builtInChannels,
-                                UserService userService,
-                                UserIdentityService userIdentityService,
-                                StringRedisTemplate stringRedisTemplate,
-                                ObjectMapper objectMapper) {
+    public OAuthChannelRegistryImpl(OAuthProviderProperties properties,
+                                    List<OAuthChannelService> builtInChannels,
+                                    UserService userService,
+                                    UserIdentityService userIdentityService,
+                                    StringRedisTemplate stringRedisTemplate,
+                                    ObjectMapper objectMapper) {
         for (OAuthChannelService channel : builtInChannels) {
             channels.put(channel.getType(), channel);
         }
@@ -48,22 +50,18 @@ public class OAuthChannelRegistry {
                 log.info("渠道 {} 配置不完整或未启用，跳过", type);
                 return;
             }
-            channels.put(type, new ConfigurableOAuthChannelService(
+            channels.put(type, new ConfigurableOAuthChannelServiceImpl(
                     type, config, userService, userIdentityService, stringRedisTemplate, objectMapper));
             log.info("已注册配置化登录渠道 {}", type);
         });
     }
 
-    /**
-     * 按渠道 key 取实现。
-     */
+    @Override
     public Optional<OAuthChannelService> find(String type) {
         return Optional.ofNullable(channels.get(type));
     }
 
-    /**
-     * 当前可用的全部 OAuth 渠道。
-     */
+    @Override
     public Collection<OAuthChannelService> all() {
         return channels.values();
     }
