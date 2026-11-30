@@ -99,9 +99,10 @@ export async function apiFetch<TResponse>(path: string, options: ApiFetchOptions
         // 保留原始文本
       }
     }
+    const fallbackMessage = response.status === 401 ? "登录已过期，请重新登录" : `请求失败：${response.status}`;
     const message = typeof errorData === "object" && errorData !== null && "message" in errorData
       ? (errorData as { message: string }).message
-      : rawText || `请求失败：${response.status}`;
+      : rawText || fallbackMessage;
     throw new ApiError(response.status, message, errorData);
   }
 

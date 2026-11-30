@@ -1,9 +1,11 @@
 import { useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { createPortal } from "react-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import AppLayout from "@/components/layout/AppLayout";
 import MainHeader from "@/components/layout/MainHeader";
 import AuthStatus from "@/features/auth/AuthStatus";
 import { useAuth } from "@/context/AuthContext";
+import { ApiError } from "@/services/apiClient";
 import { computeSha256, knowpostService, uploadToPresigned } from "@/services/knowpostService";
 import styles from "./CreatePage.module.css";
 
@@ -40,7 +42,7 @@ const DefaultDevilGraphic = () => (
 );
 
 const CreatePage = () => {
-  const { user } = useAuth();
+  const { user, tokens, isLoading, refresh } = useAuth();
   const navigate = useNavigate();
 
   const [title, setTitle] = useState("");
@@ -60,6 +62,14 @@ const CreatePage = () => {
   const [postId, setPostId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // 所有 hooks 之后再判断登录态：未登录直接去登录页，避免写完才在发布时报 401。
+  if (isLoading) {
+    return null;
+  }
+  if (!user || !tokens) {
+    return <Navigate to="/login" state={{ from: "/create" }} replace />;
+  }
 
   const authorName = user?.nickname || user?.zhId || "ChenMiLin";
 
@@ -156,6 +166,8 @@ const CreatePage = () => {
 
     setSubmitting(true);
     try {
+      // 令牌只有 15 分钟，发布前先续期，避免长文写完点发布时刚好过期。
+      await refresh();
       const id = await ensureDraft();
       const file = new File([content], "content.md", { type: "text/markdown" });
       const size = file.size;
@@ -185,11 +197,17 @@ const CreatePage = () => {
       });
 
       await knowpostService.publish(id);
-      setMessage("发布成功！正在跳转首页…");
-      setTimeout(() => navigate("/"), 1200);
+      setMessage("发布成功！正在打开笔记…");
+      // 发布完成后直接进入这篇笔记的详情页。
+      navigate(`/post/${id}`, { replace: true });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "发布失败，已为您保存草稿";
-      setError(msg);
+      if (err instanceof ApiError && err.status === 401) {
+        setError("登录已过期，请重新登录后再发布");
+        navigate("/login", { state: { from: "/create" } });
+      } else {
+        const msg = err instanceof Error ? err.message : "发布失败，已为您保存草稿";
+        setError(msg);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -400,6 +418,7 @@ const CreatePage = () => {
               type="button"
               className={styles.leaveBtn}
               onClick={handleLeave}
+              disabled={submitting}
             >
               暂存离开
             </button>
@@ -619,6 +638,14 @@ const CreatePage = () => {
           </div>
         </div>
       </div>
+      {submitting &&
+        createPortal(
+          <div className={styles.publishOverlay} role="status" aria-live="assertive">
+            <div className={styles.publishSpinner} aria-hidden="true" />
+            <div className={styles.publishOverlayText}>正在发布，请稍候…</div>
+          </div>,
+          document.body
+        )}
     </AppLayout>
   );
 };
