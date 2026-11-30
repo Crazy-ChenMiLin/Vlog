@@ -107,6 +107,25 @@ auth:
           email: email
           avatar: avatar_url
           username: login
+      google:
+        name: Google 登录
+        icon: google
+        client-id: "${GOOGLE_CLIENT_ID:}"
+        client-secret: "${GOOGLE_CLIENT_SECRET:}"
+        redirect-uri: "${GOOGLE_REDIRECT_URI:https://web.chenmilin.xyz/oauth/callback/google}"
+        authorize-uri: https://accounts.google.com/o/oauth2/v2/auth
+        token-uri: https://oauth2.googleapis.com/token
+        userinfo-uri: https://openidconnect.googleapis.com/v1/userinfo
+        scope: openid email profile
+        authorize-params:
+          access_type: online
+          prompt: select_account
+        user:
+          id: sub
+          nickname: name|email
+          email: email
+          avatar: picture
+          username: email|name
       cloudflare:
         name: Cloudflare 登录
         icon: cloudflare
