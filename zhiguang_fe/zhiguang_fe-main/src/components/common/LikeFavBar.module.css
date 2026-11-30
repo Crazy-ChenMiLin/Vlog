@@ -93,8 +93,20 @@
   }
 }
 
-.likeBtn.pop {
+.likeBtn.pop,
+.favBtn.pop {
   animation: likeBtnPop 0.45s ease;
+}
+
+/* 收藏时书签图标上跳 + 品牌色闪一下，原来点了完全没有反馈 */
+.favBtn.pop svg {
+  animation: favFlash 0.5s ease;
+}
+
+@keyframes favFlash {
+  0% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-3px) scale(1.25); color: var(--color-primary-strong); }
+  100% { transform: translateY(0) scale(1); }
 }
 
 @keyframes likeBtnPop {
