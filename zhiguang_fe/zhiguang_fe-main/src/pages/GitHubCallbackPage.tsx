@@ -5,27 +5,29 @@ import { useAuth } from "@/context/AuthContext";
 /**
  * GitHub OAuth 回调页。
  * <p>
- * GitHub 授权后回跳到 /callback?code=xxx，此页面取出 code 调后端换 JWT，
- * 成功后跳首页，失败后显示错误并提供返回登录按钮。
+ * GitHub 授权后回跳到 /callback?code=xxx&state=yyy，此页面取出 code 与 state
+ * 调后端换 JWT（state 用于防 CSRF，后端会一次性消费），成功后跳首页，
+ * 失败后显示错误并提供返回登录按钮。
  */
 const GitHubCallbackPage = () => {
   const navigate = useNavigate();
-  const { loginWithGitHubCode } = useAuth();
+  const { loginWithOAuth } = useAuth();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get("code");
+    const state = params.get("state");
     if (!code) {
       navigate("/login", { replace: true });
       return;
     }
-    loginWithGitHubCode(code)
+    loginWithOAuth("github", code, state)
       .then(() => navigate("/", { replace: true }))
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : "GitHub 登录失败");
       });
-  }, [loginWithGitHubCode, navigate]);
+  }, [loginWithOAuth, navigate]);
 
   if (error) {
     return (
