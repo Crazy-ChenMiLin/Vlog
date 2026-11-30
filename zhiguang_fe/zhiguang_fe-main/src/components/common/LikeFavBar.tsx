@@ -202,7 +202,12 @@ const LikeFavBar = ({
           aria-pressed={liked}
           aria-label={liked ? "取消点赞" : "点赞"}
         >
-          <HeartIcon width={iconSize} height={iconSize} />
+          <HeartIcon
+            width={iconSize}
+            height={iconSize}
+            fill={liked ? "currentColor" : "none"}
+            strokeWidth={liked ? 0 : 1.6}
+          />
           <span className={`${styles.count} ${countBump ? styles.bump : ""}`}>{likeCount}</span>
         </button>
 
@@ -246,7 +251,12 @@ const LikeFavBar = ({
         aria-pressed={faved}
         aria-label={faved ? "取消收藏" : "收藏"}
       >
-        <BookmarkIcon width={iconSize} height={iconSize} />
+        <BookmarkIcon
+          width={iconSize}
+          height={iconSize}
+          fill={faved ? "currentColor" : "none"}
+          strokeWidth={faved ? 0 : 1.6}
+        />
         <span className={`${styles.count} ${favBump ? styles.bump : ""}`}>{favCount}</span>
       </button>
     </div>
