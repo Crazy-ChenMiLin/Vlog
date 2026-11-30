@@ -4,6 +4,8 @@ import type {
   LoginRequest,
   LoginResponse,
   LogoutRequest,
+  OAuthLoginUrlResponse,
+  OAuthProvidersResponse,
   RefreshResponse,
   RegisterRequest,
   RegisterResponse,
@@ -70,5 +72,23 @@ export const authService = {
   campusCallback: (code: string, state: string) =>
     apiFetch<LoginResponse>(
       `${AUTH_PREFIX}/campus/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`
-    )
+    ),
+
+  // ===== 通用 OAuth 渠道 =====
+
+  getOAuthProviders: () =>
+    apiFetch<OAuthProvidersResponse>(`${AUTH_PREFIX}/oauth/providers`),
+
+  getOAuthLoginUrl: (provider: string) =>
+    apiFetch<OAuthLoginUrlResponse>(
+      `${AUTH_PREFIX}/oauth/${encodeURIComponent(provider)}/login-url`
+    ),
+
+  oauthCallback: (provider: string, code: string, state: string | null) => {
+    const query = `code=${encodeURIComponent(code)}`;
+    const statePart = state ? `&state=${encodeURIComponent(state)}` : "";
+    return apiFetch<LoginResponse>(
+      `${AUTH_PREFIX}/oauth/${encodeURIComponent(provider)}/callback?${query}${statePart}`
+    );
+  }
 };

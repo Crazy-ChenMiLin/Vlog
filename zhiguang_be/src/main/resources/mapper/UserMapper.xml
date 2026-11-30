@@ -133,6 +133,16 @@
         WHERE id = #{id}
     </update>
 
+    <update id="updateOAuthBindingIfAbsent">
+        UPDATE users
+        <set>
+            <if test="githubId != null and githubId != ''">github_id = IFNULL(github_id, #{githubId}),</if>
+            <if test="campusId != null and campusId != ''">campus_id = IFNULL(campus_id, #{campusId}),</if>
+            updated_at = NOW()
+        </set>
+        WHERE id = #{id}
+    </update>
+
   <select id="existsByZgIdExceptId" resultType="boolean">
         SELECT EXISTS(
             SELECT 1

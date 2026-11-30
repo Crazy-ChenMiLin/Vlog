@@ -17,6 +17,7 @@ import com.tongji.auth.pojo.dto.ClientInfo;
 import com.tongji.auth.enums.IdentifierType;
 import com.tongji.auth.pojo.cmd.LoginCommand;
 import com.tongji.auth.pojo.dto.LoginSuccess;
+import com.tongji.auth.oauth.OAuthChannelRegistry;
 import com.tongji.auth.tokenservice.JwtService;
 import com.tongji.auth.tokenservice.RefreshTokenStore;
 import com.tongji.auth.tokenservice.TokenPair;
@@ -68,8 +69,10 @@ public class AuthService {
     private final RefreshTokenStore refreshTokenStore;
     private final LoginLogService loginLogService;
     private final AuthProperties authProperties;
-    /** Spring 自动收集所有登录渠道实现类（PasswordLoginChannelServiceImpl / CampusLoginChannelServiceImpl / GithubLoginChannelServiceImpl）。 */
+    /** Spring 自动收集代码里实现的登录渠道（密码、校园等）；配置化渠道从 OAuthChannelRegistry 补齐。 */
     private final List<LoginChannelService> loginChannels;
+    /** 配置驱动的 OAuth 渠道（auth.oauth.providers），与上面的专门实现共同组成可用渠道。 */
+    private final OAuthChannelRegistry oauthChannelRegistry;
 
     /**
      * 发送验证码并返回过期信息。
@@ -172,6 +175,7 @@ public class AuthService {
         return loginChannels.stream()
                 .filter(c -> c.getType().equals(type))
                 .findFirst()
+                .or(() -> oauthChannelRegistry.find(type).map(LoginChannelService.class::cast))
                 .orElseThrow(() -> new BusinessException(ErrorCode.BAD_REQUEST, "不支持的登录方式: " + type));
     }
 

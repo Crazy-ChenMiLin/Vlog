@@ -85,6 +85,44 @@ auth:
   password:
     bcrypt-strength: 12
     min-length: 8
+  # 第三方登录：新增一家只要在这里加一段配置，代码无需改动。
+  # 没配 client-id / client-secret 的渠道会被自动跳过，前端也拿不到它的按钮。
+  oauth:
+    providers:
+      github:
+        name: GitHub 登录
+        icon: github
+        client-id: "${GITHUB_CLIENT_ID:${github.client-id:}}"
+        client-secret: "${GITHUB_CLIENT_SECRET:${github.client-secret:}}"
+        redirect-uri: "${GITHUB_REDIRECT_URI:${github.redirect-uri:http://47.108.66.230/callback}}"
+        authorize-uri: https://github.com/login/oauth/authorize
+        token-uri: https://github.com/login/oauth/access_token
+        userinfo-uri: https://api.github.com/user
+        scope: read:user user:email
+        userinfo-headers:
+          User-Agent: zhiguang
+        user:
+          id: id
+          nickname: name|login
+          email: email
+          avatar: avatar_url
+          username: login
+      cloudflare:
+        name: Cloudflare 登录
+        icon: cloudflare
+        client-id: "${CF_ACCESS_CLIENT_ID:}"
+        client-secret: "${CF_ACCESS_CLIENT_SECRET:}"
+        redirect-uri: "${CF_ACCESS_REDIRECT_URI:https://web.chenmilin.xyz/oauth/callback/cloudflare}"
+        authorize-uri: "https://${CF_ACCESS_TEAM:}.cloudflareaccess.com/cdn-cgi/access/sso/oidc/${CF_ACCESS_CLIENT_ID:}/authorization"
+        token-uri: "https://${CF_ACCESS_TEAM:}.cloudflareaccess.com/cdn-cgi/access/sso/oidc/${CF_ACCESS_CLIENT_ID:}/token"
+        userinfo-uri: "https://${CF_ACCESS_TEAM:}.cloudflareaccess.com/cdn-cgi/access/sso/oidc/${CF_ACCESS_CLIENT_ID:}/userinfo"
+        scope: openid profile email
+        user:
+          id: sub
+          nickname: name|email
+          email: email
+          avatar: picture|avatar_url
+          username: email|name
 
 oss:
   folder: avatars

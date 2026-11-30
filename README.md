@@ -10,6 +10,7 @@
 ## 功能概览
 
 - 用户认证：基于 Spring Security 的 JWT 认证，支持访问令牌和刷新令牌；支持密码登录、GitHub OAuth 与校园 CQUT-Auth OIDC 三种登录方式。
+- 第三方登录：登录渠道为策略模式，标准 OAuth2 / OIDC 渠道由配置驱动（`auth.oauth.providers`），新增一家登录方式只需加配置、不用改代码；已接入 GitHub 与 Cloudflare Access，详见 [第三方登录说明](zhiguang_be/docs/oauth-providers.md)。
 - 知识发布：支持草稿创建、内容上传确认、元数据编辑、发布、置顶、可见性控制和删除。
 - 评论互动：支持对知识内容发表评论、回复、点赞以及分页加载。
 - 对象存储：通过后端生成预签名信息，前端直传内容、图片等资源到对象存储。
@@ -185,6 +186,7 @@ mysql -u root -p zhiguang_auth < zhiguang_be/docs/sql/schema.sql
 增量迁移脚本位于同目录：
 
 - `add_campus_id.sql`：为 `users` 表新增 `campus_id` 并建立唯一索引，启用校园账号登录时需要执行。
+- `add_user_identity.sql`：新增第三方登录身份绑定表 `user_identity`（并回填历史 GitHub / 校园身份）。部署本版本前必须先执行。
 
 ## 启动后端
 

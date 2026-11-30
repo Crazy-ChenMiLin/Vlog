@@ -27,7 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 2. 用户在 GitHub 点 Authorize → GitHub 跳回 redirect_uri（http://47.108.66.230/callback?code=xxx）；
  * 3. 前端回调页取 code → 调 GET /github/callback?code=xxx → 拿 JWT → 存 localStorage。
  * <p>
- * 内部统一走 {@link AuthService}，GitHub 认证逻辑在 GithubLoginChannelServiceImpl 渠道中。
+ * 内部统一走 {@link AuthService}；GitHub 渠道现在由 auth.oauth.providers.github 配置驱动，
+ * 新渠道请直接用 {@link OAuthController} 的通用接口。
  */
 @RestController
 @RequestMapping("/api/v1/auth/github")
