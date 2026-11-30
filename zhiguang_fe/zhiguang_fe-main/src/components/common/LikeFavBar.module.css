@@ -30,8 +30,11 @@
 
 .btn:hover { color: var(--color-text-strong); }
 
-.liked { color: #ff2d55; }
-.faved { color: #f5a623; }
+/* 选中态必须压过 hover，否则鼠标移上去会退回灰色（原 bug） */
+.liked,
+.btn.liked:hover { color: #ff2d55; }
+.faved,
+.btn.faved:hover { color: #f5a623; }
 
 .count {
   min-width: 10px;
