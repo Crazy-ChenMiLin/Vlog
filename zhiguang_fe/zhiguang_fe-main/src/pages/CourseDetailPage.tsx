@@ -102,6 +102,7 @@ const CourseDetailPage = () => {
 
   const [ragQuestion, setRagQuestion] = useState("");
   const [ragValidationError, setRagValidationError] = useState<string | null>(null);
+  const [ragOpen, setRagOpen] = useState(true);
   const ragTopK = 5;
   const {
     answer: ragAnswer,
@@ -488,7 +489,7 @@ const CourseDetailPage = () => {
                 ) : null}
               </div>
 
-              <aside className={styles.ragPanel} aria-label="知文问答">
+              <aside className={`${styles.ragPanel} ${ragOpen ? "" : styles.ragHidden}`} aria-label="知文问答">
                 <div className={styles.ragHeader}>
                   <span className={styles.ragIcon} aria-hidden="true">
                     <SparkIcon width={18} height={18} />
@@ -498,6 +499,14 @@ const CourseDetailPage = () => {
                     <span className={styles.ragSubtitle}>基于本篇内容生成回答</span>
                   </div>
                   <span className={styles.ragVip}>VIP</span>
+                  <button
+                    type="button"
+                    className={styles.ragClose}
+                    onClick={() => setRagOpen(false)}
+                    aria-label="收起问答面板"
+                  >
+                    收起
+                  </button>
                 </div>
 
                 {!canAsk ? (
@@ -593,6 +602,16 @@ const CourseDetailPage = () => {
                   </>
                 )}
               </aside>
+
+              <button
+                type="button"
+                className={`${styles.ragFab} ${ragOpen ? styles.ragHidden : ""}`}
+                onClick={() => setRagOpen(true)}
+                aria-label="打开知文问答"
+              >
+                <SparkIcon width={16} height={16} />
+                AI 问答
+              </button>
 
               <div className={styles.commentsSection}>
                 <CommentSection postId={detail.id} />

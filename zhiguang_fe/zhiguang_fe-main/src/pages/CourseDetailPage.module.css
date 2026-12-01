@@ -950,6 +950,38 @@
   cursor: pointer;
 }
 
+.ragClose {
+  display: none;
+  align-items: center;
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(195, 95, 47, 0.1);
+  color: #8a4a24;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ragFab {
+  display: none;
+  position: fixed;
+  right: 14px;
+  bottom: 24px;
+  z-index: 61;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #c35f2f;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 10px 26px rgba(195, 95, 47, 0.4);
+  cursor: pointer;
+}
+
 /* ===== 响应式 ===== */
 
 @media (max-width: 1180px) {
@@ -968,13 +1000,33 @@
     grid-template-columns: 1fr;
     grid-template-areas:
       "article"
-      "rag"
       "comments";
     row-gap: 22px;
   }
 
+  /* 移动端：问答面板脱离文档流，固定在右下角悬浮，不占正文高度 */
   .ragPanel {
-    position: static;
+    position: fixed;
+    right: 12px;
+    bottom: 86px;
+    width: min(92vw, 380px);
+    max-height: 62vh;
+    overflow-y: auto;
+    z-index: 60;
+    box-shadow: 0 18px 48px rgba(44, 39, 33, 0.22);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .ragHidden {
+    display: none;
+  }
+
+  .ragClose {
+    display: inline-flex;
+  }
+
+  .ragFab {
+    display: inline-flex;
   }
 
   .ragAnswer {

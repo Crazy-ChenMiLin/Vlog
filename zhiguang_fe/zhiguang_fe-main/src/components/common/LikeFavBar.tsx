@@ -115,7 +115,6 @@ const LikeFavBar = ({
     });
   }, []);
 
-  // 收藏弹跳：与点赞同样的“移除再添加”技巧，保证连续点击也能重放动画
   const triggerFavPop = useCallback(() => {
     setFavPop(false);
     setFavBump(false);
@@ -138,7 +137,6 @@ const LikeFavBar = ({
     }
     if (loadingLike) return;
 
-    // 乐观更新：先把视觉状态改掉，再让请求在后台跑，手感与网络延迟无关
     const next = !liked;
     setLiked(next);
     setLikeCount((c) => Math.max(0, c + (next ? 1 : -1)));
@@ -148,13 +146,11 @@ const LikeFavBar = ({
       const resp = next
         ? await knowpostService.like(entityId, tokens.accessToken, entityType)
         : await knowpostService.unlike(entityId, tokens.accessToken, entityType);
-      // 服务端纠偏：本地状态和返回值不一致时以服务端为准
       if (typeof resp.liked === "boolean" && resp.liked !== next) {
         setLiked(resp.liked);
         setLikeCount((c) => Math.max(0, c + (resp.liked ? 1 : -1)));
       }
     } catch {
-      // 失败回滚
       setLiked(!next);
       setLikeCount((c) => Math.max(0, c + (next ? -1 : 1)));
     } finally {
