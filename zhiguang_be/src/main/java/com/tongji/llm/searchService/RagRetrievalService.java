@@ -1,5 +1,7 @@
 package com.tongji.llm.searchService;
 
+import com.tongji.market.MarketRepository;
+
 import com.tongji.llm.enhanceService.HyDEService;
 import com.tongji.llm.enhanceService.RrfFusionService;
 import com.tongji.llm.DTO.RagRetrievalResultDTO;
@@ -29,6 +31,7 @@ public class RagRetrievalService {
     private final HyDEService hydeService;
     private final RrfFusionService rrfFusion;
     private final RagConfig ragConfig;
+    private final MarketRepository marketRepository;
 
     public RagRetrievalResultDTO retrieveForPost(long postId, String question, int topK) {
         indexService.ensureIndexed(postId);
@@ -66,6 +69,15 @@ public class RagRetrievalService {
         List<Document> keywordDocs = options.useBm25()
                 ? safeBm25Search(postId, bm25Query, candidateK)
                 : List.of();
+        if (postId == null) {
+            var candidateIds = java.util.stream.Stream.of(originalDocs, hydeDocs, keywordDocs)
+                    .flatMap(List::stream).map(RagRetrievalService::documentPostId)
+                    .filter(java.util.Objects::nonNull).distinct().toList();
+            var paid = marketRepository.protectedPosts(candidateIds);
+            originalDocs = withoutPaidContent(originalDocs, paid);
+            hydeDocs = withoutPaidContent(hydeDocs, paid);
+            keywordDocs = withoutPaidContent(keywordDocs, paid);
+        }
 
         // 只有一路召回有结果时不需要 RRF；多路召回时再按排名融合，避免空列表影响分数。
         List<List<Document>> rankedLists = nonEmptyLists(originalDocs, hydeDocs, keywordDocs);
@@ -92,6 +104,21 @@ public class RagRetrievalService {
             return hydeService.generateHypotheticalAnswer(hydeQuestion);
         } catch (Exception e) {
             log.warn("RAG hyde generation skipped question={} reason={}", question, e.getMessage());
+            return null;
+        }
+    }
+
+    private static List<Document> withoutPaidContent(List<Document> docs, java.util.Set<Long> paidPosts) {
+        return docs.stream().filter(doc -> {
+            Long postId = documentPostId(doc);
+            return postId != null && !paidPosts.contains(postId);
+        }).toList();
+    }
+
+    private static Long documentPostId(Document doc) {
+        try {
+            return Long.valueOf(String.valueOf(doc.getMetadata().get("postId")));
+        } catch (NumberFormatException e) {
             return null;
         }
     }

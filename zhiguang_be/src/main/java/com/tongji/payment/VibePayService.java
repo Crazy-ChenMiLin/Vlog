@@ -68,7 +68,11 @@ public class VibePayService {
         return "ALLOW".equals(consult(buyerId).path("decision").asText());
     }
 
-    AlipayClient client() throws Exception {
+    public boolean isVipProduct(String outProductId) {
+        return productId.equals(outProductId);
+    }
+
+    public AlipayClient client() throws Exception {
         if (appId.isBlank() || privateKey.isBlank() || publicKey.isBlank())
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "支付尚未配置，请联系管理员");
         AlipayConfig config = new AlipayConfig();

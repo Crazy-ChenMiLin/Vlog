@@ -1,0 +1,68 @@
+package com.tongji.market;
+
+import com.tongji.auth.tokenservice.JwtService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/v1")
+@RequiredArgsConstructor
+public class MarketController {
+    private final MarketService service;
+    private final JwtService jwtService;
+
+    public record ApplyRequest(@NotNull @Positive Long requestedPriceFen,
+                               @Positive Integer requestedTotalStock) {}
+    public record ListingStatusRequest(@NotNull @Pattern(regexp = "ON_SALE|OFF_SALE") String status) {}
+
+    @PostMapping("/knowposts/{postId}/apply-lines")
+    public MarketReadPolicy.ApplicationView apply(@PathVariable long postId, @Valid @RequestBody ApplyRequest request,
+                                                   @AuthenticationPrincipal Jwt jwt) {
+        return service.apply(postId, user(jwt), request.requestedPriceFen(), request.requestedTotalStock());
+    }
+
+    @PostMapping("/webhooks/approval-gateway")
+    public Map<String, Boolean> approval(@RequestHeader("X-Approval-Timestamp") String timestamp,
+                                         @RequestHeader("X-Approval-Signature") String signature,
+                                         @RequestBody byte[] body) {
+        return Map.of("received", true, "duplicate", service.receive(timestamp, signature, body));
+    }
+
+    @PostMapping("/market/listings/{listingId}/order-lines")
+    public MarketService.OrderView order(@PathVariable long listingId, @AuthenticationPrincipal Jwt jwt) {
+        return service.order(listingId, user(jwt));
+    }
+
+    @GetMapping("/market/order-lines/{orderNo}")
+    public MarketService.OrderView readOrder(@PathVariable String orderNo, @AuthenticationPrincipal Jwt jwt) {
+        return service.readOrder(orderNo, user(jwt));
+    }
+
+    @PostMapping("/market/order-lines/{orderNo}/refresh")
+    public MarketService.OrderView refresh(@PathVariable String orderNo, @AuthenticationPrincipal Jwt jwt) {
+        return service.refresh(orderNo, user(jwt));
+    }
+
+    @PatchMapping("/market/listings/{listingId}/status")
+    public MarketService.ListingStatusView changeStatus(@PathVariable long listingId,
+            @Valid @RequestBody ListingStatusRequest request, @AuthenticationPrincipal Jwt jwt) {
+        return service.changeListingStatus(listingId, user(jwt), request.status());
+    }
+
+    private long user(Jwt jwt) {
+        if (jwt == null || !"access".equals(jwt.getClaimAsString("token_type"))) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录");
+        }
+        return jwtService.extractUserId(jwt);
+    }
+}

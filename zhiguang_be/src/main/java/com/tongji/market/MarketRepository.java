@@ -1,0 +1,197 @@
+package com.tongji.market;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import javax.sql.DataSource;
+import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
+import java.util.Set;
+
+@Repository
+public class MarketRepository {
+    private final JdbcClient jdbc;
+
+    public MarketRepository(DataSource dataSource) {
+        this.jdbc = JdbcClient.create(dataSource);
+    }
+
+    public record Listing(long id, long postId, long sellerId, String nowpayProductId, String nowpaySkuId,
+                          Long priceFen, Integer totalStock, String status, LocalDateTime updatedAt) {
+        boolean paidContent() { return !"UNLISTED".equals(status); }
+    }
+
+    public record Application(long id, long listingId, long requestedPriceFen, Integer requestedTotalStock,
+                              String approvalId, String status, String rejectReason, String submission,
+                              String contentObjectKey) {}
+
+    public record Order(long id, String orderNo, long listingId, long buyerId, long sellerId, String nowpayProductId,
+                        String nowpaySkuId, long amountFen, String status, String purchaseUrl, String purchaseQrCode,
+                        String purchaseLinkId, String callbackUrl, String alipayTradeNo, LocalDateTime expiresAt,
+                        LocalDateTime paidAt, LocalDateTime createdAt) {}
+
+    Listing listing(long id, boolean lock) {
+        return jdbc.sql("SELECT * FROM market_listing WHERE id=?" + (lock ? " FOR UPDATE" : ""))
+                .param(id).query(Listing.class).optional().orElse(null);
+    }
+
+    Listing listingForPost(long postId) {
+        return jdbc.sql("SELECT * FROM market_listing WHERE post_id=?")
+                .param(postId).query(Listing.class).optional().orElse(null);
+    }
+
+    void insertListing(long id, long postId, long sellerId) {
+        jdbc.sql("INSERT INTO market_listing(id, post_id, seller_id) VALUES (?, ?, ?)")
+                .params(id, postId, sellerId).update();
+    }
+
+    long lockPost(long postId) {
+        return jdbc.sql("SELECT id FROM know_posts WHERE id=? FOR UPDATE").param(postId)
+                .query(Long.class).optional().orElse(0L);
+    }
+
+    boolean productBoundElsewhere(String productId, long listingId) {
+        return jdbc.sql("SELECT EXISTS(SELECT 1 FROM market_listing WHERE nowpay_product_id=? AND id<>?)")
+                .params(productId, listingId).query(Boolean.class).single();
+    }
+
+    void activate(long id, String productId, String skuId, Application application) {
+        jdbc.sql("""
+                UPDATE market_listing
+                   SET nowpay_product_id=?, nowpay_sku_id=?, price_fen=?, total_stock=?, status='ON_SALE'
+                 WHERE id=? AND status='UNLISTED'
+                """).params(productId, skuId, application.requestedPriceFen(), application.requestedTotalStock(), id).update();
+    }
+
+    void updateListingStatus(long id, String status) {
+        jdbc.sql("UPDATE market_listing SET status=? WHERE id=?").params(status, id).update();
+    }
+
+    Application application(long id) {
+        return jdbc.sql("SELECT * FROM market_listing_apply_line WHERE id=?")
+                .param(id).query(Application.class).optional().orElse(null);
+    }
+
+    Application latestApplication(long listingId) {
+        return jdbc.sql("SELECT * FROM market_listing_apply_line WHERE listing_id=? ORDER BY id DESC LIMIT 1")
+                .param(listingId).query(Application.class).optional().orElse(null);
+    }
+
+    void insertApplication(long id, long listingId, long price, Integer stock, String submission, String objectKey) {
+        jdbc.sql("""
+                INSERT INTO market_listing_apply_line
+                       (id, listing_id, requested_price_fen, requested_total_stock, submission, content_object_key)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """).params(id, listingId, price, stock, submission, objectKey).update();
+    }
+
+    List<Long> applicationsDue() {
+        return jdbc.sql("""
+                SELECT id FROM market_listing_apply_line
+                 WHERE status='PENDING_NOTIFY' AND next_notify_at <= UTC_TIMESTAMP(3)
+                 ORDER BY next_notify_at, id LIMIT 20
+                """).query(Long.class).list();
+    }
+
+    boolean claimApplication(long id) {
+        return jdbc.sql("""
+                UPDATE market_listing_apply_line SET next_notify_at=UTC_TIMESTAMP(3) + INTERVAL 1 MINUTE
+                 WHERE id=? AND status='PENDING_NOTIFY' AND next_notify_at <= UTC_TIMESTAMP(3)
+                """).param(id).update() == 1;
+    }
+
+    void recordApprovalId(long id, String approvalId) {
+        jdbc.sql("""
+                UPDATE market_listing_apply_line SET approval_id=?, status='PENDING_APPROVAL'
+                 WHERE id=? AND status='PENDING_NOTIFY'
+                """).params(approvalId, id).update();
+    }
+
+    void finishApplication(long id, String approvalId, String productId, String status, String reason) {
+        jdbc.sql("""
+                UPDATE market_listing_apply_line
+                   SET approval_id=?, nowpay_product_id=?, status=?, reject_reason=?
+                 WHERE id=? AND status IN ('PENDING_NOTIFY','PENDING_APPROVAL')
+                """).params(approvalId, productId, status, reason, id).update();
+    }
+
+    Order findOrder(String orderNo, boolean lock) {
+        return jdbc.sql("SELECT * FROM market_listing_order_line WHERE order_no=?" + (lock ? " FOR UPDATE" : ""))
+                .param(orderNo).query(Order.class).optional().orElse(null);
+    }
+
+    Order pendingOrder(long listingId, long buyerId) {
+        return jdbc.sql("""
+                SELECT * FROM market_listing_order_line
+                 WHERE listing_id=? AND buyer_id=? AND status='PENDING_PAYMENT'
+                """).params(listingId, buyerId).query(Order.class).optional().orElse(null);
+    }
+
+    long occupied(long listingId) {
+        return jdbc.sql("""
+                SELECT COUNT(*) FROM market_listing_order_line
+                 WHERE listing_id=? AND status IN ('PENDING_PAYMENT', 'PAID')
+                """).param(listingId).query(Long.class).single();
+    }
+
+    void insertOrder(long id, Listing listing, long buyerId, String callbackUrl) {
+        jdbc.sql("""
+                INSERT INTO market_listing_order_line
+                       (id, order_no, listing_id, buyer_id, seller_id, nowpay_product_id, nowpay_sku_id, amount_fen, callback_url)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """).params(id, Long.toString(id), listing.id(), buyerId, listing.sellerId(), listing.nowpayProductId(),
+                        listing.nowpaySkuId(), listing.priceFen(), callbackUrl).update();
+    }
+
+    void recordPurchaseLink(Order order, NowpayMarketClient.PurchaseLink link) {
+        jdbc.sql("""
+                UPDATE market_listing_order_line
+                   SET purchase_url=?, purchase_qr_code=?, purchase_link_id=?, expires_at=?
+                 WHERE id=? AND status='PENDING_PAYMENT' AND purchase_url IS NULL
+                """).params(link.url(), link.qrCode(), link.linkId(), link.expiresAt(), order.id()).update();
+    }
+
+    List<String> ordersDue() {
+        return jdbc.sql("""
+                SELECT order_no FROM market_listing_order_line
+                 WHERE status='PENDING_PAYMENT' AND next_check_at <= UTC_TIMESTAMP(3)
+                 ORDER BY next_check_at, id LIMIT 30
+                """).query(String.class).list();
+    }
+
+    boolean claimOrder(String orderNo) {
+        return jdbc.sql("""
+                UPDATE market_listing_order_line
+                   SET next_check_at=DATE_ADD(UTC_TIMESTAMP(3), INTERVAL
+                       (CASE WHEN created_at < UTC_TIMESTAMP(3) - INTERVAL 1 DAY THEN 360
+                             WHEN expires_at < UTC_TIMESTAMP(3) THEN 15 ELSE 2 END) MINUTE)
+                 WHERE order_no=? AND status='PENDING_PAYMENT' AND next_check_at <= UTC_TIMESTAMP(3)
+                """).param(orderNo).update() == 1;
+    }
+
+    void markPaid(long id, String tradeNo) {
+        jdbc.sql("""
+                UPDATE market_listing_order_line SET status='PAID', alipay_trade_no=?, paid_at=UTC_TIMESTAMP(3)
+                 WHERE id=? AND status='PENDING_PAYMENT'
+                """).params(tradeNo, id).update();
+    }
+
+    public boolean hasEntitlement(long postId, long userId) {
+        return jdbc.sql("SELECT EXISTS(SELECT 1 FROM post_entitlement WHERE post_id=? AND user_id=?)")
+                .params(postId, userId).query(Boolean.class).single();
+    }
+
+    void grant(long id, long postId, Order order) {
+        jdbc.sql("""
+                INSERT INTO post_entitlement(id, user_id, post_id, order_line_id) VALUES (?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE id=post_entitlement.id
+                """).params(id, order.buyerId(), postId, order.id()).update();
+    }
+
+    public Set<Long> protectedPosts(Collection<Long> postIds) {
+        if (postIds.isEmpty()) return Set.of();
+        return jdbc.sql("SELECT post_id FROM market_listing WHERE status IN ('ON_SALE','OFF_SALE') AND post_id IN (:ids)")
+                .param("ids", postIds).query(Long.class).set();
+    }
+}

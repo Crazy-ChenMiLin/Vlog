@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import AppLayout from "@/components/layout/AppLayout";
 import Tag from "@/components/common/Tag";
@@ -15,6 +15,7 @@ import FollowButton from "@/components/common/FollowButton";
 import CommentSection from "@/components/common/CommentSection";
 import { useRagStream } from "@/features/rag/hooks/useRagStream";
 import { resolveApiUrl } from "@/services/apiClient";
+import MarketPanel from "@/features/market/MarketPanel";
 
 const RAG_SUGGESTIONS = [
   { label: "总结要点", prompt: "用三句话总结这篇知文的核心内容" },
@@ -79,6 +80,7 @@ const CourseDetailPage = () => {
   const [detail, setDetail] = useState<KnowpostDetailResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const reloadDetail = useCallback(() => setReloadKey(key => key + 1), []);
 
   const [contentText, setContentText] = useState("");
   const [contentLoading, setContentLoading] = useState(false);
@@ -109,9 +111,16 @@ const CourseDetailPage = () => {
     loading: ragLoading,
     error: ragStreamError,
     start: startRagStream,
-    stop: stopRag
+    stop: stopRag,
+    reset: resetRag
   } = useRagStream();
   const ragError = ragValidationError ?? ragStreamError;
+
+  useEffect(() => {
+    resetRag();
+    setRagQuestion("");
+    setRagValidationError(null);
+  }, [id, user?.id, resetRag]);
 
   const goBack = () => {
     if (routerLocation.key !== "default") {
@@ -272,7 +281,7 @@ const CourseDetailPage = () => {
   };
 
   const startRag = (preset?: string) => {
-    if (!id || !detail) return;
+    if (!id || !detail || detail.canRead === false) return;
     const question = (preset ?? ragQuestion).trim();
     if (!question) return;
     if (detail.visible !== "public") {
@@ -298,10 +307,10 @@ const CourseDetailPage = () => {
 
   const publishedAt = formatPublishDate(detail?.publishTime);
   const readingMinutes = estimateReadingMinutes(contentText);
-  const lead =
-    detail?.description && contentText && !contentText.includes(detail.description.trim())
-      ? detail.description.trim()
-      : null;
+  const locked = detail?.canRead === false;
+  const lead = detail?.description
+    && (locked || (contentText && !contentText.includes(detail.description.trim())))
+    ? detail.description.trim() : null;
   const rawAuthorId = detail?.authorId ?? null;
   const derivedAuthorId =
     normalizeUserId(rawAuthorId) ??
@@ -312,7 +321,7 @@ const CourseDetailPage = () => {
       String(user.id) === String(derivedAuthorId)) ||
       (detail?.authorNickname && user?.nickname && detail.authorNickname === user.nickname)
   );
-  const canAsk = Boolean(tokens?.accessToken) && detail?.visible === "public";
+  const canAsk = Boolean(tokens?.accessToken) && !locked && detail?.visible === "public";
   const showRagAnswer = ragLoading || Boolean(ragAnswer) || Boolean(ragError);
 
   const handleImageError = (src: string) => {
@@ -461,9 +470,18 @@ const CourseDetailPage = () => {
               </div>
             ) : null}
 
-            <div className={styles.contentRow}>
+            <div className={`${styles.contentRow} ${locked ? styles.contentRowLocked : ""}`}>
               <div className={styles.contentMain}>
-                {contentLoading ? (
+                <MarketPanel
+                  key={`${detail.id}:${user?.id ?? "guest"}`}
+                  detail={detail}
+                  content={contentText}
+                  accessToken={tokens?.accessToken}
+                  returnedOrder={new URLSearchParams(routerLocation.search).get("marketOrder")}
+                  onChanged={reloadDetail}
+                  onLogin={goLogin}
+                />
+                {locked ? null : contentLoading ? (
                   <div className={styles.bodySkeleton} aria-busy="true" aria-label="正在加载正文">
                     <div className={styles.skeletonLine} />
                     <div className={styles.skeletonLine} />
@@ -489,7 +507,7 @@ const CourseDetailPage = () => {
                 ) : null}
               </div>
 
-              <aside className={`${styles.ragPanel} ${ragOpen ? "" : styles.ragHidden}`} aria-label="知文问答">
+              {!locked && <aside className={`${styles.ragPanel} ${ragOpen ? "" : styles.ragHidden}`} aria-label="知文问答">
                 <div className={styles.ragHeader}>
                   <span className={styles.ragIcon} aria-hidden="true">
                     <SparkIcon width={18} height={18} />
@@ -601,9 +619,9 @@ const CourseDetailPage = () => {
                     ) : null}
                   </>
                 )}
-              </aside>
+              </aside>}
 
-              <button
+              {!locked && <button
                 type="button"
                 className={`${styles.ragFab} ${ragOpen ? styles.ragHidden : ""}`}
                 onClick={() => setRagOpen(true)}
@@ -611,7 +629,7 @@ const CourseDetailPage = () => {
               >
                 <SparkIcon width={16} height={16} />
                 AI 问答
-              </button>
+              </button>}
 
               <div className={styles.commentsSection}>
                 <CommentSection postId={detail.id} />

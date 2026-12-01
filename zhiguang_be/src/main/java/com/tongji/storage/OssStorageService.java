@@ -6,12 +6,17 @@ import com.tongji.common.exception.ErrorCode;
 import io.minio.BucketExistsArgs;
 import io.minio.GetObjectArgs;
 import io.minio.GetPresignedObjectUrlArgs;
+import io.minio.ListObjectsArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
+import io.minio.StatObjectArgs;
+import io.minio.errors.ErrorResponseException;
 import io.minio.http.Method;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -26,6 +31,87 @@ import java.util.Map;
 public class OssStorageService {
 
     private final OssProperties props;
+    private static final String PRIVATE_PREFIX = "private/posts/";
+
+    public boolean privateContentEnabled() {
+        return StringUtils.hasText(props.getPrivateContentBucket())
+                && !props.getPrivateContentBucket().equals(props.getBucket());
+    }
+
+    public static boolean isPrivateContent(String key) {
+        return key != null && key.startsWith(PRIVATE_PREFIX);
+    }
+
+    public static boolean isPrivatePostContent(long postId, String key) {
+        String prefix = PRIVATE_PREFIX + postId + "/content/";
+        return key != null && key.startsWith(prefix)
+                && key.substring(prefix.length()).matches("[a-f0-9-]{36}\\.[A-Za-z0-9]{1,12}");
+    }
+
+    public static String privatePostKey(long postId, String extension) {
+        return PRIVATE_PREFIX + postId + "/content/" + java.util.UUID.randomUUID() + extension;
+    }
+
+    public String signPrivateContent(String objectKey) {
+        ensureConfigured();
+        String bucket = contentBucket(objectKey);
+        try {
+            return buildPresignClient().getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
+                    .method(Method.GET).bucket(bucket).object(objectKey).expiry(120)
+                    .extraQueryParams(Map.of("response-cache-control", "private, no-store")).build());
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "暂时无法生成正文读取地址", e);
+        }
+    }
+
+    public void verifyPrivateContent(String objectKey) {
+        try {
+            buildClient().statObject(StatObjectArgs.builder().bucket(contentBucket(objectKey)).object(objectKey).build());
+        } catch (ErrorResponseException e) {
+            if ("NoSuchKey".equals(e.errorResponse().code()) || "NoSuchObject".equals(e.errorResponse().code())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "私有正文尚未上传");
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "暂时无法核验私有正文", e);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "暂时无法核验私有正文", e);
+        }
+    }
+
+    public String marketReadinessIssue(long postId, String objectKey) {
+        if (!isPrivatePostContent(postId, objectKey)) return "正文尚未迁移至私有存储";
+        try {
+            verifyPrivateContent(objectKey);
+            MinioClient anonymousClient = MinioClient.builder().endpoint(trimTrailingSlash(props.getEndpoint()))
+                    .region(props.getRegion()).build();
+            try {
+                anonymousClient.statObject(StatObjectArgs.builder().bucket(contentBucket(objectKey)).object(objectKey).build());
+                return "正文存储桶允许匿名读取，请关闭公开访问后重新申请";
+            } catch (ErrorResponseException e) {
+                if (e.response().code() != 401 && e.response().code() != 403) throw e;
+            }
+            MinioClient client = buildClient();
+            for (var result : client.listObjects(ListObjectsArgs.builder()
+                    .bucket(props.getBucket()).prefix("posts/" + postId + "/content")
+                    .recursive(true).maxKeys(1).build())) {
+                result.get();
+                return "旧公开正文仍存在，请完成旧对象和缓存清理后重新申请";
+            }
+            return null;
+        } catch (ResponseStatusException e) {
+            if (e.getStatusCode().value() == 409) return e.getReason();
+            throw e;
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "暂时无法核验旧正文状态", e);
+        }
+    }
+
+    private String contentBucket(String objectKey) {
+        if (!isPrivateContent(objectKey)) return props.getBucket();
+        if (!privateContentEnabled()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "私有正文存储未配置");
+        }
+        return props.getPrivateContentBucket();
+    }
 
     public String uploadAvatar(long userId, MultipartFile file) {
         ensureConfigured();
@@ -92,15 +178,16 @@ public class OssStorageService {
         // to a browser must instead use the HTTPS gateway it can actually reach.
         MinioClient internalClient = buildClient();
         MinioClient presignClient = buildPresignClient();
+        String bucket = contentBucket(objectKey);
         try {
-            ensureBucketExists(internalClient);
+            if (!isPrivateContent(objectKey)) ensureBucketExists(internalClient);
             Map<String, String> extraHeaders = (contentType == null || contentType.isBlank())
                     ? Map.of()
                     : Map.of("Content-Type", contentType);
             return presignClient.getPresignedObjectUrl(
                     GetPresignedObjectUrlArgs.builder()
                             .method(Method.PUT)
-                            .bucket(props.getBucket())
+                            .bucket(bucket)
                             .object(objectKey)
                             .expiry((int) Math.max(1, expiresInSeconds))
                             .extraHeaders(extraHeaders)
@@ -124,7 +211,7 @@ public class OssStorageService {
         }
         MinioClient client = buildClient();
         try (InputStream in = client.getObject(GetObjectArgs.builder()
-                .bucket(props.getBucket())
+                .bucket(contentBucket(objectKey))
                 .object(objectKey)
                 .build())) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);

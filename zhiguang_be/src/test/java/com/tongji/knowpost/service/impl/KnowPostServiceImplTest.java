@@ -33,6 +33,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -58,6 +59,10 @@ class KnowPostServiceImplTest {
     private RagIndexService ragIndexService;
     @Mock
     private OutboxMapper outboxMapper;
+    @Mock
+    private com.tongji.market.MarketReadPolicy marketReadPolicy;
+    @Mock
+    private com.tongji.storage.OssStorageService storage;
 
     private Cache<String, FeedPageResponse> feedPublicCache;
     private Cache<String, KnowPostDetailResponse> knowPostDetailCache;
@@ -68,7 +73,7 @@ class KnowPostServiceImplTest {
         feedPublicCache = Caffeine.newBuilder().build();
         knowPostDetailCache = Caffeine.newBuilder().build();
 
-        when(redis.opsForSet()).thenReturn(setOperations);
+        lenient().when(redis.opsForSet()).thenReturn(setOperations);
 
         CacheProperties cacheProperties = new CacheProperties();
         HotKeyDetector hotKeyDetector = new HotKeyDetector(cacheProperties);
@@ -87,9 +92,47 @@ class KnowPostServiceImplTest {
                 knowPostDetailCache,
                 hotKeyDetector,
                 ragIndexService,
-                outboxMapper
+                outboxMapper,
+                marketReadPolicy,
+                storage
         );
 
+    }
+
+    @Test
+    void cachedPaidArticleNeverSharesTheOwnersSignedUrlWithAnUnpaidReader() {
+        long postId = 123L;
+        long owner = 1L;
+        long buyer = 2L;
+        String objectKey = "private/posts/123/content/00000000-0000-4000-8000-000000000000.md";
+        var post = com.tongji.knowpost.pojo.entity.KnowPost.builder()
+                .id(postId).creatorId(owner).status("published").visible("public").contentObjectKey(objectKey).build();
+        var detail = new com.tongji.knowpost.pojo.dto.KnowPostDetailRow();
+        detail.setId(postId);
+        detail.setCreatorId(owner);
+        detail.setStatus("published");
+        detail.setVisible("public");
+        detail.setContentObjectKey(objectKey);
+        detail.setDescription("摘要");
+        when(mapper.findReadState(postId)).thenReturn(post);
+        when(mapper.findDetailById(postId)).thenReturn(detail);
+        when(redis.opsForValue()).thenReturn(valueOperations);
+        when(storage.signPrivateContent(objectKey)).thenReturn("https://example.test/signed");
+        when(marketReadPolicy.access(postId, owner, owner, true)).thenReturn(
+                new com.tongji.market.MarketReadPolicy.Access(true, true, false, false, null, null));
+        when(marketReadPolicy.access(postId, owner, null, true)).thenReturn(
+                new com.tongji.market.MarketReadPolicy.Access(true, false, false, false, null, null));
+        when(marketReadPolicy.access(postId, owner, buyer, true)).thenReturn(
+                new com.tongji.market.MarketReadPolicy.Access(true, true, true, false, null, null));
+
+        assertThat(service.getDetail(postId, owner).contentUrl()).isEqualTo("https://example.test/signed");
+        assertThat(knowPostDetailCache.getIfPresent("knowpost:detail:123:v3").contentUrl()).isNull();
+        var preview = service.getDetail(postId, null);
+        assertThat(preview.canRead()).isFalse();
+        assertThat(preview.contentUrl()).isNull();
+        assertThat(preview.description()).isEqualTo("摘要");
+        assertThat(service.getDetail(postId, buyer).hasEntitlement()).isTrue();
+        verify(storage, times(2)).signPrivateContent(objectKey);
     }
 
     @Test
@@ -113,7 +156,7 @@ class KnowPostServiceImplTest {
         assertThat(feedPublicCache.getIfPresent(currentPageKey)).isNull();
         assertThat(feedPublicCache.getIfPresent(previousPageKey)).isNull();
         verify(setOperations, never()).remove(eq(currentIndexKey), eq(""));
-        verify(redis, times(2)).delete("knowpost:detail:" + postId + ":v2");
+        verify(redis, times(2)).delete("knowpost:detail:" + postId + ":v3");
     }
 
     @Test
@@ -195,7 +238,9 @@ class KnowPostServiceImplTest {
         when(setOperations.members("feed:public:index:" + postId + ":" + (hourSlot - 1))).thenReturn(Set.of());
         when(mapper.updateContent(any())).thenReturn(1);
 
-        service.confirmContent(1L, postId, "object-key", "etag", 100L, "sha256");
+        when(mapper.findByIdForUpdate(postId)).thenReturn(
+                com.tongji.knowpost.pojo.entity.KnowPost.builder().id(postId).creatorId(1L).status("published").build());
+        service.confirmContent(1L, postId, "posts/" + postId + "/content.md", "etag", 100L, "sha256");
 
         assertThat(feedPublicCache.getIfPresent(pageKey)).isNull();
         verify(setOperations, times(2)).members(indexKey);

@@ -1,0 +1,373 @@
+package com.tongji.market;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.tongji.common.id.IdService;
+import com.tongji.knowpost.mapper.KnowPostMapper;
+import com.tongji.knowpost.pojo.entity.KnowPost;
+import com.tongji.relation.outbox.OutboxMapper;
+import com.tongji.storage.OssStorageService;
+import com.tongji.user.mapper.UserMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.net.URI;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Objects;
+
+@Service
+@Slf4j
+public class MarketService {
+    private final MarketRepository repository;
+    private final MarketProperties properties;
+    private final ApprovalGatewayClient approvalGateway;
+    private final NowpayMarketClient nowpay;
+    private final KnowPostMapper posts;
+    private final UserMapper users;
+    private final OssStorageService storage;
+    private final IdService ids;
+    private final ObjectMapper json;
+    private final OutboxMapper outbox;
+    private final TransactionTemplate transaction;
+
+    public MarketService(MarketRepository repository, MarketProperties properties, ApprovalGatewayClient approvalGateway,
+                         NowpayMarketClient nowpay, KnowPostMapper posts, UserMapper users,
+                         OssStorageService storage, IdService ids, ObjectMapper json, OutboxMapper outbox,
+                         PlatformTransactionManager manager) {
+        this.repository = repository;
+        this.properties = properties;
+        this.approvalGateway = approvalGateway;
+        this.nowpay = nowpay;
+        this.posts = posts;
+        this.users = users;
+        this.storage = storage;
+        this.ids = ids;
+        this.json = json;
+        this.outbox = outbox;
+        this.transaction = new TransactionTemplate(manager);
+    }
+
+    public record OrderView(String orderNo, String listingId, String buyerId, String sellerId, long amountFen,
+                            String status, String purchaseUrl, String purchaseQrCode, String alipayTradeNo,
+                            OffsetDateTime expiresAt, OffsetDateTime paidAt, OffsetDateTime createdAt,
+                            boolean hasEntitlement, String paymentMessage) {}
+    public record ListingStatusView(String id, String postId, String status, LocalDateTime updatedAt) {}
+
+    MarketReadPolicy.ApplicationView apply(long postId, long authorId, long price, Integer stock) {
+        requireEnabled();
+        String frontend = frontendOrigin();
+        long applicationId = transaction.execute(ignored -> {
+            repository.lockPost(postId);
+            KnowPost post = posts.findById(postId);
+            if (!isPublicPost(post) || post.getCreatorId() != authorId) {
+                throw error(HttpStatus.FORBIDDEN, "只有公开已发布知文的作者可以申请");
+            }
+            MarketRepository.Listing listing = repository.listingForPost(postId);
+            if (listing == null) {
+                repository.insertListing(ids.nextId(), postId, authorId);
+                listing = repository.listingForPost(postId);
+            }
+            listing = repository.listing(listing.id(), true);
+            if (listing.paidContent()) throw error(HttpStatus.CONFLICT, "该知文已开通单篇付费");
+            MarketRepository.Application existing = repository.latestApplication(listing.id());
+            if (existing != null && isPending(existing)) return existing.id();
+            if (!OssStorageService.isPrivatePostContent(postId, post.getContentObjectKey())) {
+                throw error(HttpStatus.CONFLICT, "请在编辑页重新上传并保存正文后再申请");
+            }
+            long id = ids.nextId();
+            ObjectNode submission = json.createObjectNode().put("external_id", Long.toString(id));
+            var account = users.findById(authorId);
+            String nickname = account == null ? null : account.getNickname();
+            submission.putObject("applicant").put("id", Long.toString(authorId))
+                    .put("name", nickname == null || nickname.isBlank() ? Long.toString(authorId) : nickname);
+            submission.putObject("fields")
+                    .put("post_title", post.getTitle()).put("post_url", frontend + "/post/" + postId)
+                    .put("requested_price_fen", price).put("application_id", Long.toString(id))
+                    .put("billing_mode", "ONE_TIME").put("total_stock", stock == null ? "不限量" : stock.toString());
+            repository.insertApplication(id, listing.id(), price, stock, submission.toString(), post.getContentObjectKey());
+            return id;
+        });
+        submitApplication(applicationId);
+        return MarketReadPolicy.ApplicationView.from(repository.application(applicationId));
+    }
+
+    boolean receive(String timestamp, String signature, byte[] body) {
+        ApprovalGatewayClient.Decision decision = approvalGateway.verify(timestamp, signature, body);
+        MarketRepository.Application application = requireApplication(decision.applicationId());
+        MarketRepository.Listing listing = requireListing(application.listingId(), false);
+        validateDecision(decision, application, listing);
+        if (!isPending(application)) return true;
+        if ("rejected".equals(decision.status())) {
+            String reason = decision.rejectReason() == null ? "审批驳回" : decision.rejectReason();
+            return finish(decision, listing, null, reason);
+        }
+        String productId = decision.productId();
+        if (productId == null || !productId.matches("[A-Za-z0-9_-]{1,128}")) {
+            return finish(decision, listing, null, "审批未回填有效的即刻收商品 ID");
+        }
+        if (repository.productBoundElsewhere(productId, listing.id())) {
+            return finish(decision, listing, null, "即刻收商品已绑定其他知文");
+        }
+        NowpayMarketClient.VerifiedProduct product = nowpay.verifyProduct(productId, application.requestedPriceFen(), null);
+        if (product.error() != null) return finish(decision, listing, null, product.error());
+        // Storage validation is performed before the transaction. The exact object key is rechecked under lock.
+        String storageIssue = storage.marketReadinessIssue(listing.postId(), application.contentObjectKey());
+        try {
+            return finish(decision, listing, product.skuId(), storageIssue);
+        } catch (DuplicateKeyException e) {
+            if (!repository.productBoundElsewhere(productId, listing.id())) throw e;
+            return finish(decision, listing, null, "即刻收商品已绑定其他知文");
+        }
+    }
+
+    private boolean finish(ApprovalGatewayClient.Decision decision, MarketRepository.Listing listing,
+                           String skuId, String issue) {
+        return transaction.execute(ignored -> {
+            repository.lockPost(listing.postId());
+            MarketRepository.Listing lockedListing = requireListing(listing.id(), true);
+            MarketRepository.Application application = requireApplication(decision.applicationId());
+            validateDecision(decision, application, lockedListing);
+            if (!isPending(application)) return true;
+            KnowPost post = posts.findById(listing.postId());
+            String reason = issue;
+            if (reason == null && (!"UNLISTED".equals(lockedListing.status()) || !isPublicPost(post)
+                    || !Objects.equals(application.contentObjectKey(), post.getContentObjectKey()))) {
+                reason = "知文状态或正文已变化，请重新提交申请";
+            }
+            if (reason == null) {
+                repository.activate(listing.id(), decision.productId(), skuId, application);
+                repository.finishApplication(application.id(), decision.approvalId(), decision.productId(), "APPROVED", null);
+                String indexUpdate = json.createObjectNode().put("entity", "knowpost").put("op", "upsert")
+                        .put("id", listing.postId()).toString();
+                outbox.insert(ids.nextId(), "knowpost", listing.postId(), "KnowPostMetadataUpdated", indexUpdate);
+            } else {
+                repository.finishApplication(application.id(), decision.approvalId(), null, "REJECTED", reason);
+            }
+            return false;
+        });
+    }
+
+    OrderView order(long listingId, long buyerId) {
+        requireEnabled();
+        MarketRepository.Order previousOrder = repository.pendingOrder(listingId, buyerId);
+        if (previousOrder == null) {
+            // Check the supplier before reserving stock. A known unavailable product must not consume a slot.
+            MarketRepository.Listing listing = requireListing(listingId, false);
+            validateOrderEligibility(listing, buyerId);
+            String decision = nowpay.accessDecision(listing.nowpayProductId(), buyerId);
+            if ("ALLOW".equals(decision)) throw error(HttpStatus.CONFLICT, "即刻收已记录该买家的阅读权益");
+            if (!"PURCHASE_REQUIRED".equals(decision)) throw error(HttpStatus.CONFLICT, "即刻收暂未开放此商品的购买入口");
+            NowpayMarketClient.VerifiedProduct product = nowpay.verifyProduct(listing.nowpayProductId(),
+                    listing.priceFen(), listing.nowpaySkuId());
+            if (product.error() != null) throw error(HttpStatus.CONFLICT, product.error());
+        }
+        MarketRepository.Order order = transaction.execute(ignored -> {
+            MarketRepository.Listing listing = requireListing(listingId, true);
+            MarketRepository.Order existing = repository.pendingOrder(listingId, buyerId);
+            if (existing != null) return existing;
+            validateOrderEligibility(listing, buyerId);
+            if (listing.totalStock() != null && repository.occupied(listingId) >= listing.totalStock()) {
+                throw error(HttpStatus.CONFLICT, "限售名额已售完或正在支付，请稍后查看");
+            }
+            long id = ids.nextId();
+            repository.insertOrder(id, listing, buyerId, frontendOrigin() + "/post/" + listing.postId() + "?marketOrder=" + id);
+            return repository.findOrder(Long.toString(id), false);
+        });
+        if (order.purchaseUrl() != null && order.expiresAt() != null && order.expiresAt().isAfter(utcNow())) {
+            return view(order, null);
+        }
+        if (order.purchaseUrl() != null) return refresh(order.orderNo(), buyerId);
+        if (!"ON_SALE".equals(requireListing(listingId, false).status())) {
+            return view(order, "该知文已停止新增购买入口");
+        }
+        try {
+            if (previousOrder != null) {
+                String decision = nowpay.accessDecision(order.nowpayProductId(), buyerId);
+                if ("ALLOW".equals(decision)) {
+                    MarketRepository.Order updated = reconcile(order);
+                    return view(updated, "PAID".equals(updated.status()) ? null : "即刻收已有阅读权益，正在核对原交易");
+                }
+                if (!"PURCHASE_REQUIRED".equals(decision)) return view(order, "即刻收暂未开放此商品的购买入口");
+                NowpayMarketClient.VerifiedProduct product = nowpay.verifyProduct(order.nowpayProductId(),
+                        order.amountFen(), order.nowpaySkuId());
+                if (product.error() != null) return view(order, product.error());
+            }
+            repository.recordPurchaseLink(order, nowpay.create(order));
+        } catch (ResponseStatusException e) {
+            log.warn("购买入口暂未就绪 orderNo={} status={}", order.orderNo(), e.getStatusCode());
+            return view(order, "购买入口正在准备，请稍后继续支付");
+        }
+        return view(requireOrder(order.orderNo(), buyerId), null);
+    }
+
+    private void validateOrderEligibility(MarketRepository.Listing listing, long buyerId) {
+        if (!"ON_SALE".equals(listing.status()) || !isPublicPost(posts.findById(listing.postId()))) {
+            throw error(HttpStatus.CONFLICT, "该知文当前不可购买");
+        }
+        if (listing.sellerId() == buyerId) throw error(HttpStatus.FORBIDDEN, "作者已可以阅读自己的知文");
+        if (repository.hasEntitlement(listing.postId(), buyerId)) {
+            throw error(HttpStatus.CONFLICT, "已拥有此知文的永久阅读权");
+        }
+    }
+
+    OrderView readOrder(String orderNo, long buyerId) {
+        return view(requireOrder(orderNo, buyerId), null);
+    }
+
+    OrderView refresh(String orderNo, long buyerId) {
+        MarketRepository.Order order = requireOrder(orderNo, buyerId);
+        try {
+            return view(reconcile(order), null);
+        } catch (ResponseStatusException e) {
+            if (!e.getStatusCode().is5xxServerError()) throw e;
+            return view(requireOrder(orderNo, buyerId), "暂未确认付款结果，请稍后查看");
+        }
+    }
+
+    private MarketRepository.Order reconcile(MarketRepository.Order order) {
+        if (!"PENDING_PAYMENT".equals(order.status())) return order;
+        NowpayMarketClient.PurchaseResult result = nowpay.query(order);
+        if (!"SUCCESS".equals(result.status()) || !"ALLOW".equals(nowpay.accessDecision(order.nowpayProductId(), order.buyerId()))) {
+            return order;
+        }
+        return transaction.execute(ignored -> {
+            MarketRepository.Order locked = repository.findOrder(order.orderNo(), true);
+            if (!"PENDING_PAYMENT".equals(locked.status())) return locked;
+            MarketRepository.Listing listing = requireListing(locked.listingId(), false);
+            repository.markPaid(locked.id(), result.tradeNo());
+            repository.grant(ids.nextId(), listing.postId(), locked);
+            return repository.findOrder(order.orderNo(), false);
+        });
+    }
+
+    ListingStatusView changeListingStatus(long id, long actor, String status) {
+        if (!properties.isListingStatusEnabled()) throw error(HttpStatus.NOT_FOUND, "商品状态操作暂未开放");
+        MarketRepository.Listing listing = requireListing(id, false);
+        if (listing.sellerId() != actor && !properties.getAdministratorIds().contains(actor)) {
+            throw error(HttpStatus.FORBIDDEN, "没有修改该商品状态的权限");
+        }
+        if (!listing.paidContent()) throw error(HttpStatus.CONFLICT, "商品必须先通过审批上架");
+        if ("ON_SALE".equals(status)) {
+            NowpayMarketClient.VerifiedProduct product = nowpay.verifyProduct(listing.nowpayProductId(),
+                    listing.priceFen(), listing.nowpaySkuId());
+            if (product.error() != null) throw error(HttpStatus.CONFLICT, product.error());
+        }
+        return transaction.execute(ignored -> {
+            requireListing(id, true);
+            if ("ON_SALE".equals(status) && !isPublicPost(posts.findById(listing.postId()))) {
+                throw error(HttpStatus.CONFLICT, "只有公开已发布知文可以上架");
+            }
+            repository.updateListingStatus(id, status);
+            MarketRepository.Listing updated = requireListing(id, false);
+            return new ListingStatusView(Long.toString(updated.id()), Long.toString(updated.postId()),
+                    updated.status(), updated.updatedAt());
+        });
+    }
+
+    @Scheduled(fixedDelay = 30000)
+    void retryApprovalSubmissions() {
+        if (properties.isEnabled()) repository.applicationsDue().forEach(this::submitApplication);
+    }
+
+    @Scheduled(fixedDelay = 30000)
+    void reconcilePendingOrders() {
+        for (String orderNo : repository.ordersDue()) {
+            if (!repository.claimOrder(orderNo)) continue;
+            try {
+                reconcile(repository.findOrder(orderNo, false));
+            } catch (RuntimeException e) {
+                log.warn("待支付订单补查失败 orderNo={} type={}", orderNo, e.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private void submitApplication(long id) {
+        if (!repository.claimApplication(id)) return;
+        try {
+            MarketRepository.Application application = requireApplication(id);
+            String approvalId = approvalGateway.submit(application.submission());
+            repository.recordApprovalId(id, approvalId);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            log.warn("收费申请等待重新投递 applyLineId={} type={}", id, e.getClass().getSimpleName());
+        }
+    }
+
+    private OrderView view(MarketRepository.Order order, String message) {
+        boolean pending = "PENDING_PAYMENT".equals(order.status());
+        boolean validLink = pending && order.purchaseUrl() != null && order.expiresAt() != null
+                && order.expiresAt().isAfter(utcNow());
+        if (message == null && pending && !validLink) {
+            message = order.purchaseUrl() == null ? "购买入口正在准备" : "付款入口已过期，正在核对交易";
+        }
+        return new OrderView(order.orderNo(), Long.toString(order.listingId()), Long.toString(order.buyerId()),
+                Long.toString(order.sellerId()), order.amountFen(), order.status(),
+                validLink ? order.purchaseUrl() : null, validLink ? order.purchaseQrCode() : null,
+                order.alipayTradeNo(), utc(order.expiresAt()), utc(order.paidAt()), utc(order.createdAt()),
+                "PAID".equals(order.status()), message);
+    }
+
+    private MarketRepository.Application requireApplication(long id) {
+        MarketRepository.Application application = repository.application(id);
+        if (application == null) throw error(HttpStatus.NOT_FOUND, "收费申请不存在");
+        return application;
+    }
+
+    private MarketRepository.Listing requireListing(long id, boolean lock) {
+        MarketRepository.Listing listing = repository.listing(id, lock);
+        if (listing == null) throw error(HttpStatus.NOT_FOUND, "商品不存在");
+        return listing;
+    }
+
+    private MarketRepository.Order requireOrder(String orderNo, long buyerId) {
+        MarketRepository.Order order = repository.findOrder(orderNo, false);
+        if (order == null || order.buyerId() != buyerId) throw error(HttpStatus.NOT_FOUND, "订单不存在");
+        return order;
+    }
+
+    private void validateDecision(ApprovalGatewayClient.Decision decision, MarketRepository.Application application,
+                                  MarketRepository.Listing listing) {
+        if (!Long.toString(listing.sellerId()).equals(decision.applicantId())
+                || (application.approvalId() != null && !application.approvalId().equals(decision.approvalId()))) {
+            throw error(HttpStatus.CONFLICT, "审批回调与申请记录不一致");
+        }
+    }
+
+    private static boolean isPending(MarketRepository.Application application) {
+        return "PENDING_NOTIFY".equals(application.status()) || "PENDING_APPROVAL".equals(application.status());
+    }
+
+    private static boolean isPublicPost(KnowPost post) {
+        return post != null && "published".equals(post.getStatus()) && "public".equals(post.getVisible());
+    }
+
+    private void requireEnabled() {
+        if (!properties.isEnabled()) throw error(HttpStatus.SERVICE_UNAVAILABLE, "单篇付费暂未开放");
+    }
+
+    private String frontendOrigin() {
+        String url = properties.getFrontendBaseUrl();
+        if (url == null) throw error(HttpStatus.SERVICE_UNAVAILABLE, "知光付款回跳地址尚未配置");
+        URI uri = URI.create(url);
+        if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getQuery() != null || uri.getFragment() != null) {
+            throw error(HttpStatus.SERVICE_UNAVAILABLE, "知光付款回跳地址无效");
+        }
+        return url.replaceFirst("/+$", "");
+    }
+
+    private static LocalDateTime utcNow() { return LocalDateTime.now(ZoneOffset.UTC); }
+    private static OffsetDateTime utc(LocalDateTime time) { return time == null ? null : time.atOffset(ZoneOffset.UTC); }
+
+    private static ResponseStatusException error(HttpStatus status, String message) {
+        return new ResponseStatusException(status, message);
+    }
+}

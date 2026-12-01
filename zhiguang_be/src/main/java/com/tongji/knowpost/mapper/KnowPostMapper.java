@@ -14,6 +14,8 @@ public interface KnowPostMapper {
     void insertDraft(KnowPost post);
 
     KnowPost findById(@Param("id") Long id);
+    KnowPost findByIdForUpdate(@Param("id") Long id);
+    KnowPost findReadState(@Param("id") Long id);
 
     int updateContent(KnowPost post);
 

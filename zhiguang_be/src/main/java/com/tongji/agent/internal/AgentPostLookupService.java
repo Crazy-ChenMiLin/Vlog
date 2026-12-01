@@ -5,6 +5,7 @@ import com.tongji.common.exception.ErrorCode;
 import com.tongji.knowpost.mapper.KnowPostMapper;
 import com.tongji.knowpost.pojo.dto.KnowPostDetailRow;
 import com.tongji.storage.OssStorageService;
+import com.tongji.market.MarketReadPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -22,6 +23,7 @@ public class AgentPostLookupService {
 
     private final KnowPostMapper knowPostMapper;
     private final OssStorageService ossStorageService;
+    private final MarketReadPolicy marketReadPolicy;
 
     public AgentPostView getForAgent(long id) {
         KnowPostDetailRow row = knowPostMapper.findDetailById(id);
@@ -30,7 +32,9 @@ public class AgentPostLookupService {
         }
 
         String content = "";
-        if (StringUtils.hasText(row.getContentObjectKey())) {
+        if (marketReadPolicy.isPaid(id)) {
+            content = row.getDescription();
+        } else if (StringUtils.hasText(row.getContentObjectKey())) {
             try {
                 content = ossStorageService.readObject(row.getContentObjectKey());
             } catch (BusinessException e) {

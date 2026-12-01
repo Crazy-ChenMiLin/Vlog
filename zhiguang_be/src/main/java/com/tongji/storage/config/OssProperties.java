@@ -12,6 +12,7 @@ public class OssProperties {
     private String accessKeyId;
     private String accessKeySecret;
     private String bucket;
+    private String privateContentBucket;
     private String publicDomain; // 可选：如自定义 CDN 域名
     /** Browser-reachable S3 endpoint used only when signing direct uploads. */
     private String presignEndpoint;

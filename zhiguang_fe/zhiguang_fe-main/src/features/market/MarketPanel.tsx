@@ -1,0 +1,249 @@
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { computeSha256, knowpostService, uploadToPresigned } from "@/services/knowpostService";
+import { marketService } from "@/services/marketService";
+import type { KnowpostDetailResponse } from "@/types/knowpost";
+import type { MarketOrder } from "@/types/market";
+import styles from "./MarketPanel.module.css";
+
+type Props = {
+  detail: KnowpostDetailResponse;
+  content: string;
+  accessToken?: string;
+  returnedOrder: string | null;
+  onLogin: () => void;
+  onChanged: () => void;
+};
+
+const formatPrice = (fen: number) =>
+  new Intl.NumberFormat("zh-CN", { style: "currency", currency: "CNY" }).format(fen / 100);
+
+const statusLabel = {
+  PENDING_NOTIFY: "正在提交审批",
+  PENDING_APPROVAL: "等待审批",
+  APPROVED: "收费申请已通过",
+  REJECTED: "收费申请未通过"
+};
+
+export default function MarketPanel({ detail, content, accessToken, returnedOrder, onLogin, onChanged }: Props) {
+  const [application, setApplication] = useState(detail.applyLine);
+  const [order, setOrder] = useState<MarketOrder>();
+  const [price, setPrice] = useState("");
+  const [stock, setStock] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState("");
+  const [qrFailed, setQrFailed] = useState(false);
+  const listing = detail.listing;
+  const locked = detail.canRead === false;
+  const pendingApplication = application?.status === "PENDING_NOTIFY" || application?.status === "PENDING_APPROVAL";
+  const trackedOrder = order?.status === "PENDING_PAYMENT" ? order.orderNo : null;
+
+  useEffect(() => {
+    setApplication(detail.applyLine);
+  }, [detail.applyLine]);
+
+  useEffect(() => {
+    if (!accessToken || !returnedOrder || !listing || !locked || !/^\d{1,64}$/.test(returnedOrder)) return;
+    const controller = new AbortController();
+    setChecking(true);
+    void marketService.refresh(returnedOrder, controller.signal).then(result => {
+      if (controller.signal.aborted || result.listingId !== listing.id) return;
+      if (result.hasEntitlement) onChanged();
+      else setOrder(result);
+    }).catch(() => {
+      if (!controller.signal.aborted) setError("暂时无法确认付款，请在本篇知文重新查看订单");
+    }).finally(() => {
+      if (!controller.signal.aborted) setChecking(false);
+    });
+    return () => controller.abort();
+  }, [accessToken, returnedOrder, listing?.id, locked, onChanged]);
+
+  useEffect(() => {
+    if (!accessToken || !trackedOrder) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const result = await marketService.readOrder(trackedOrder, controller.signal);
+        if (controller.signal.aborted) return;
+        if (result.hasEntitlement) {
+          onChanged();
+          return;
+        }
+        setOrder(current => current?.status === "PENDING_PAYMENT" ? result : current);
+        if (result.status !== "PENDING_PAYMENT") return;
+      } catch {
+        if (controller.signal.aborted) return;
+      }
+      timer = setTimeout(poll, 6000);
+    };
+    timer = setTimeout(poll, 6000);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [accessToken, trackedOrder, onChanged]);
+
+  useEffect(() => {
+    if (!accessToken || !pendingApplication) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const latest = await knowpostService.detail(detail.id, accessToken);
+        if (stopped) return;
+        setApplication(latest.applyLine);
+        if (latest.applyLine?.status === "APPROVED") {
+          onChanged();
+          return;
+        }
+      } catch {
+        if (stopped) return;
+      }
+      timer = setTimeout(poll, 15000);
+    };
+    timer = setTimeout(poll, 15000);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [accessToken, pendingApplication, detail.id, onChanged]);
+
+  async function apply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const amount = price.trim();
+    const stockValue = stock.trim() ? Number(stock) : null;
+    if (!/^\d+(?:\.\d{1,2})?$/.test(amount)
+        || (stockValue !== null && (!Number.isInteger(stockValue) || stockValue < 1 || stockValue > 2147483647))) {
+      setError("请输入有效的售价和限售份数");
+      return;
+    }
+    const [yuan, cents = ""] = amount.split(".");
+    const priceFen = Number(yuan) * 100 + Number(cents.padEnd(2, "0"));
+    if (!Number.isSafeInteger(priceFen) || priceFen <= 0) {
+      setError("请输入有效的售价");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      if (detail.needsPrivateContent) {
+        if (!content) throw new Error("请等正文加载完成后再提交");
+        const file = new File([content], "content.md", { type: "text/markdown" });
+        const presign = await knowpostService.presign({
+          scene: "knowpost_content", postId: detail.id, contentType: file.type, ext: ".md"
+        });
+        if (!presign.objectKey.startsWith("private/posts/")) throw new Error("站点尚未配置私有正文存储");
+        const { etag } = await uploadToPresigned(presign.putUrl, presign.headers, file);
+        await knowpostService.confirmContent(detail.id, {
+          objectKey: presign.objectKey, etag, size: file.size, sha256: await computeSha256(file)
+        });
+      }
+      setApplication(await marketService.apply(detail.id, priceFen, stockValue));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "暂时无法提交收费申请");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function startOrder() {
+    if (!accessToken) {
+      onLogin();
+      return;
+    }
+    if (!listing) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await marketService.order(listing.id);
+      setQrFailed(false);
+      setOrder(result);
+      if (result.hasEntitlement) onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "暂时无法创建订单");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmOrder() {
+    if (!order) return;
+    setChecking(true);
+    setError("");
+    try {
+      const result = await marketService.refresh(order.orderNo);
+      setOrder(result);
+      if (result.hasEntitlement) onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "暂时无法确认付款");
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  if (locked && listing) {
+    const purchasable = listing.status === "ON_SALE";
+    const status = order?.paymentMessage ?? (checking ? "正在核对付款" : null);
+    return (
+      <section className={styles.section} aria-label="购买知文">
+        <div className={styles.heading}>
+          <div>
+            <h2>解锁完整知文</h2>
+            <p>{purchasable ? "一次购买，永久阅读" : "这篇知文已停止新购"}</p>
+          </div>
+          {listing.priceFen !== null && <strong className={styles.amount}>{formatPrice(listing.priceFen)}</strong>}
+        </div>
+        {order?.purchaseQrCode && !qrFailed && (
+          <img className={styles.qr} src={order.purchaseQrCode} alt="支付宝付款二维码" onError={() => setQrFailed(true)} />
+        )}
+        <div className={styles.actions}>
+          {order?.purchaseUrl && <a className={styles.primary} href={order.purchaseUrl}>打开支付宝</a>}
+          {order?.purchaseQrCode && qrFailed && (
+            <a className={styles.secondary} href={order.purchaseQrCode} target="_blank" rel="noreferrer">打开扫码入口</a>
+          )}
+          {purchasable && !order?.purchaseUrl && (
+            <button className={styles.primary} type="button" onClick={startOrder} disabled={busy || checking}>
+              {busy ? "正在准备…" : !accessToken ? "登录后购买" : order ? "继续支付" : "购买知文"}
+            </button>
+          )}
+          {order?.status === "PENDING_PAYMENT" && (
+            <button className={styles.secondary} type="button" onClick={confirmOrder} disabled={busy || checking}>
+              {checking ? "正在确认…" : "确认支付"}
+            </button>
+          )}
+        </div>
+        {status && <p role="status">{status}</p>}
+        {error && <p className={styles.error} role="alert">{error}</p>}
+      </section>
+    );
+  }
+
+  if (!detail.canApply && !application && !detail.hasEntitlement) return null;
+  return (
+    <section className={styles.section} aria-label={detail.hasEntitlement ? "购买权益" : "收费申请"}>
+      {detail.hasEntitlement ? <p>已购买，可永久阅读。</p> : (
+        <>
+          <h2>单篇收费</h2>
+          {application && (
+            <p role="status">
+              {statusLabel[application.status]} · {formatPrice(application.requestedPriceFen)}
+              {application.rejectReason ? ` · ${application.rejectReason}` : ""}
+            </p>
+          )}
+          {detail.canApply && !pendingApplication && application?.status !== "APPROVED" && (
+            <form onSubmit={apply} className={styles.form}>
+              <label>售价（元）<input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} required /></label>
+              <label>限售份数<input inputMode="numeric" placeholder="不限量" value={stock} onChange={e => setStock(e.target.value)} /></label>
+              <button className={styles.primary} type="submit" disabled={busy || (detail.needsPrivateContent && !content)}>
+                {busy ? "正在提交…" : application ? "重新申请收费" : "申请收费"}
+              </button>
+            </form>
+          )}
+          {error && <p className={styles.error} role="alert">{error}</p>}
+        </>
+      )}
+    </section>
+  );
+}

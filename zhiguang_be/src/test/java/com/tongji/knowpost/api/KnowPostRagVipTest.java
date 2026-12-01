@@ -41,14 +41,16 @@ class KnowPostRagVipTest {
     private final JwtService jwtService = mock(JwtService.class);
     private final RagQueryService rag = mock(RagQueryService.class);
     private final AiRateLimiter limiter = mock(AiRateLimiter.class);
+    private final com.tongji.market.MarketReadPolicy marketReadPolicy = mock(com.tongji.market.MarketReadPolicy.class);
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(new KnowPostRagController(
-                        mock(RagIndexService.class), rag, mock(RagDebugService.class), jwtService, limiter, payments))
+                        mock(RagIndexService.class), rag, mock(RagDebugService.class), jwtService, limiter, payments, marketReadPolicy))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .build();
+        when(marketReadPolicy.canReadPaid(7L, USER_ID)).thenReturn(true);
     }
 
     @AfterEach
@@ -98,6 +100,15 @@ class KnowPostRagVipTest {
         when(payments.hasVipAccess(USER_ID)).thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY));
         chat().andExpect(status().isBadGateway());
         verifyNoInteractions(rag, limiter);
+    }
+
+    @Test
+    void membershipDoesNotAllowReadingAnotherPaidArticle() throws Exception {
+        authenticate("access");
+        when(marketReadPolicy.canReadPaid(7L, USER_ID)).thenReturn(false);
+        mvc.perform(get(BASE + "/7/qa/stream").param("question", QUESTION).accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(payments, rag);
     }
 
     private ResultActions chat() throws Exception {

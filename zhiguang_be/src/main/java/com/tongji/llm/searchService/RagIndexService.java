@@ -9,6 +9,7 @@ import com.tongji.knowpost.pojo.dto.KnowPostDetailRow;
 import com.tongji.config.EsProperties;
 import com.tongji.common.exception.BusinessException;
 import com.tongji.common.exception.ErrorCode;
+import com.tongji.storage.OssStorageService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,6 +43,7 @@ public class RagIndexService {
     private final ElasticsearchClient es;
     /** Elasticsearch 索引配置。 */
     private final EsProperties esProps;
+    private final OssStorageService storage;
 
     public void ensureIndexed(long postId) {
         // 指纹检查使该操作可安全重复调用，适合在问答前保证索引已就绪。
@@ -63,7 +65,8 @@ public class RagIndexService {
             return 0;
         }
 
-        if (!StringUtils.hasText(row.getContentUrl())) {
+        boolean privateContent = OssStorageService.isPrivatePostContent(postId, row.getContentObjectKey());
+        if (!privateContent && !StringUtils.hasText(row.getContentUrl())) {
             log.warn("Post {} missing contentUrl or not found", postId);
             return 0;
         }
@@ -75,7 +78,7 @@ public class RagIndexService {
             return 0;
         }
 
-        String text = fetchContent(row.getContentUrl());
+        String text = privateContent ? storage.readObject(row.getContentObjectKey()) : fetchContent(row.getContentUrl());
         if (!StringUtils.hasText(text)) {
             throw new BusinessException(ErrorCode.RAG_INDEX_FAILED, "知文正文为空或无法读取");
         }
@@ -95,7 +98,7 @@ public class RagIndexService {
             meta.put("contentEtag", currentEtag);
             meta.put("contentSha256", currentSha);
             meta.put("indexVersion", INDEX_VERSION);
-            meta.put("contentUrl", row.getContentUrl());
+            if (!privateContent && row.getContentUrl() != null) meta.put("contentUrl", row.getContentUrl());
             meta.put("title", row.getTitle());
             RagChunk chunk = chunks.get(i);
             meta.put("sectionTitle", chunk.sectionTitle());

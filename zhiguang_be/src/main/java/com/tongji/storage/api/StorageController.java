@@ -5,6 +5,7 @@ import com.tongji.common.exception.ErrorCode;
 import com.tongji.auth.tokenservice.JwtService;
 import com.tongji.knowpost.mapper.KnowPostMapper;
 import com.tongji.knowpost.pojo.entity.KnowPost;
+import com.tongji.market.MarketReadPolicy;
 import com.tongji.storage.OssStorageService;
 import com.tongji.storage.api.dto.StoragePresignRequest;
 import com.tongji.storage.api.dto.StoragePresignResponse;
@@ -30,6 +31,7 @@ public class StorageController {
     private final OssStorageService ossStorageService;
     private final JwtService jwtService;
     private final KnowPostMapper knowPostMapper;
+    private final MarketReadPolicy marketReadPolicy;
 
     /**
      * 获取用于直传的 PUT 预签名 URL。
@@ -57,7 +59,12 @@ public class StorageController {
         String ext = normalizeExt(request.ext(), request.contentType(), scene);
 
         if ("knowpost_content".equals(scene)) {
-            objectKey = "posts/" + postId + "/content" + ext;
+            if (!ext.matches("\\.[A-Za-z0-9]{1,12}")) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "正文扩展名不合法");
+            }
+            boolean usePrivate = ossStorageService.privateContentEnabled()
+                    || OssStorageService.isPrivateContent(post.getContentObjectKey()) || marketReadPolicy.isPaid(postId);
+            objectKey = usePrivate ? OssStorageService.privatePostKey(postId, ext) : "posts/" + postId + "/content" + ext;
         } else if ("knowpost_image".equals(scene)) {
             String date = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneId.of("UTC")).format(Instant.now());
             String rand = UUID.randomUUID().toString().replaceAll("-", "").substring(0, 8);
@@ -68,7 +75,7 @@ public class StorageController {
 
         int expiresIn = 600; // 10 分钟
         String putUrl = ossStorageService.generatePresignedPutUrl(objectKey, request.contentType(), expiresIn);
-        String publicUrl = ossStorageService.publicUrl(objectKey);
+        String publicUrl = OssStorageService.isPrivateContent(objectKey) ? null : ossStorageService.publicUrl(objectKey);
         Map<String, String> headers = Map.of("Content-Type", request.contentType());
         return new StoragePresignResponse(objectKey, putUrl, publicUrl, headers, expiresIn);
     }

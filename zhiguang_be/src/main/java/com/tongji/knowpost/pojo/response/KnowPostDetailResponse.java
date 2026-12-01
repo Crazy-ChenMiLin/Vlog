@@ -1,5 +1,7 @@
 package com.tongji.knowpost.pojo.response;
 
+import com.tongji.market.MarketReadPolicy;
+
 import java.time.Instant;
 import java.util.List;
 
@@ -24,5 +26,11 @@ public record KnowPostDetailResponse(
         Boolean isTop,
         String visible,
         String type,
-        Instant publishTime
+        Instant publishTime,
+        Boolean canRead,
+        Boolean hasEntitlement,
+        Boolean canApply,
+        Boolean needsPrivateContent,
+        MarketReadPolicy.ListingView listing,
+        MarketReadPolicy.ApplicationView applyLine
 ) {}

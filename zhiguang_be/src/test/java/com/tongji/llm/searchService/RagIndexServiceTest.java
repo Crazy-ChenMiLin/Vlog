@@ -27,7 +27,8 @@ class RagIndexServiceTest {
     void deletePostFailsFastWhenIndexNameIsMissing() {
         EsProperties properties = new EsProperties();
         RagIndexService service = new RagIndexService(
-                vectorStore, knowPostMapper, elasticsearchClient, properties);
+                vectorStore, knowPostMapper, elasticsearchClient, properties,
+                org.mockito.Mockito.mock(com.tongji.storage.OssStorageService.class));
 
         assertThatThrownBy(() -> service.deletePost(123L))
                 .isInstanceOf(BusinessException.class)

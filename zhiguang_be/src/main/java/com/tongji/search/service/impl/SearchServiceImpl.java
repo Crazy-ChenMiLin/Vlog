@@ -15,6 +15,7 @@ import com.tongji.counter.service.CounterReadService;
 import com.tongji.search.api.dto.SearchResponse;
 import com.tongji.search.api.dto.SuggestResponse;
 import com.tongji.search.service.SearchService;
+import com.tongji.market.MarketRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -23,6 +24,8 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -37,6 +40,7 @@ public class SearchServiceImpl implements SearchService {
 
     private final ElasticsearchClient es;
     private final CounterReadService counterReadService;
+    private final MarketRepository marketRepository;
     /**
      * ES 索引名：zhiguang 内容统一索引。
      */
@@ -112,6 +116,9 @@ public class SearchServiceImpl implements SearchService {
 
         List<FeedItemResponse> items = new ArrayList<>();
         List<Hit<Map<String, Object>>> hits = resp.hits() == null ? Collections.emptyList() : resp.hits().hits();
+        Set<Long> paidPosts = marketRepository.protectedPosts(hits.stream()
+                .map(Hit::source).filter(Objects::nonNull).map(source -> asLong(source.get("content_id")))
+                .filter(Objects::nonNull).distinct().toList());
 
         for (Hit<Map<String, Object>> hit : hits) {
             Map<String, Object> source = hit.source();
@@ -121,7 +128,8 @@ public class SearchServiceImpl implements SearchService {
             String id = asString(source.get("content_id"));
             String title = asString(source.get("title"));
             String descriptionFromDoc = asString(source.get("description"));
-            String snippet = buildSnippet(hit);
+            Long postId = asLong(source.get("content_id"));
+            String snippet = buildSnippet(hit, postId != null && !paidPosts.contains(postId));
             String description = (snippet != null && !snippet.isBlank()) ? snippet : descriptionFromDoc;
             List<String> tagList = asStringList(source.get("tags"));
             List<String> imgs = asStringList(source.get("img_urls"));
@@ -264,7 +272,7 @@ public class SearchServiceImpl implements SearchService {
     /**
      * 合并高亮片段为 snippet（标题片段在前，正文片段在后）。
      */
-    private String buildSnippet(Hit<Map<String, Object>> hit) {
+    private String buildSnippet(Hit<Map<String, Object>> hit, boolean includeBody) {
         StringBuilder sb = new StringBuilder();
 
         if (hit.highlight() != null) {
@@ -273,7 +281,7 @@ public class SearchServiceImpl implements SearchService {
                 sb.append(String.join(" ", ht));
             }
 
-            List<String> hb = hit.highlight().get("body");
+            List<String> hb = includeBody ? hit.highlight().get("body") : null;
             if (hb != null && !hb.isEmpty()) {
                 if (!sb.isEmpty()) {
                     sb.append(" ");

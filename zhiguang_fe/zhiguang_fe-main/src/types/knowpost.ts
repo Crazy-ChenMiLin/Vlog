@@ -1,3 +1,5 @@
+import type { ApplicationLine, MarketListing } from "./market";
+
 export type CreateDraftResponse = {
   id: string;
 };
@@ -67,12 +69,18 @@ export type KnowpostDetailResponse = {
   id: string;
   title: string;
   description: string;
-  contentUrl: string;
+  contentUrl: string | null;
+  canRead?: boolean;
+  hasEntitlement?: boolean;
+  canApply?: boolean;
+  needsPrivateContent?: boolean;
+  listing?: MarketListing | null;
+  applyLine?: ApplicationLine | null;
   images: string[];
   tags: string[];
   authorAvatar?: string;
   authorNickname: string;
-  authorId?: number;
+  authorId?: string | number;
   authorTagJson?: string;
   likeCount: number;
   favoriteCount: number;

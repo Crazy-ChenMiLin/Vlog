@@ -8,6 +8,7 @@ import com.tongji.llm.debugservice.RagDebugService;
 import com.tongji.llm.searchService.RagIndexService;
 import com.tongji.llm.chat.RagQueryService;
 import com.tongji.payment.VibePayService;
+import com.tongji.market.MarketReadPolicy;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -46,6 +47,7 @@ public class KnowPostRagController {
     private final JwtService jwtService;
     private final AiRateLimiter rateLimiter;
     private final VibePayService vibePayService;
+    private final MarketReadPolicy marketReadPolicy;
 
     /**
      * 单篇知文 RAG 问答，保持默认 SSE message 以兼容现有前端。
@@ -57,7 +59,7 @@ public class KnowPostRagController {
             @RequestParam(value = "topK", defaultValue = "5") @Min(1) @Max(20) int topK,
             @RequestParam(value = "evalRunId", required = false) @Size(max = 80) String evalRunId,
             @AuthenticationPrincipal Jwt jwt) {
-        return streamForVip(jwt, buyerId -> ragQueryService.streamPostAnswerFlux(id, question.trim(), topK, evalRunId));
+        return streamForVip(jwt, id, buyerId -> ragQueryService.streamPostAnswerFlux(id, question.trim(), topK, evalRunId));
     }
 
     /**
@@ -69,21 +71,24 @@ public class KnowPostRagController {
             @RequestParam(value = "topK", defaultValue = "5") @Min(1) @Max(20) int topK,
             @RequestParam(value = "evalRunId", required = false) @Size(max = 80) String evalRunId,
             @AuthenticationPrincipal Jwt jwt) {
-        return streamForVip(jwt, buyerId -> ragQueryService.streamGlobalAnswerFlux(question.trim(), topK, evalRunId));
+        return streamForVip(jwt, null, buyerId -> ragQueryService.streamGlobalAnswerFlux(question.trim(), topK, evalRunId));
     }
 
     @PostMapping(value = "/qa/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public ResponseEntity<Flux<ServerSentEvent<String>>> chatStream(
             @Valid @RequestBody RagChatStreamRequest request,
             @AuthenticationPrincipal Jwt jwt) {
-        return streamForVip(jwt, userId -> startChat(request, userId));
+        return streamForVip(jwt, request.postId(), userId -> startChat(request, userId));
     }
 
-    private <T> ResponseEntity<Flux<T>> streamForVip(Jwt jwt, LongFunction<Flux<T>> startStream) {
+    private <T> ResponseEntity<Flux<T>> streamForVip(Jwt jwt, Long postId, LongFunction<Flux<T>> startStream) {
         if (jwt == null || !"access".equals(jwt.getClaimAsString("token_type"))) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
         long userId = jwtService.extractUserId(jwt);
+        if (postId != null && !marketReadPolicy.canReadPaid(postId, userId)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         try {
             if (!vibePayService.hasVipAccess(userId)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
@@ -122,7 +127,13 @@ public class KnowPostRagController {
     public RagRetrievalDebugDTO qaDebug(
             @PathVariable("id") @Positive long id,
             @RequestParam("question") @NotBlank @Size(max = 500) String question,
-            @RequestParam(value = "topK", defaultValue = "5") @Min(1) @Max(20) int topK) {
+            @RequestParam(value = "topK", defaultValue = "5") @Min(1) @Max(20) int topK,
+            @AuthenticationPrincipal Jwt jwt) {
+        Long userId = jwt != null && "access".equals(jwt.getClaimAsString("token_type"))
+                ? jwtService.extractUserId(jwt) : null;
+        if (!marketReadPolicy.canReadPaid(id, userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "购买后可查看该知文的问答内容");
+        }
         return ragDebugService.debugPostRetrieval(id, question.trim(), topK);
     }
 

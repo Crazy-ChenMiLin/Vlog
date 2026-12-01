@@ -252,6 +252,15 @@
   gap: 16px;
 }
 
+.contentRow.contentRowLocked {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "article" "comments";
+}
+
+.contentRowLocked .contentMain {
+  max-width: 42rem;
+}
+
 .body {
   font-size: 16.5px;
   line-height: 1.95;

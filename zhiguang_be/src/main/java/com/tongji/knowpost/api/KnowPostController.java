@@ -135,8 +135,11 @@ public class KnowPostController {
      */
     @GetMapping("/detail/{id}")
     public KnowPostDetailResponse detail(@PathVariable("id") long id,
-                                         @AuthenticationPrincipal Jwt jwt) {
-        Long userId = (jwt == null) ? null : jwtService.extractUserId(jwt);
+                                         @AuthenticationPrincipal Jwt jwt,
+                                         jakarta.servlet.http.HttpServletResponse response) {
+        response.setHeader("Cache-Control", "private, no-store");
+        Long userId = jwt == null || !"access".equals(jwt.getClaimAsString("token_type"))
+                ? null : jwtService.extractUserId(jwt);
         return service.getDetail(id, userId);
     }
 }

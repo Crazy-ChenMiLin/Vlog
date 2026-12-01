@@ -41,17 +41,21 @@ export const useRagStream = () => {
     setLoading(false);
   }, []);
 
+  const reset = useCallback(() => {
+    stop();
+    answerRef.current = "";
+    setAnswer("");
+    setAgentSteps([]);
+    setError(null);
+  }, [stop]);
+
   const start = useCallback((url: string, options: StartOptions = {}) => {
     if (!accessToken) {
       navigate("/login", { state: { from: returnTo } });
       return;
     }
 
-    stop();
-    answerRef.current = "";
-    setAnswer("");
-    setAgentSteps([]);
-    setError(null);
+    reset();
     setLoading(true);
 
     const controller = new AbortController();
@@ -154,9 +158,9 @@ export const useRagStream = () => {
         }
       }
     })();
-  }, [accessToken, navigate, reloadUser, returnTo, stop]);
+  }, [accessToken, navigate, reloadUser, returnTo, reset]);
 
   useEffect(() => stop, [stop]);
 
-  return { answer, agentSteps, loading, error, start, stop };
+  return { answer, agentSteps, loading, error, start, stop, reset };
 };

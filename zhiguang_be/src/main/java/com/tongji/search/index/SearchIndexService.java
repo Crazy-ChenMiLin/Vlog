@@ -6,6 +6,8 @@ import co.elastic.clients.elasticsearch.core.IndexResponse;
 import co.elastic.clients.elasticsearch._types.Refresh;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tongji.market.MarketReadPolicy;
+import com.tongji.storage.OssStorageService;
 import com.tongji.counter.service.CounterReadService;
 import com.tongji.knowpost.mapper.KnowPostMapper;
 import com.tongji.knowpost.pojo.dto.KnowPostDetailRow;
@@ -45,6 +47,8 @@ public class SearchIndexService {
     private final KnowPostMapper knowPostMapper;
     private final CounterReadService counterReadService;
     private final ObjectMapper objectMapper;
+    private final MarketReadPolicy marketReadPolicy;
+    private final OssStorageService storage;
     private final RestTemplate http = new RestTemplate();
     private final AtomicBoolean backfillRunning = new AtomicBoolean(false);
 
@@ -117,8 +121,11 @@ public class SearchIndexService {
                 doc.put("is_top", row.getIsTop());
             }
 
-            // 正文优先拉取 contentUrl，失败则使用描述
-            String body = fetchContentSafe(row.getContentUrl());
+            String body = null;
+            if ("public".equals(row.getVisible()) && !marketReadPolicy.isPaid(id)) {
+                body = OssStorageService.isPrivatePostContent(id, row.getContentObjectKey())
+                        ? storage.readObject(row.getContentObjectKey()) : fetchContentSafe(row.getContentUrl());
+            }
             if (body == null || body.isBlank()) {
                 body = row.getDescription();
             }

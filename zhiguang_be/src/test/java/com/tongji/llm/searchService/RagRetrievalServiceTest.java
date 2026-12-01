@@ -174,7 +174,8 @@ class RagRetrievalServiceTest {
                 graphContextService,
                 hydeService,
                 rrfFusion,
-                ragConfig
+                ragConfig,
+                org.mockito.Mockito.mock(com.tongji.market.MarketRepository.class)
         );
         return service;
     }

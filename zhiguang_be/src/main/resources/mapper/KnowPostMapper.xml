@@ -7,6 +7,7 @@
         <result property="tagId" column="tag_id" />
         <result property="tags" column="tags" />
         <result property="title" column="title" />
+        <result property="description" column="description" />
         <result property="contentUrl" column="content_url" />
         <result property="contentObjectKey" column="content_object_key" />
         <result property="contentEtag" column="content_etag" />
@@ -36,10 +37,19 @@
         SELECT * FROM know_posts WHERE id = #{id}
     </select>
 
+    <select id="findByIdForUpdate" resultMap="KnowPostResultMap">
+        SELECT * FROM know_posts WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <select id="findReadState" resultMap="KnowPostResultMap">
+        SELECT id, creator_id, status, visible, content_object_key, content_url
+          FROM know_posts WHERE id = #{id}
+    </select>
+
     <update id="updateContent" parameterType="com.tongji.knowpost.pojo.entity.KnowPost">
         UPDATE know_posts
         <set>
-            <if test="contentUrl != null">content_url = #{contentUrl},</if>
+            content_url = #{contentUrl},
             <if test="contentObjectKey != null">content_object_key = #{contentObjectKey},</if>
             <if test="contentEtag != null">content_etag = #{contentEtag},</if>
             <if test="contentSize != null">content_size = #{contentSize},</if>

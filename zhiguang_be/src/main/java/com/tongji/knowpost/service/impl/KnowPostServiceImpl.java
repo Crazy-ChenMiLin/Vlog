@@ -17,6 +17,8 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.tongji.counter.service.CounterReadService;
 import com.tongji.counter.service.CounterWriteService;
 import com.tongji.storage.config.OssProperties;
+import com.tongji.storage.OssStorageService;
+import com.tongji.market.MarketReadPolicy;
 import com.tongji.llm.searchService.RagIndexService;
 import com.tongji.relation.outbox.OutboxMapper;
 import com.tongji.cache.hotkey.HotKeyDetector;
@@ -59,10 +61,12 @@ public class KnowPostServiceImpl implements KnowPostService {
     private final Cache<String, KnowPostDetailResponse> knowPostDetailCache;
     private final HotKeyDetector hotKey;
     private static final Logger log = LoggerFactory.getLogger(KnowPostServiceImpl.class);
-    private static final int DETAIL_LAYOUT_VER = 2;
+    private static final int DETAIL_LAYOUT_VER = 3;
     private final ConcurrentHashMap<String, Object> singleFlight = new ConcurrentHashMap<>();
     private final RagIndexService ragIndexService;
     private final OutboxMapper outboxMapper;
+    private final MarketReadPolicy marketReadPolicy;
+    private final OssStorageService storage;
 
     /**
      * 创建草稿并返回新 ID。
@@ -90,6 +94,18 @@ public class KnowPostServiceImpl implements KnowPostService {
      */
     @Transactional
     public void confirmContent(long creatorId, long id, String objectKey, String etag, Long size, String sha256) {
+        KnowPost previous = mapper.findByIdForUpdate(id);
+        if (previous == null || previous.getCreatorId() != creatorId || "deleted".equals(previous.getStatus())) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "知文不存在或无权限");
+        }
+        boolean privateContent = OssStorageService.isPrivatePostContent(id, objectKey);
+        if (!privateContent && (objectKey == null
+                || !objectKey.matches("posts/" + id + "/content\\.[A-Za-z0-9]{1,12}")
+                || storage.privateContentEnabled() || OssStorageService.isPrivateContent(previous.getContentObjectKey())
+                || marketReadPolicy.isPaid(id))) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "请使用当前知文的正文上传地址");
+        }
+        if (privateContent) storage.verifyPrivateContent(objectKey);
         // 1.缓存双删
         invalidateCache(id);
         // 2.outin box更新es
@@ -100,7 +116,7 @@ public class KnowPostServiceImpl implements KnowPostService {
                 .contentEtag(etag)
                 .contentSize(size)
                 .contentSha256(sha256)
-                .contentUrl(publicUrl(objectKey))
+                .contentUrl(privateContent ? null : publicUrl(objectKey))
                 .updateTime(Instant.now())
                 .build();
 
@@ -125,6 +141,7 @@ public class KnowPostServiceImpl implements KnowPostService {
      */
     @Transactional
     public void updateMetadata(long creatorId, long id, String title, Long tagId, List<String> tags, List<String> imgUrls, String visible, Boolean isTop, String description) {
+        if (visible != null && !"public".equals(visible)) requireUnpaidPost(id);
         invalidateCache(id);
 
         KnowPost post = KnowPost.builder()
@@ -241,6 +258,7 @@ public class KnowPostServiceImpl implements KnowPostService {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "可见性取值非法");
         }
 
+        if (!"public".equals(visible)) requireUnpaidPost(id);
         invalidateCache(id);
 
         int updated = mapper.updateVisibility(id, creatorId, visible);
@@ -268,6 +286,7 @@ public class KnowPostServiceImpl implements KnowPostService {
      */
     @Transactional
     public void delete(long creatorId, long id) {
+        requireUnpaidPost(id);
         invalidateCache(id);
 
         int updated = mapper.softDelete(id, creatorId);
@@ -291,6 +310,13 @@ public class KnowPostServiceImpl implements KnowPostService {
 
         // 第二删移到事务提交成功之后执行（L1）
         invalidateCacheAfterCommit(id);
+    }
+
+    private void requireUnpaidPost(long id) {
+        mapper.findByIdForUpdate(id);
+        if (marketReadPolicy.isPaid(id)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "已开通付费阅读的知文必须保留给已购读者");
+        }
     }
 
     private boolean isValidVisible(String visible) {
@@ -375,6 +401,16 @@ public class KnowPostServiceImpl implements KnowPostService {
      */
     @Transactional(readOnly = true)
     public KnowPostDetailResponse getDetail(long id, Long currentUserIdNullable) {
+        KnowPost readState = mapper.findReadState(id);
+        if (readState == null || "deleted".equals(readState.getStatus())) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "内容不存在");
+        }
+        boolean publishedPublic = "published".equals(readState.getStatus()) && "public".equals(readState.getVisible());
+        if (!publishedPublic && !readState.getCreatorId().equals(currentUserIdNullable)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "无权限查看");
+        }
+        MarketReadPolicy.Access access = marketReadPolicy.access(id, readState.getCreatorId(),
+                currentUserIdNullable, publishedPublic);
         // 1. 构造缓存 Key：knowpost:detail:{id}:v{version}
         String pageKey = "knowpost:detail:" + id + ":v" + DETAIL_LAYOUT_VER;
         
@@ -383,16 +419,16 @@ public class KnowPostServiceImpl implements KnowPostService {
         if (local != null) {
             recordHotKeyAndExtendTtl(id, pageKey);
             log.info("detail source=local key={}", pageKey);
-            return enrichDetailResponse(local, currentUserIdNullable, true);
+            return enrichDetailResponse(local, currentUserIdNullable, true, readState, access);
         }
 
         String cached = redis.opsForValue().get(pageKey);
 
         // 2. 第一次尝试处理缓存命中
         // 如果缓存中有数据（且不是 "NULL"），则解析并返回
-        KnowPostDetailResponse resp = tryProcessCacheHit(cached, id, pageKey, currentUserIdNullable, "page");
+        KnowPostDetailResponse resp = tryProcessCacheHit(cached, id, pageKey, "page");
         if (resp != null) {
-            return resp;
+            return enrichDetailResponse(resp, currentUserIdNullable, true, readState, access);
         }
 
         // 3. 缓存未命中，进入 SingleFlight 模式
@@ -403,7 +439,7 @@ public class KnowPostServiceImpl implements KnowPostService {
             // 在获取锁后，再次检查缓存，因为在排队等待锁的过程中，前一个请求可能已经把数据写入缓存了
             String again = redis.opsForValue().get(pageKey);
             try {
-                resp = tryProcessCacheHit(again, id, pageKey, currentUserIdNullable, "page(after-flight)");
+                resp = tryProcessCacheHit(again, id, pageKey, "page(after-flight)");
             } catch (BusinessException e) {
                 // 如果缓存中明确记录了 "NULL"（即内容不存在），则直接抛出异常，不再查库
                 singleFlight.remove(pageKey);
@@ -412,7 +448,7 @@ public class KnowPostServiceImpl implements KnowPostService {
             if (resp != null) {
                 // 缓存已由其他线程填充，直接返回
                 singleFlight.remove(pageKey);
-                return resp;
+                return enrichDetailResponse(resp, currentUserIdNullable, true, readState, access);
             }
 
             // 5. 数据库回源查询
@@ -424,16 +460,6 @@ public class KnowPostServiceImpl implements KnowPostService {
                 redis.opsForValue().set(pageKey, "NULL", java.time.Duration.ofSeconds(30 + java.util.concurrent.ThreadLocalRandom.current().nextInt(31)));
                 singleFlight.remove(pageKey);
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "内容不存在");
-            }
-
-            // 7. 权限校验
-            // 公开策略：状态为 published 且可见性为 public 的内容可直接访问
-            // 私有策略：否则仅作者本人可见
-            boolean isPublic = "published".equals(row.getStatus()) && "public".equals(row.getVisible());
-            boolean isOwner = currentUserIdNullable != null && row.getCreatorId() != null && currentUserIdNullable.equals(row.getCreatorId());
-            if (!isPublic && !isOwner) {
-                singleFlight.remove(pageKey);
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "无权限查看");
             }
 
             // 8. 组装响应对象
@@ -450,7 +476,7 @@ public class KnowPostServiceImpl implements KnowPostService {
                     String.valueOf(row.getId()),
                     row.getTitle(),
                     row.getDescription(),
-                    normalizeContentUrl(row.getContentObjectKey(), row.getContentUrl()),
+                    null,
                     images,
                     tags,
                     String.valueOf(row.getCreatorId()),
@@ -464,7 +490,8 @@ public class KnowPostServiceImpl implements KnowPostService {
                     row.getIsTop(),
                     row.getVisible(),
                     row.getType(),
-                    row.getPublishTime()
+                    row.getPublishTime(),
+                    null, null, null, null, null, null
             );
 
             // 9. 写入 Redis 缓存
@@ -486,7 +513,7 @@ public class KnowPostServiceImpl implements KnowPostService {
             // 10. 释放锁并返回最终结果
             // 返回前调用 enrich 填充用户维度的 liked/faved 状态
             singleFlight.remove(pageKey);
-            return enrichDetailResponse(resp, currentUserIdNullable, false);
+            return enrichDetailResponse(resp, currentUserIdNullable, false, readState, access);
         }
     }
 
@@ -496,11 +523,10 @@ public class KnowPostServiceImpl implements KnowPostService {
      * @param cached Redis 中读取的缓存字符串
      * @param id 内容 ID
      * @param pageKey 页面缓存 Key
-     * @param uid 当前用户 ID
      * @param sourceLog 日志来源标识
      * @return 若成功处理命中则返回响应对象，否则返回 null
      */
-    private KnowPostDetailResponse tryProcessCacheHit(String cached, long id, String pageKey, Long uid, String sourceLog) {
+    private KnowPostDetailResponse tryProcessCacheHit(String cached, long id, String pageKey, String sourceLog) {
         // 1. 缓存为空，未命中
         if (cached == null) {
             return null;
@@ -523,8 +549,7 @@ public class KnowPostServiceImpl implements KnowPostService {
             recordHotKeyAndExtendTtl(id, pageKey);
             log.info("detail source={} key={}", sourceLog, pageKey);
             
-            // 5. 叠加实时数据（计数与用户状态）并返回
-            return enrichDetailResponse(base, uid, true);
+            return base;
         } catch (Exception ignored) {
             // 反序列化失败等异常情况，视为未命中，回源修复
             return null;
@@ -539,7 +564,8 @@ public class KnowPostServiceImpl implements KnowPostService {
      * @param refreshCounts 是否需要从 CounterReadService 刷新计数（缓存命中时需要，DB 回源时不需要）
      * @return 叠加了最新状态的响应对象
      */
-    private KnowPostDetailResponse enrichDetailResponse(KnowPostDetailResponse base, Long uid, boolean refreshCounts) {
+    private KnowPostDetailResponse enrichDetailResponse(KnowPostDetailResponse base, Long uid, boolean refreshCounts,
+                                                        KnowPost readState, MarketReadPolicy.Access access) {
         Long likeCount = base.likeCount();
         Long favoriteCount = base.favoriteCount();
 
@@ -558,13 +584,21 @@ public class KnowPostServiceImpl implements KnowPostService {
         Boolean liked = uid != null && counterReadService.isLiked("knowpost", base.id(), uid);
         Boolean faved = uid != null && counterReadService.isFaved("knowpost", base.id(), uid);
 
-        // 3. 构造新的 Record 对象返回
+        String contentUrl = null;
+        if (access.canRead()) {
+            String objectKey = readState.getContentObjectKey();
+            if (OssStorageService.isPrivatePostContent(readState.getId(), objectKey)) {
+                contentUrl = storage.signPrivateContent(objectKey);
+            } else if (!access.paid() && !OssStorageService.isPrivateContent(objectKey)) {
+                contentUrl = normalizeContentUrl(objectKey, readState.getContentUrl());
+            }
+        }
         return new KnowPostDetailResponse(
                 base.id(),
                 base.title(),
                 base.description(),
-                base.contentUrl(),
-                base.images(),
+                contentUrl,
+                access.canRead() ? base.images() : List.of(),
                 base.tags(),
                 base.authorId(),
                 base.authorAvatar(),
@@ -577,7 +611,10 @@ public class KnowPostServiceImpl implements KnowPostService {
                 base.isTop(),
                 base.visible(),
                 base.type(),
-                base.publishTime()
+                base.publishTime(),
+                access.canRead(), access.hasEntitlement(), access.canApply(),
+                access.canApply() && !OssStorageService.isPrivatePostContent(readState.getId(), readState.getContentObjectKey()),
+                access.listing(), access.applyLine()
         );
     }
 
