@@ -18,10 +18,11 @@ public class MarketReadPolicy {
     }
 
     public record ApplicationView(String id, String listingId, long requestedPriceFen, Integer requestedTotalStock,
-                                  String status, String rejectReason) {
+                                  String applyReason, String attachmentUrl, String status, String rejectReason) {
         static ApplicationView from(MarketRepository.Application application) {
             return new ApplicationView(Long.toString(application.id()), Long.toString(application.listingId()),
-                    application.requestedPriceFen(), application.requestedTotalStock(), application.status(),
+                    application.requestedPriceFen(), application.requestedTotalStock(),
+                    application.applyReason(), application.attachmentUrl(), application.status(),
                     application.rejectReason());
         }
     }

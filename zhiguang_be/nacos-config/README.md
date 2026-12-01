@@ -24,19 +24,22 @@ Compose 的 `middleware` profile 用于单独创建开发用 MySQL、Redis、Kaf
 
 ## 单篇知文收费
 
-先在目标 MySQL 应用 `docs/sql/add_market_listing.sql`，并给审批网关的 D1 应用 `0002_workflow_decision_fields.sql`。如果提前执行过开发草案中的同名建表脚本，先对照新增列和索引补齐表结构。配置以下属性到目标环境的 Nacos 命名空间。
+新库直接应用 `docs/sql/add_market_listing.sql`。已部署过首版收费表的实例先运行 `docs/sql/upgrade_market_application_rules.sql`，再执行建表脚本新增状态流水表。审批网关的 D1 需应用 `0002_workflow_decision_fields.sql`。配置以下属性到目标环境的 Nacos 命名空间。
 
 | 属性 | 用途 |
 | --- | --- |
 | `market.enabled` | 允许新申请和下单，默认关闭。 |
+| `market.min-price-fen`、`market.max-price-fen` | 收费申请上下限，默认 100 分与 1000000 分。 |
 | `market.approval-gateway-url`、`market.approval-template-slug` | 审批网关 HTTPS 地址和收费模板标识。 |
 | `market.approval-submit-key`、`market.approval-callback-secret` | 对应模板的服务端提交凭证和回调签名密钥。 |
 | `market.frontend-base-url` | 公开 HTTPS 站点地址，用于付款回跳和审批卡片中的知文地址。 |
-| `market.listing-status-enabled`、`market.administrator-ids` | 商品上下架开关及可操作的站内管理员 ID。开关默认关闭。 |
+| `market.listing-status-enabled` | 允许商品作者切换上下架状态，默认关闭。 |
 | `oss.private-content-bucket` | 单独创建的私有正文桶，禁止匿名读取。沿用现有对象存储凭据和 `oss.presign-endpoint`。 |
 | `ALIPAY_APP_ID`、`ALIPAY_PRIVATE_KEY`、`ALIPAY_PUBLIC_KEY` | 与现有会员支付共用的即刻收直连应用凭证。 |
 
-网关的 `NOWPAY_APPROVAL_TEMPLATE_SLUG` 与知光模板标识相同。模板需使用飞书审批模式并接受 `post_title`、`post_url`、`requested_price_fen`、`application_id`、`billing_mode` 和 `total_stock`。其中 `requested_price_fen` 配为数字，其余配为文本，结果回调指向知光后端 `/api/v1/webhooks/approval-gateway`。
+网关的 `NOWPAY_APPROVAL_TEMPLATE_SLUG` 与知光模板标识相同。飞书模板接收 `post_title`、`post_url`、`requested_price_fen`、`application_id`、`billing_mode`、`total_stock`、`apply_reason` 和 `attachment_url`。`requested_price_fen` 配为数字，`apply_reason` 配为最多 500 字的多行文本，`attachment_url` 配为最多 1024 字的文本，其余配为文本。结果回调指向知光后端 `/api/v1/webhooks/approval-gateway`。
+
+创作页勾选申请收费后，发布和本地落申请在同一事务完成。作者通过 OSS 上传审批附件，飞书使用公开存储域的对象地址。存储代理需允许访问 `posts/{postId}/sale-attachments/` 下的文件。
 
 私有桶的浏览器入口需支持签名 PUT 和 GET，且不缓存正文。已有公开知文提交申请时会先保存私有副本。上架前需确认旧上传签名已经失效，移除旧公开正文并清理储存代理及 CDN 缓存。审批核验会检查私有桶匿名访问和旧公开正文对象。
 

@@ -31,6 +31,19 @@ class ApprovalGatewayClient {
     record Decision(long applicationId, String approvalId, String applicantId, String status,
                     String productId, String rejectReason) {}
 
+    boolean isConfigured() {
+        if (blank(properties.getApprovalSubmitKey()) || blank(properties.getApprovalCallbackSecret())
+                || blank(properties.getApprovalGatewayUrl()) || blank(properties.getApprovalTemplateSlug())
+                || !properties.getApprovalTemplateSlug().matches("[a-z][a-z0-9-]{1,49}")) return false;
+        try {
+            URI uri = URI.create(properties.getApprovalGatewayUrl());
+            return "https".equals(uri.getScheme()) && uri.getHost() != null
+                    && uri.getQuery() == null && uri.getFragment() == null;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     String submit(String submission) throws Exception {
         if (blank(properties.getApprovalSubmitKey()) || blank(properties.getApprovalGatewayUrl())
                 || blank(properties.getApprovalTemplateSlug())

@@ -12,8 +12,27 @@ export type ApplicationLine = {
   listingId: string;
   requestedPriceFen: number;
   requestedTotalStock: number | null;
+  applyReason: string | null;
+  attachmentUrl: string | null;
   status: "PENDING_NOTIFY" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
   rejectReason: string | null;
+};
+
+export type ApplicationRules = { available: boolean; minPriceFen: number; maxPriceFen: number };
+
+export type ApplyForSale = {
+  requestedPriceFen: number;
+  requestedTotalStock: number | null;
+  applyReason: string;
+  attachmentUrl: string;
+};
+
+export type MarketNotice = {
+  id: string;
+  postId: string;
+  title: string;
+  event: "APPROVAL_APPROVED" | "APPROVAL_REJECTED" | "ORDER_PAID";
+  remark?: string | null;
 };
 
 export type MarketOrder = {

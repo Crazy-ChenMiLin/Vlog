@@ -1,13 +1,17 @@
 import { apiFetch } from "./apiClient";
-import type { ApplicationLine, MarketListing, MarketOrder } from "@/types/market";
+import type { ApplicationLine, ApplicationRules, ApplyForSale, MarketListing, MarketNotice, MarketOrder } from "@/types/market";
 
 const orderPath = (orderNo: string) => "/api/v1/market/order-lines/" + encodeURIComponent(orderNo);
 
 export const marketService = {
-  apply: (postId: string, requestedPriceFen: number, requestedTotalStock: number | null) =>
+  applicationRules: (signal?: AbortSignal) =>
+    apiFetch<ApplicationRules>("/api/v1/market/application-rules", { signal }),
+  nextNotice: (after: string, signal: AbortSignal) =>
+    apiFetch<MarketNotice[]>(`/api/v1/market/notices?after=${encodeURIComponent(after)}`, { signal }),
+  apply: (postId: string, body: ApplyForSale) =>
     apiFetch<ApplicationLine>(`/api/v1/knowposts/${postId}/apply-lines`, {
       method: "POST",
-      body: { requestedPriceFen, requestedTotalStock }
+      body
     }),
   order: (listingId: string) =>
     apiFetch<MarketOrder>(`/api/v1/market/listings/${listingId}/order-lines`, { method: "POST" }),

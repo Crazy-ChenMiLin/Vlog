@@ -6,6 +6,7 @@ import com.tongji.auth.tokenservice.JwtService;
 import com.tongji.knowpost.mapper.KnowPostMapper;
 import com.tongji.knowpost.pojo.entity.KnowPost;
 import com.tongji.market.MarketReadPolicy;
+import com.tongji.market.MarketService;
 import com.tongji.storage.OssStorageService;
 import com.tongji.storage.api.dto.StoragePresignRequest;
 import com.tongji.storage.api.dto.StoragePresignResponse;
@@ -32,6 +33,7 @@ public class StorageController {
     private final JwtService jwtService;
     private final KnowPostMapper knowPostMapper;
     private final MarketReadPolicy marketReadPolicy;
+    private final MarketService marketService;
 
     /**
      * 获取用于直传的 PUT 预签名 URL。
@@ -50,13 +52,15 @@ public class StorageController {
 
         // 权限校验：postId 必须属于当前用户
         KnowPost post = knowPostMapper.findById(postId);
-        if (post == null || post.getCreatorId() == null || post.getCreatorId() != userId) {
+        if (post == null || post.getCreatorId() == null || post.getCreatorId() != userId
+                || "deleted".equals(post.getStatus())) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "草稿不存在或无权限");
         }
 
         String scene = request.scene();
         String objectKey;
-        String ext = normalizeExt(request.ext(), request.contentType(), scene);
+        String contentType = request.contentType();
+        String ext = normalizeExt(request.ext(), contentType, scene);
 
         if ("knowpost_content".equals(scene)) {
             if (!ext.matches("\\.[A-Za-z0-9]{1,12}")) {
@@ -69,14 +73,18 @@ public class StorageController {
             String date = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneId.of("UTC")).format(Instant.now());
             String rand = UUID.randomUUID().toString().replaceAll("-", "").substring(0, 8);
             objectKey = "posts/" + postId + "/images/" + date + "/" + rand + ext;
+        } else if ("knowpost_sale_attachment".equals(scene)) {
+            marketService.requireApplicationAvailability();
+            objectKey = OssStorageService.saleAttachmentKey(postId, ext.matches("\\.[A-Za-z0-9]{1,12}") ? ext : ".bin");
+            contentType = "application/octet-stream";
         } else {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "不支持的上传场景");
         }
 
         int expiresIn = 600; // 10 分钟
-        String putUrl = ossStorageService.generatePresignedPutUrl(objectKey, request.contentType(), expiresIn);
+        String putUrl = ossStorageService.generatePresignedPutUrl(objectKey, contentType, expiresIn);
         String publicUrl = OssStorageService.isPrivateContent(objectKey) ? null : ossStorageService.publicUrl(objectKey);
-        Map<String, String> headers = Map.of("Content-Type", request.contentType());
+        Map<String, String> headers = Map.of("Content-Type", contentType);
         return new StoragePresignResponse(objectKey, putUrl, publicUrl, headers, expiresIn);
     }
 

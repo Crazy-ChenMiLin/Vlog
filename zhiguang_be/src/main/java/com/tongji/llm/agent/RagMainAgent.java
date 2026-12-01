@@ -108,11 +108,18 @@ public class RagMainAgent {
             int topK,
             String evalRunId,
             BiConsumer<RagAgentState, RagAgentStepTrace> stepListener) {
+        return run(scope, postId, originalQuestion, standaloneQuestion, topK, evalRunId, null, stepListener);
+    }
+
+    public RagAgentState run(
+            String scope, Long postId, String originalQuestion, String standaloneQuestion,
+            int topK, String evalRunId, Long viewerId, BiConsumer<RagAgentState, RagAgentStepTrace> stepListener) {
         BiConsumer<RagAgentState, RagAgentStepTrace> effectiveStepListener =
                 stepListener == null ? NO_OP_STEP_LISTENER : stepListener;
         String effectiveQuestion = StringUtils.hasText(standaloneQuestion) ? standaloneQuestion.trim() : originalQuestion;
         RagAgentState state = new RagAgentState(originalQuestion, effectiveQuestion, topK);
         state.evalRunId(evalRunId);
+        state.viewerId(viewerId);
 
         RagAgentPlan plan = timed(state, effectiveStepListener, "plan", "PLANNER", () -> planNode.execute(state));
         recordStep(state, effectiveStepListener, new RagAgentStepTrace("plan_result", plan.retrievalMode().name(), true, 0, plan.reason()));

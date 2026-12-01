@@ -52,6 +52,43 @@ public class OssStorageService {
         return PRIVATE_PREFIX + postId + "/content/" + java.util.UUID.randomUUID() + extension;
     }
 
+    public static String saleAttachmentKey(long postId, String extension) {
+        return saleAttachmentPrefix(postId) + java.util.UUID.randomUUID() + extension;
+    }
+
+    private static String saleAttachmentPrefix(long postId) {
+        return "posts/" + postId + "/sale-attachments/";
+    }
+
+    public void verifySaleAttachment(long postId, String url) {
+        String prefix = publicUrl(saleAttachmentPrefix(postId));
+        URI origin = URI.create(prefix);
+        if (url == null || origin.getHost() == null
+                || !("https".equals(origin.getScheme()) || "http".equals(origin.getScheme()))
+                || !url.startsWith(prefix)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请上传当前知文的审批附件");
+        }
+        String fileName = url.substring(prefix.length());
+        if (!fileName.matches("[a-f0-9-]{36}\\.[A-Za-z0-9]{1,12}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "审批附件地址不合法");
+        }
+        try {
+            if (buildClient().statObject(StatObjectArgs.builder().bucket(props.getBucket())
+                    .object(saleAttachmentPrefix(postId) + fileName).build()).size() <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "审批附件不能为空");
+            }
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (ErrorResponseException e) {
+            if ("NoSuchKey".equals(e.errorResponse().code()) || "NoSuchObject".equals(e.errorResponse().code())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "审批附件尚未上传");
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "审批附件暂时无法核验", e);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "审批附件暂时无法核验", e);
+        }
+    }
+
     public String signPrivateContent(String objectKey) {
         ensureConfigured();
         String bucket = contentBucket(objectKey);

@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS market_listing_apply_line (
     listing_id BIGINT UNSIGNED NOT NULL COMMENT '关联商品主表ID',
     requested_price_fen BIGINT UNSIGNED NOT NULL COMMENT '本次申请售价，单位分',
     requested_total_stock INT UNSIGNED NULL COMMENT '本次申请限售份数，NULL表示不限售',
+    apply_reason VARCHAR(500) NOT NULL COMMENT '申请收费原因',
+    attachment_url VARCHAR(1024) NOT NULL COMMENT '审批附件对象地址',
     apply_reason VARCHAR(500) NOT NULL COMMENT '申请原因（必填）',
     attachment_url VARCHAR(1024) NOT NULL COMMENT '申请附件OSS地址（必填）',
     approval_id VARCHAR(64) NULL COMMENT '审批网关返回的审批单UUID',
@@ -101,3 +103,23 @@ CREATE TABLE IF NOT EXISTS post_entitlement (
     CONSTRAINT fk_entitlement_order_line FOREIGN KEY (order_line_id) REFERENCES market_listing_order_line(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='用户文章永久阅读权益表';
+
+CREATE TABLE IF NOT EXISTS market_listing_log_line (
+    id BIGINT UNSIGNED NOT NULL COMMENT '流水子表ID（雪花算法）',
+    listing_id BIGINT UNSIGNED NOT NULL COMMENT '关联商品主表ID',
+    biz_type VARCHAR(32) NOT NULL COMMENT '业务对象：APPLY_LINE/LISTING/ORDER_LINE',
+    biz_id BIGINT UNSIGNED NOT NULL COMMENT '业务对象ID（apply_line.id / listing.id / order_line.id）',
+    event VARCHAR(64) NOT NULL COMMENT '触发事件（如 APPLY_SUBMITTED/APPROVAL_APPROVED/ORDER_PAID/JOB_ORDER_CHECK）',
+    from_status VARCHAR(32) NULL COMMENT '变更前状态，初始创建为NULL',
+    to_status VARCHAR(32) NOT NULL COMMENT '变更后状态（定时任务未发生跳转时记当前状态）',
+    operator_type VARCHAR(32) NOT NULL COMMENT '触发主体：USER/GATEWAY/JOB/SYSTEM',
+    operator_id BIGINT UNSIGNED NULL COMMENT '站内操作者用户ID（网关或定时任务可为NULL）',
+    remark VARCHAR(512) NULL COMMENT '附加说明、失败原因或定时任务追踪信息',
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '记录时间',
+    PRIMARY KEY (id),
+    KEY ix_log_line_listing_created (listing_id, created_at),
+    KEY ix_log_line_biz_created (biz_type, biz_id, created_at),
+    KEY ix_log_line_event_created (event, created_at),
+    CONSTRAINT fk_log_line_listing FOREIGN KEY (listing_id) REFERENCES market_listing(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='付费文章商品状态与定时任务流水子表';

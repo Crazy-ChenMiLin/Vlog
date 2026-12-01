@@ -4,7 +4,6 @@ import com.tongji.auth.tokenservice.JwtService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -21,14 +21,24 @@ public class MarketController {
     private final MarketService service;
     private final JwtService jwtService;
 
-    public record ApplyRequest(@NotNull @Positive Long requestedPriceFen,
-                               @Positive Integer requestedTotalStock) {}
     public record ListingStatusRequest(@NotNull @Pattern(regexp = "ON_SALE|OFF_SALE") String status) {}
 
+    @GetMapping("/market/application-rules")
+    public MarketService.ApplicationRules applicationRules(@AuthenticationPrincipal Jwt jwt) {
+        user(jwt);
+        return service.applicationRules();
+    }
+
+    @GetMapping("/market/notices")
+    public List<MarketRepository.Notice> nextNotice(@AuthenticationPrincipal Jwt jwt,
+                                                   @RequestParam(defaultValue = "0") long after) {
+        return service.nextNotice(user(jwt), after);
+    }
+
     @PostMapping("/knowposts/{postId}/apply-lines")
-    public MarketReadPolicy.ApplicationView apply(@PathVariable long postId, @Valid @RequestBody ApplyRequest request,
+    public MarketReadPolicy.ApplicationView apply(@PathVariable long postId, @Valid @RequestBody MarketApplyRequest request,
                                                    @AuthenticationPrincipal Jwt jwt) {
-        return service.apply(postId, user(jwt), request.requestedPriceFen(), request.requestedTotalStock());
+        return service.apply(postId, user(jwt), request);
     }
 
     @PostMapping("/webhooks/approval-gateway")

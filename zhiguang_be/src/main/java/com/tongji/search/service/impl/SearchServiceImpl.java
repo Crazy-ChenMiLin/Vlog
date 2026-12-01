@@ -53,6 +53,8 @@ public class SearchServiceImpl implements SearchService {
     public SearchResponse search(String q, int size, String tagsCsv, String after, Long currentUserIdNullable) {
         List<String> tags = parseCsv(tagsCsv);
         List<FieldValue> afterValues = parseAfter(after);
+        List<FieldValue> restricted = marketRepository.restrictedBodies(null, currentUserIdNullable).stream()
+                .map(FieldValue::of).toList();
 
         // 复合排序：优先相关性，其次发布时间与互动数据，最后按 content_id 稳定排序
         List<SortOptions> sorts = new ArrayList<>();
@@ -77,8 +79,17 @@ public class SearchServiceImpl implements SearchService {
                                     title^3 表示标题字段权重更高
                                     body 表示正文也参与搜索
                                      */
-                                    bq.must(m -> m.multiMatch(mm   -> mm.query(q)
-                                            .fields("title^3", "body")));
+                                    if (restricted.isEmpty()) {
+                                        bq.must(m -> m.multiMatch(mm -> mm.query(q).fields("title^3", "body")));
+                                    } else {
+                                        bq.must(m -> m.bool(matches -> matches
+                                                .should(title -> title.match(t -> t.field("title").query(q).boost(3f)))
+                                                .should(body -> body.bool(publicBody -> publicBody
+                                                        .must(text -> text.match(t -> t.field("body").query(q)))
+                                                        .mustNot(excluded -> excluded.terms(t -> t.field("content_id")
+                                                                .terms(values -> values.value(restricted))))))
+                                                .minimumShouldMatch("1")));
+                                    }
                                     bq.filter(f -> f.term(t -> t.field("status")
                                             .value(v -> v.stringValue("published"))));
 
@@ -116,9 +127,9 @@ public class SearchServiceImpl implements SearchService {
 
         List<FeedItemResponse> items = new ArrayList<>();
         List<Hit<Map<String, Object>>> hits = resp.hits() == null ? Collections.emptyList() : resp.hits().hits();
-        Set<Long> paidPosts = marketRepository.protectedPosts(hits.stream()
+        Set<Long> hiddenBodies = marketRepository.restrictedBodies(hits.stream()
                 .map(Hit::source).filter(Objects::nonNull).map(source -> asLong(source.get("content_id")))
-                .filter(Objects::nonNull).distinct().toList());
+                .filter(Objects::nonNull).distinct().toList(), currentUserIdNullable);
 
         for (Hit<Map<String, Object>> hit : hits) {
             Map<String, Object> source = hit.source();
@@ -129,7 +140,7 @@ public class SearchServiceImpl implements SearchService {
             String title = asString(source.get("title"));
             String descriptionFromDoc = asString(source.get("description"));
             Long postId = asLong(source.get("content_id"));
-            String snippet = buildSnippet(hit, postId != null && !paidPosts.contains(postId));
+            String snippet = buildSnippet(hit, postId != null && !hiddenBodies.contains(postId));
             String description = (snippet != null && !snippet.isBlank()) ? snippet : descriptionFromDoc;
             List<String> tagList = asStringList(source.get("tags"));
             List<String> imgs = asStringList(source.get("img_urls"));

@@ -137,10 +137,10 @@ class RagQueryServiceTest {
         state.addStep(new RagAgentStepTrace("plan", "PLANNER", true, 12, "NORMAL_QA/HYBRID"));
         state.finalAnswer("直接回答");
         when(ragMainAgent.run(
-                eq("global"), isNull(), eq("原问题"), eq("改写问题"), eq(5), isNull(), any()
+                eq("global"), isNull(), eq("原问题"), eq("改写问题"), eq(5), isNull(), eq(7L), any()
         )).thenAnswer(invocation -> {
             @SuppressWarnings("unchecked")
-            BiConsumer<RagAgentState, RagAgentStepTrace> stepListener = invocation.getArgument(6);
+            BiConsumer<RagAgentState, RagAgentStepTrace> stepListener = invocation.getArgument(7);
             state.steps().forEach(step -> stepListener.accept(state, step));
             return state;
         });

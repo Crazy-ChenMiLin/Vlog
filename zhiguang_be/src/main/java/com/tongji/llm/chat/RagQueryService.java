@@ -74,6 +74,11 @@ public class RagQueryService {
         return recordTranscriptOnComplete("global", state, streamAnswerInternal(state, question, EMPTY_GLOBAL_MESSAGE));
     }
 
+    public Flux<String> streamGlobalAnswerFlux(String question, int topK, String evalRunId, long viewerId) {
+        RagAgentState state = ragMainAgent.run("global", null, question, question, topK, evalRunId, viewerId, null);
+        return recordTranscriptOnComplete("global", state, streamAnswerInternal(state, question, EMPTY_GLOBAL_MESSAGE));
+    }
+
     /**
      * 仅供内部 Benchmark 调用：执行一次全库 RAG，并返回同一次执行的完整 Transcript。
      *
@@ -151,6 +156,7 @@ public class RagQueryService {
                 standaloneQuestion,
                 topK,
                 null,
+                userId,
                 (agentState, step) -> emit(sink, cancelled, agentStepEvent(agentState, step))
         );
         log.info("streamChat [5/6] appendMessage start, state.steps={}", state.steps() == null ? 0 : state.steps().size());

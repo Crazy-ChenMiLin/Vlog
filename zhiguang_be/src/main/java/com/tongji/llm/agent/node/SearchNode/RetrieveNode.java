@@ -22,6 +22,9 @@ public class RetrieveNode {
         RagRetrievalResultDTO retrieval;
         if ("post".equalsIgnoreCase(scope)) {
             retrieval = retrievalService.retrieveForPost(postId, state.standaloneQuestion(), state.currentTopK(), options);
+        } else if (state.viewerId() != null) {
+            retrieval = retrievalService.retrieveGlobal(state.standaloneQuestion(), state.currentTopK(),
+                    options, state.viewerId());
         } else {
             retrieval = retrievalService.retrieveGlobal(state.standaloneQuestion(), state.currentTopK(), options);
         }

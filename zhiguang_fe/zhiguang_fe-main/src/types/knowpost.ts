@@ -5,7 +5,7 @@ export type CreateDraftResponse = {
 };
 
 export type PresignRequest = {
-  scene: "knowpost_content" | "knowpost_image";
+  scene: "knowpost_content" | "knowpost_image" | "knowpost_sale_attachment";
   postId: string;
   contentType: string;
   ext: string; // with dot, e.g. ".md" 

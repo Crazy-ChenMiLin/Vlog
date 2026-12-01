@@ -8,6 +8,8 @@ import com.tongji.knowpost.pojo.request.KnowPostTopPatchRequest;
 import com.tongji.knowpost.pojo.request.KnowPostVisibilityPatchRequest;
 import com.tongji.knowpost.pojo.response.FeedPageResponse;
 import com.tongji.knowpost.service.KnowPostService;
+import com.tongji.market.MarketApplyRequest;
+import com.tongji.market.MarketService;
 import com.tongji.knowpost.service.KnowPostFeedService;
 import com.tongji.knowpost.pojo.response.KnowPostDetailResponse;
 import jakarta.validation.Valid;
@@ -25,6 +27,7 @@ import org.springframework.web.bind.annotation.*;
 public class KnowPostController {
 
     private final KnowPostService service;
+    private final MarketService marketService;
     private final KnowPostFeedService feedService;
     private final JwtService jwtService;
 
@@ -66,9 +69,15 @@ public class KnowPostController {
      * 发布帖子（状态置为 published）。
      */
     @PostMapping("/{id}/publish")
-    public ResponseEntity<Void> publish(@PathVariable("id") long id,
-                                        @AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<?> publish(@PathVariable("id") long id,
+                                     @Valid @RequestBody(required = false) MarketApplyRequest application,
+                                     @AuthenticationPrincipal Jwt jwt) {
+        if (application != null && (jwt == null || !"access".equals(jwt.getClaimAsString("token_type")))) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.UNAUTHORIZED, "请先登录");
+        }
         long userId = jwtService.extractUserId(jwt);
+        if (application != null) return ResponseEntity.ok(marketService.publishAndApply(id, userId, application));
         service.publish(userId, id);
         return ResponseEntity.noContent().build();
     }

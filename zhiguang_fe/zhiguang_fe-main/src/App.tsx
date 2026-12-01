@@ -13,11 +13,13 @@ import GitHubCallbackPage from "./pages/GitHubCallbackPage";
 import CampusCallbackPage from "./pages/CampusCallbackPage";
 import OAuthCallbackPage from "./pages/OAuthCallbackPage";
 import RequireAuth from "./components/RequireAuth";
+import MarketNotices from "./features/market/MarketNotices";
 
 import VipPage from "./pages/VipPage";
 
 function App() {
   return (
+    <>
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/search" element={<SearchPage />} />
@@ -35,6 +37,8 @@ function App() {
       <Route path="/oauth/callback/:provider" element={<OAuthCallbackPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    <MarketNotices />
+    </>
   );
 }
 

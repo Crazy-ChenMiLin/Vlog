@@ -3,7 +3,10 @@ import type { FormEvent } from "react";
 import { computeSha256, knowpostService, uploadToPresigned } from "@/services/knowpostService";
 import { marketService } from "@/services/marketService";
 import type { KnowpostDetailResponse } from "@/types/knowpost";
-import type { MarketOrder } from "@/types/market";
+import type { ApplicationRules, MarketOrder } from "@/types/market";
+import SaleApplicationFields, {
+  emptySaleFields, prepareSaleApplication, validateSaleFields
+} from "./SaleApplicationFields";
 import styles from "./MarketPanel.module.css";
 
 type Props = {
@@ -28,8 +31,8 @@ const statusLabel = {
 export default function MarketPanel({ detail, content, accessToken, returnedOrder, onLogin, onChanged }: Props) {
   const [application, setApplication] = useState(detail.applyLine);
   const [order, setOrder] = useState<MarketOrder>();
-  const [price, setPrice] = useState("");
-  const [stock, setStock] = useState("");
+  const [saleFields, setSaleFields] = useState(emptySaleFields);
+  const [saleRules, setSaleRules] = useState<ApplicationRules>();
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
@@ -41,7 +44,21 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
 
   useEffect(() => {
     setApplication(detail.applyLine);
+    if (detail.applyLine?.status === "REJECTED") {
+      const { requestedPriceFen, requestedTotalStock, applyReason } = detail.applyLine;
+      setSaleFields({ price: (requestedPriceFen / 100).toFixed(2), stock: requestedTotalStock?.toString() ?? "",
+        reason: applyReason ?? "", attachment: null });
+    }
   }, [detail.applyLine]);
+
+  useEffect(() => {
+    if (!detail.canApply || !accessToken) return;
+    const controller = new AbortController();
+    void marketService.applicationRules(controller.signal).then(setSaleRules).catch(() => {
+      if (!controller.signal.aborted) setError("暂时无法读取收费申请规则");
+    });
+    return () => controller.abort();
+  }, [detail.canApply, accessToken]);
 
   useEffect(() => {
     if (!accessToken || !returnedOrder || !listing || !locked || !/^\d{1,64}$/.test(returnedOrder)) return;
@@ -112,22 +129,13 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
 
   async function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const amount = price.trim();
-    const stockValue = stock.trim() ? Number(stock) : null;
-    if (!/^\d+(?:\.\d{1,2})?$/.test(amount)
-        || (stockValue !== null && (!Number.isInteger(stockValue) || stockValue < 1 || stockValue > 2147483647))) {
-      setError("请输入有效的售价和限售份数");
-      return;
-    }
-    const [yuan, cents = ""] = amount.split(".");
-    const priceFen = Number(yuan) * 100 + Number(cents.padEnd(2, "0"));
-    if (!Number.isSafeInteger(priceFen) || priceFen <= 0) {
-      setError("请输入有效的售价");
-      return;
-    }
+    if (!saleRules?.available) return;
     setBusy(true);
     setError("");
     try {
+      const previousAttachment = application?.attachmentUrl;
+      const fields = validateSaleFields(saleFields, saleRules, previousAttachment);
+      const request = await prepareSaleApplication(detail.id, fields, saleFields.attachment, previousAttachment);
       if (detail.needsPrivateContent) {
         if (!content) throw new Error("请等正文加载完成后再提交");
         const file = new File([content], "content.md", { type: "text/markdown" });
@@ -140,7 +148,7 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
           objectKey: presign.objectKey, etag, size: file.size, sha256: await computeSha256(file)
         });
       }
-      setApplication(await marketService.apply(detail.id, priceFen, stockValue));
+      setApplication(await marketService.apply(detail.id, request));
     } catch (err) {
       setError(err instanceof Error ? err.message : "暂时无法提交收费申请");
     } finally {
@@ -234,9 +242,10 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
           )}
           {detail.canApply && !pendingApplication && application?.status !== "APPROVED" && (
             <form onSubmit={apply} className={styles.form}>
-              <label>售价（元）<input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} required /></label>
-              <label>限售份数<input inputMode="numeric" placeholder="不限量" value={stock} onChange={e => setStock(e.target.value)} /></label>
-              <button className={styles.primary} type="submit" disabled={busy || (detail.needsPrivateContent && !content)}>
+              <SaleApplicationFields values={saleFields} onChange={setSaleFields} rules={saleRules}
+                previousAttachment={application?.attachmentUrl} />
+              <button className={styles.primary} type="submit"
+                disabled={busy || !saleRules?.available || (detail.needsPrivateContent && !content)}>
                 {busy ? "正在提交…" : application ? "重新申请收费" : "申请收费"}
               </button>
             </form>

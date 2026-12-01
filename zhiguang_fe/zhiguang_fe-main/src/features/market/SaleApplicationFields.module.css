@@ -1,0 +1,30 @@
+.fields {
+  display: grid;
+  gap: .7rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .7rem;
+}
+
+.fields label { display: grid; align-content: start; gap: .32rem; font-weight: 550; }
+.fields small { color: var(--color-text-muted); font-weight: 400; }
+
+.fields input, .fields textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: .55rem .65rem;
+  font: inherit;
+  color: var(--color-text-strong);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: .45rem;
+}
+
+.fields textarea { resize: vertical; }
+.fields :is(input, textarea):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }

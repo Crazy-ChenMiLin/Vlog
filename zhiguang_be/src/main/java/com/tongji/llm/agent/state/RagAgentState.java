@@ -24,6 +24,7 @@ public class RagAgentState {
     private final String originalQuestion;
     private final String standaloneQuestion;
     private String evalRunId;
+    private Long viewerId;
     private RagAgentPlan plan;
     private int currentTopK;
     private GraphContext graphContext = GraphContext.empty();
@@ -60,6 +61,14 @@ public class RagAgentState {
 
     public void evalRunId(String evalRunId) {
         this.evalRunId = normalize(evalRunId);
+    }
+
+    public Long viewerId() {
+        return viewerId;
+    }
+
+    public void viewerId(Long viewerId) {
+        this.viewerId = viewerId;
     }
 
     public RagAgentPlan plan() {

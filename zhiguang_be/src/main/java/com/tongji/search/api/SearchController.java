@@ -42,7 +42,8 @@ public class SearchController {
                                  @RequestParam(value = "tags", required = false) String tagsCsv,
                                  @RequestParam(value = "after", required = false) String after,
                                  @AuthenticationPrincipal Jwt jwt) {
-        Long userId = (jwt == null) ? null : jwtService.extractUserId(jwt);
+        Long userId = jwt == null || !"access".equals(jwt.getClaimAsString("token_type"))
+                ? null : jwtService.extractUserId(jwt);
         return searchService.search(q, size, tagsCsv, after, userId);
     }
 

@@ -199,16 +199,6 @@ public class KnowPostServiceImpl implements KnowPostService {
         // 发布后清掉旧草稿缓存（L1：事务提交后执行）
         invalidateCacheAfterCommit(id);
 
-        // ── 2. 技术板块：初始化计数器（点赞/收藏归零 + 作者发帖数+1，失败只记日志）──
-        try {
-            counterWriteService.initZeroCountsIfAbsent("knowpost", String.valueOf(id), List.of("like", "fav"));
-        } catch (Exception e) {
-            log.warn("Init counters after publish failed, post {}: ", id, e);
-        }
-        try {
-            userCounterService.incrementPosts(creatorId, 1);
-        } catch (Exception ignored) {}
-
         // ── 3. 展示板块：写 Outbox 事件，驱动 ES 搜索索引异步同步 ──
         //    链路: outbox 表 → Canal 监听 → Kafka → 消费者用 ID 查库 → 写 ES
         //    注意：Canal 只订阅 outbox 表（见 OutboxMessageUtil#extract），
@@ -223,8 +213,27 @@ public class KnowPostServiceImpl implements KnowPostService {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "发布失败，请重试", e);
         }
 
-        // ── 4. RAG 预索引：发布后预热向量索引，减少首次问答冷启动 ──
-        //    失败只记日志，用户提问时会按需补建
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    warmPublishedPost(creatorId, id);
+                }
+            });
+        } else {
+            warmPublishedPost(creatorId, id);
+        }
+    }
+
+    private void warmPublishedPost(long creatorId, long id) {
+        try {
+            counterWriteService.initZeroCountsIfAbsent("knowpost", String.valueOf(id), List.of("like", "fav"));
+        } catch (Exception e) {
+            log.warn("Init counters after publish failed, post {}: ", id, e);
+        }
+        try {
+            userCounterService.incrementPosts(creatorId, 1);
+        } catch (Exception ignored) {}
         try {
             ragIndexService.ensureIndexed(id);
         } catch (Exception e) {
@@ -659,6 +668,11 @@ public class KnowPostServiceImpl implements KnowPostService {
      *
      * @param id 内容 ID
      */
+    @Override
+    public void invalidateMarketDetail(long id) {
+        invalidateCacheAfterCommit(id);
+    }
+
     private void invalidateCacheAfterCommit(long id) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

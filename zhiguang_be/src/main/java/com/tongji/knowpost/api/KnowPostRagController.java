@@ -71,7 +71,7 @@ public class KnowPostRagController {
             @RequestParam(value = "topK", defaultValue = "5") @Min(1) @Max(20) int topK,
             @RequestParam(value = "evalRunId", required = false) @Size(max = 80) String evalRunId,
             @AuthenticationPrincipal Jwt jwt) {
-        return streamForVip(jwt, null, buyerId -> ragQueryService.streamGlobalAnswerFlux(question.trim(), topK, evalRunId));
+        return streamForVip(jwt, null, buyerId -> ragQueryService.streamGlobalAnswerFlux(question.trim(), topK, evalRunId, buyerId));
     }
 
     @PostMapping(value = "/qa/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)

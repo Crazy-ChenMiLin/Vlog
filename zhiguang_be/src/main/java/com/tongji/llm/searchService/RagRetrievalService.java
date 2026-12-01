@@ -51,7 +51,16 @@ public class RagRetrievalService {
         return retrieveInternal(null, question, topK, options);
     }
 
+    public RagRetrievalResultDTO retrieveGlobal(String question, int topK, RagRetrievalOptions options, Long viewerId) {
+        return retrieveInternal(null, question, topK, options, viewerId);
+    }
+
     private RagRetrievalResultDTO retrieveInternal(Long postId, String question, int topK, RagRetrievalOptions options) {
+        return retrieveInternal(postId, question, topK, options, null);
+    }
+
+    private RagRetrievalResultDTO retrieveInternal(Long postId, String question, int topK,
+                                                  RagRetrievalOptions options, Long viewerId) {
         int candidateK = candidateK(topK);
         options = options == null ? defaultOptions() : options;
         GraphContext graphContext = resolveGraphContext(question, options);
@@ -73,10 +82,11 @@ public class RagRetrievalService {
             var candidateIds = java.util.stream.Stream.of(originalDocs, hydeDocs, keywordDocs)
                     .flatMap(List::stream).map(RagRetrievalService::documentPostId)
                     .filter(java.util.Objects::nonNull).distinct().toList();
-            var paid = marketRepository.protectedPosts(candidateIds);
-            originalDocs = withoutPaidContent(originalDocs, paid);
-            hydeDocs = withoutPaidContent(hydeDocs, paid);
-            keywordDocs = withoutPaidContent(keywordDocs, paid);
+            var hidden = viewerId == null ? marketRepository.protectedPosts(candidateIds)
+                    : marketRepository.restrictedBodies(candidateIds, viewerId);
+            originalDocs = withoutRestrictedContent(originalDocs, hidden);
+            hydeDocs = withoutRestrictedContent(hydeDocs, hidden);
+            keywordDocs = withoutRestrictedContent(keywordDocs, hidden);
         }
 
         // 只有一路召回有结果时不需要 RRF；多路召回时再按排名融合，避免空列表影响分数。
@@ -108,10 +118,10 @@ public class RagRetrievalService {
         }
     }
 
-    private static List<Document> withoutPaidContent(List<Document> docs, java.util.Set<Long> paidPosts) {
+    private static List<Document> withoutRestrictedContent(List<Document> docs, java.util.Set<Long> hiddenPosts) {
         return docs.stream().filter(doc -> {
             Long postId = documentPostId(doc);
-            return postId != null && !paidPosts.contains(postId);
+            return postId != null && !hiddenPosts.contains(postId);
         }).toList();
     }
 

@@ -17,6 +17,8 @@ public interface KnowPostService {
 
     void publish(long creatorId, long id);
 
+    void invalidateMarketDetail(long id);
+
     void updateTop(long creatorId, long id, boolean isTop);
 
     void updateVisibility(long creatorId, long id, String visible);

@@ -23,13 +23,15 @@ public class MarketRepository {
     }
 
     public record Application(long id, long listingId, long requestedPriceFen, Integer requestedTotalStock,
-                              String approvalId, String status, String rejectReason, String submission,
+                              String applyReason, String attachmentUrl, String approvalId, String status, String rejectReason, String submission,
                               String contentObjectKey) {}
 
     public record Order(long id, String orderNo, long listingId, long buyerId, long sellerId, String nowpayProductId,
                         String nowpaySkuId, long amountFen, String status, String purchaseUrl, String purchaseQrCode,
                         String purchaseLinkId, String callbackUrl, String alipayTradeNo, LocalDateTime expiresAt,
                         LocalDateTime paidAt, LocalDateTime createdAt) {}
+
+    public record Notice(String id, String postId, String title, String event, String remark) {}
 
     Listing listing(long id, boolean lock) {
         return jdbc.sql("SELECT * FROM market_listing WHERE id=?" + (lock ? " FOR UPDATE" : ""))
@@ -78,12 +80,14 @@ public class MarketRepository {
                 .param(listingId).query(Application.class).optional().orElse(null);
     }
 
-    void insertApplication(long id, long listingId, long price, Integer stock, String submission, String objectKey) {
+    void insertApplication(long id, long listingId, MarketApplyRequest request, String submission, String objectKey) {
         jdbc.sql("""
                 INSERT INTO market_listing_apply_line
-                       (id, listing_id, requested_price_fen, requested_total_stock, submission, content_object_key)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """).params(id, listingId, price, stock, submission, objectKey).update();
+                       (id, listing_id, requested_price_fen, requested_total_stock, apply_reason, attachment_url,
+                        submission, content_object_key)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """).params(id, listingId, request.requestedPriceFen(), request.requestedTotalStock(),
+                        request.applyReason(), request.attachmentUrl(), submission, objectKey).update();
     }
 
     List<Long> applicationsDue() {
@@ -101,18 +105,18 @@ public class MarketRepository {
                 """).param(id).update() == 1;
     }
 
-    void recordApprovalId(long id, String approvalId) {
-        jdbc.sql("""
+    boolean recordApprovalId(long id, String approvalId) {
+        return jdbc.sql("""
                 UPDATE market_listing_apply_line SET approval_id=?, status='PENDING_APPROVAL'
                  WHERE id=? AND status='PENDING_NOTIFY'
-                """).params(approvalId, id).update();
+                """).params(approvalId, id).update() == 1;
     }
 
     void finishApplication(long id, String approvalId, String productId, String status, String reason) {
         jdbc.sql("""
                 UPDATE market_listing_apply_line
                    SET approval_id=?, nowpay_product_id=?, status=?, reject_reason=?
-                 WHERE id=? AND status IN ('PENDING_NOTIFY','PENDING_APPROVAL')
+                 WHERE id=? AND status='PENDING_APPROVAL'
                 """).params(approvalId, productId, status, reason, id).update();
     }
 
@@ -190,8 +194,44 @@ public class MarketRepository {
     }
 
     public Set<Long> protectedPosts(Collection<Long> postIds) {
-        if (postIds.isEmpty()) return Set.of();
-        return jdbc.sql("SELECT post_id FROM market_listing WHERE status IN ('ON_SALE','OFF_SALE') AND post_id IN (:ids)")
-                .param("ids", postIds).query(Long.class).set();
+        return restrictedBodies(postIds, null);
+    }
+
+    public Set<Long> restrictedBodies(Collection<Long> postIds, Long viewer) {
+        if (postIds != null && postIds.isEmpty()) return Set.of();
+        String sql = "SELECT l.post_id FROM market_listing l WHERE l.status IN ('ON_SALE','OFF_SALE')";
+        if (postIds != null) sql += " AND l.post_id IN (:ids)";
+        if (viewer != null) sql += """
+                 AND l.seller_id <> :viewer AND NOT EXISTS
+                      (SELECT 1 FROM post_entitlement e WHERE e.post_id=l.post_id AND e.user_id=:viewer)
+                """;
+        var query = jdbc.sql(sql);
+        if (postIds != null) query.param("ids", postIds);
+        if (viewer != null) query.param("viewer", viewer);
+        return query.query(Long.class).set();
+    }
+
+    void appendLog(long id, long listingId, String bizType, long bizId, String event, String fromStatus,
+                   String toStatus, String operatorType, Long operatorId, String remark) {
+        jdbc.sql("""
+                INSERT INTO market_listing_log_line
+                       (id, listing_id, biz_type, biz_id, event, from_status, to_status, operator_type, operator_id, remark)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """).params(id, listingId, bizType, bizId, event, fromStatus, toStatus, operatorType, operatorId, remark).update();
+    }
+
+    List<Notice> nextNotice(long viewer, long after) {
+        return jdbc.sql("""
+                SELECT CAST(a.id AS CHAR) AS id, CAST(l.post_id AS CHAR) AS post_id, p.title, a.event, a.remark
+                  FROM market_listing_log_line a
+                  JOIN market_listing l ON l.id=a.listing_id
+                  JOIN know_posts p ON p.id=l.post_id
+                  LEFT JOIN market_listing_order_line o ON a.biz_type='ORDER_LINE' AND o.id=a.biz_id
+                 WHERE a.id > :after AND (
+                     (a.event IN ('APPROVAL_APPROVED', 'APPROVAL_REJECTED') AND l.seller_id=:viewer)
+                     OR (a.event='ORDER_PAID' AND o.buyer_id=:viewer)
+                 )
+                 ORDER BY a.id LIMIT 1
+                """).param("after", after).param("viewer", viewer).query(Notice.class).list();
     }
 }
