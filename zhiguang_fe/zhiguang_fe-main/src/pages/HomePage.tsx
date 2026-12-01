@@ -9,6 +9,7 @@ import { knowpostService } from "@/services/knowpostService";
 import type { FeedItem } from "@/types/knowpost";
 import AuthStatus from "@/features/auth/AuthStatus";
 import GlobalRagChat from "@/features/rag/components/GlobalRagChat";
+import HomeSplash from "@/components/common/HomeSplash";
 import styles from "./HomePage.module.css";
 
 const PAGE_SIZE = 20;
@@ -124,6 +125,7 @@ const HomePage = () => {
       }
       variant="cardless"
     >
+      <HomeSplash />
       <GlobalRagChat />
 
       <section className={styles.feedSection} aria-labelledby="latest-knowposts-title">
