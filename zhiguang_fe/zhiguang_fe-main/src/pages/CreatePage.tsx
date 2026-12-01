@@ -30,22 +30,6 @@ const QUICK_EMOJIS = ["❤️", "👍", "🔥", "☕", "🌟", "👏", "😊", "
 
 const MAX_IMAGES = 18;
 
-const DefaultDevilGraphic = () => (
-  <svg viewBox="0 0 100 100" width="80" height="80">
-    <path d="M 22 28 C 12 18 10 36 24 38 Z" fill="#ff2442" />
-    <path d="M 78 28 C 88 18 90 36 76 38 Z" fill="#ff2442" />
-    <ellipse cx="50" cy="56" rx="34" ry="28" fill="#fdfaf3" stroke="#2d2b28" strokeWidth="2.5" />
-    <ellipse cx="38" cy="50" rx="3" ry="4" fill="#2d2b28" />
-    <ellipse cx="62" cy="50" rx="3" ry="4" fill="#2d2b28" />
-    <path d="M 32 44 Q 38 41 44 44" fill="none" stroke="#2d2b28" strokeWidth="2" strokeLinecap="round" />
-    <path d="M 56 44 Q 62 41 68 44" fill="none" stroke="#2d2b28" strokeWidth="2" strokeLinecap="round" />
-    <path d="M 44 62 Q 50 67 56 62" fill="none" stroke="#2d2b28" strokeWidth="2" strokeLinecap="round" />
-    <circle cx="28" cy="57" r="4.5" fill="#ffb4a2" opacity="0.6" />
-    <circle cx="72" cy="57" r="4.5" fill="#ffb4a2" opacity="0.6" />
-    <ellipse cx="50" cy="74" rx="12" ry="7" fill="#fdfaf3" stroke="#2d2b28" strokeWidth="2" />
-  </svg>
-);
-
 const CreatePage = () => {
   const { user, tokens, isLoading, refresh } = useAuth();
   const navigate = useNavigate();
@@ -55,7 +39,6 @@ const CreatePage = () => {
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [showAllTags, setShowAllTags] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [showMoreSettings, setShowMoreSettings] = useState(true);
   const [visiblePublic, setVisiblePublic] = useState(true);
   const [saleRequested, setSaleRequested] = useState(false);
   const [saleFields, setSaleFields] = useState(emptySaleFields);
@@ -259,8 +242,7 @@ const CreatePage = () => {
     <AppLayout
       header={
         <MainHeader
-          headline="发布图文笔记"
-          subtitle="分享真实有价值的知识与灵感"
+          headline="创作知文"
           rightSlot={<AuthStatus />}
         />
       }
@@ -269,64 +251,11 @@ const CreatePage = () => {
       <div className={styles.pageLayout}>
         <div className={styles.leftCol}>
           <div className={styles.card}>
-            <div className={styles.imageCardHeader}>
-              <div className={styles.imageTitleWrap}>
-                <span>图片编辑</span>
-                <span className={styles.imageCount}>{uploadedImgUrls.length}/{MAX_IMAGES}</span>
-              </div>
-              {uploadedImgUrls.length > 0 && (
-                <button
-                  type="button"
-                  className={styles.trashBtn}
-                  title="清空所有图片"
-                  onClick={handleClearImages}
-                >
-                  🗑️
-                </button>
-              )}
-            </div>
-
-            <div className={styles.imageGrid}>
-              <div
-                className={styles.uploadBox}
-                role="button"
-                tabIndex={0}
-                onClick={() => fileInputRef.current?.click()}
-                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") fileInputRef.current?.click(); }}
-              >
-                +
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept="image/*"
-                  className={styles.fileInput}
-                  onChange={(e) => handleSelectImages(e.target.files)}
-                />
-              </div>
-
-              {uploadedImgUrls.map((url, index) => (
-                <div key={index} className={styles.imageThumbWrap}>
-                  <img src={url} alt={`已上传 ${index + 1}`} className={styles.thumbImg} />
-                  <span className={styles.indexBadge}>{index + 1}</span>
-                  {index === 0 && <span className={styles.coverBadge}>封面</span>}
-                  <button
-                    type="button"
-                    className={styles.deleteBtn}
-                    onClick={() => handleDeleteImage(index)}
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className={styles.card}>
             <input
               type="text"
               className={styles.titleInput}
-              placeholder="填写标题会有更多赞哦"
+              aria-label="知文标题"
+              placeholder="给知文起个标题"
               maxLength={50}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -334,7 +263,8 @@ const CreatePage = () => {
 
             <textarea
               className={styles.bodyTextarea}
-              placeholder="输入正文描述，真诚有价值的分享予人温暖"
+              aria-label="知文正文"
+              placeholder="写下正文…"
               maxLength={1000}
               value={content}
               onChange={(e) => setContent(e.target.value)}
@@ -407,56 +337,115 @@ const CreatePage = () => {
             </div>
           </div>
 
-          <div className={styles.settingsCard}>
-            <div
-              className={styles.settingsHeader}
-              onClick={() => setShowMoreSettings(!showMoreSettings)}
-            >
-              <span className={styles.settingsTitle}>更多设置</span>
-              <span className={styles.toggleText}>
-                {showMoreSettings ? "收起 ^" : "展开 ⌄"}
-              </span>
+          <div className={styles.card}>
+            <div className={styles.imageCardHeader}>
+              <div className={styles.imageTitleWrap}>
+                <span>图片与封面</span>
+                <span className={styles.imageCount}>{uploadedImgUrls.length}/{MAX_IMAGES}</span>
+              </div>
+              {uploadedImgUrls.length > 0 && (
+                <button
+                  type="button"
+                  className={styles.trashBtn}
+                  title="清空所有图片"
+                  onClick={handleClearImages}
+                >
+                  清空图片
+                </button>
+              )}
             </div>
 
-            {showMoreSettings && (
-              <div className={styles.settingsBody}>
-                <div className={styles.settingItem}>
-                  <div className={styles.settingLabelWrap}>
-                    <span>👤</span>
-                    <span>可见范围</span>
-                  </div>
-                  <select
-                    className={styles.selectInput}
-                    value={visiblePublic ? "public" : "private"}
-                    onChange={(e) => setVisiblePublic(e.target.value === "public")}
-                  >
-                    <option value="public">公开可见</option>
-                    <option value="private">仅自己可见</option>
-                  </select>
-                </div>
+            <div className={styles.imageGrid}>
+              <div
+                className={styles.uploadBox}
+                role="button"
+                tabIndex={0}
+                aria-label="添加图片"
+                onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") fileInputRef.current?.click(); }}
+              >
+                +
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*"
+                  className={styles.fileInput}
+                  onChange={(e) => handleSelectImages(e.target.files)}
+                />
               </div>
-            )}
+
+              {uploadedImgUrls.map((url, index) => (
+                <div key={index} className={styles.imageThumbWrap}>
+                  <img src={url} alt={`已上传 ${index + 1}`} className={styles.thumbImg} />
+                  <span className={styles.indexBadge}>{index + 1}</span>
+                  {index === 0 && <span className={styles.coverBadge}>封面</span>}
+                  <button
+                    type="button"
+                    className={styles.deleteBtn}
+                    aria-label={"删除第 " + (index + 1) + " 张图片"}
+                    onClick={() => handleDeleteImage(index)}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
 
-          <section className={styles.saleSettings} aria-label="收费设置">
-            <label className={styles.saleToggle}>
-              <input type="checkbox" checked={saleRequested} onChange={event => {
-                setSaleRequested(event.target.checked);
-                setError(null);
-              }} />
-              申请收费
-            </label>
-            {saleRequested && (
-              <>
-                <p>审核通过并核验商品后开售。审核期间，知文按免费文章公开。</p>
-                <SaleApplicationFields values={saleFields} onChange={setSaleFields} rules={saleRules} />
-                {!visiblePublic && <p role="status">收费申请只支持公开知文，请将可见范围改为公开。</p>}
-                {saleRules?.available === false && <p role="status">当前环境暂未开放收费申请，取消勾选可正常发布。</p>}
-              </>
-            )}
+          <section className={styles.settingsCard} aria-label="发布设置">
+            <div className={styles.settingsHeader}>
+              <h2 className={styles.settingsTitle}>发布设置</h2>
+              <label className={styles.visibility}>
+                可见范围
+                <select
+                  className={styles.selectInput}
+                  value={visiblePublic ? "public" : "private"}
+                  onChange={event => {
+                    setVisiblePublic(event.target.value === "public");
+                    setError(null);
+                  }}
+                >
+                  <option value="public">公开</option>
+                  <option value="private">仅自己</option>
+                </select>
+              </label>
+            </div>
+
+            <section className={styles.saleSettings} aria-label="收费设置">
+              <label className={styles.saleToggle}>
+                <span className={styles.saleLabel}>
+                  <strong id="apply-for-sale-label">申请收费</strong>
+                  <small>审核通过后开售</small>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={saleRequested}
+                  aria-labelledby="apply-for-sale-label"
+                  onChange={event => {
+                    setSaleRequested(event.target.checked);
+                    setError(null);
+                  }}
+                />
+                <span className={styles.saleSwitch} aria-hidden="true" />
+              </label>
+              {saleRequested && (
+                <div className={styles.saleBody}>
+                  <p className={styles.saleHint}>审核期间，读者可以免费阅读这篇知文。</p>
+                  <SaleApplicationFields values={saleFields} rules={saleRules} onChange={fields => {
+                    setSaleFields(fields);
+                    setError(null);
+                  }} />
+                  {!visiblePublic && <p className={styles.saleStatus} role="status">收费申请只支持公开知文，请将可见范围改为公开。</p>}
+                  {saleRules?.available === false && (
+                    <p className={styles.saleStatus} role="status">当前环境暂未开放收费申请，取消勾选可正常发布。</p>
+                  )}
+                </div>
+              )}
+            </section>
           </section>
 
-          {error && <div className={`${styles.alertBox} ${styles.alertError}`}>{error}</div>}
+          {error && <div className={`${styles.alertBox} ${styles.alertError}`} role="alert">{error}</div>}
           {message && <div className={`${styles.alertBox} ${styles.alertSuccess}`}>{message}</div>}
 
           <div className={styles.bottomBar}>
@@ -479,210 +468,41 @@ const CreatePage = () => {
           </div>
         </div>
 
-        <div className={styles.rightCol}>
-          <div className={styles.previewTabNav}>
-            <button
-              type="button"
-              className={previewTab === "detail" ? `${styles.previewTabBtn} ${styles.previewTabBtnActive}` : styles.previewTabBtn}
-              onClick={() => setPreviewTab("detail")}
-            >
-              笔记预览
-            </button>
-            <button
-              type="button"
-              className={previewTab === "feed" ? `${styles.previewTabBtn} ${styles.previewTabBtnActive}` : styles.previewTabBtn}
-              onClick={() => setPreviewTab("feed")}
-            >
-              封面预览
-            </button>
-          </div>
-
-          <div className={styles.phoneFrame}>
-            <div className={styles.phoneScreen}>
-              <div className={styles.phoneStatusBar}>
-                <span>9:41</span>
-                <span>📶 🛜 🔋</span>
-              </div>
-
-              {previewTab === "feed" ? (
-                <>
-                  <div className={styles.phoneTopNav}>
-                    <span>☰</span>
-                    <div className={styles.phoneTopTabs}>
-                      <span>关注</span>
-                      <span className={styles.phoneTabActive}>发现</span>
-                      <span>附近</span>
-                    </div>
-                    <span>🔍</span>
-                  </div>
-
-                  <div className={styles.phoneSubNav}>
-                    <span className={styles.phoneSubActive}>推荐</span>
-                    <span>直播</span>
-                    <span>短剧</span>
-                    <span>穿搭</span>
-                    <span>旅行</span>
-                    <span>动漫</span>
-                  </div>
-
-                  <div className={styles.phoneBody}>
-                    <div className={styles.feedGrid}>
-                      <div className={styles.feedCard}>
-                        <div className={styles.feedCardImageWrap}>
-                          {uploadedImgUrls[0] ? (
-                            <img
-                              src={uploadedImgUrls[0]}
-                              alt="封面"
-                              className={styles.feedCardImage}
-                            />
-                          ) : (
-                            <DefaultDevilGraphic />
-                          )}
-                        </div>
-                        <div className={styles.feedCardBody}>
-                          <div className={styles.feedCardTitle}>
-                            {title.trim() || "示例笔记标题1"}
-                          </div>
-                          <div className={styles.feedCardFooter}>
-                            <div className={styles.feedAuthor}>
-                              <div className={styles.feedAvatar}>
-                                {authorName.slice(0, 1)}
-                              </div>
-                              <span>{authorName}</span>
-                            </div>
-                            <span className={styles.feedLike}>♡ 0</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className={styles.feedCard}>
-                        <div className={styles.feedCardImageWrap}>
-                          <div className={styles.placeholderCover} />
-                        </div>
-                        <div className={styles.feedCardBody}>
-                          <div className={styles.feedCardTitle}>示例笔记标题1</div>
-                          <div className={styles.feedCardFooter}>
-                            <div className={styles.feedAuthor}>
-                              <div className={styles.feedAvatar}>用</div>
-                              <span>用户名</span>
-                            </div>
-                            <span className={styles.feedLike}>♡ 0</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className={styles.feedCard}>
-                        <div className={styles.feedCardImageWrap}>
-                          <div className={styles.placeholderCover} />
-                        </div>
-                        <div className={styles.feedCardBody}>
-                          <div className={styles.feedCardTitle}>示例笔记标题2</div>
-                          <div className={styles.feedCardFooter}>
-                            <div className={styles.feedAuthor}>
-                              <div className={styles.feedAvatar}>用</div>
-                              <span>用户名</span>
-                            </div>
-                            <span className={styles.feedLike}>♡ 0</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className={styles.feedCard}>
-                        <div className={styles.feedCardImageWrap}>
-                          <div className={styles.placeholderCover} />
-                        </div>
-                        <div className={styles.feedCardBody}>
-                          <div className={styles.feedCardTitle}>示例笔记标题3</div>
-                          <div className={styles.feedCardFooter}>
-                            <div className={styles.feedAuthor}>
-                              <div className={styles.feedAvatar}>用</div>
-                              <span>用户名</span>
-                            </div>
-                            <span className={styles.feedLike}>♡ 0</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className={styles.phoneBottomNav}>
-                    <span className={styles.phoneBottomActive}>首页</span>
-                    <span>市集</span>
-                    <span className={styles.phonePlusBtn}>+</span>
-                    <span>消息</span>
-                    <span>我</span>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className={styles.detailTopNav}>
-                    <button type="button" className={styles.detailBackBtn}>
-                      ‹
-                    </button>
-                    <div className={styles.detailAuthorGroup}>
-                      <div className={styles.detailAvatar}>
-                        {authorName.slice(0, 1)}
-                      </div>
-                      <span className={styles.detailAuthorName}>{authorName}</span>
-                      <span className={styles.detailFollowBtn}>+ 关注</span>
-                    </div>
-                    <button type="button" className={styles.detailShareBtn}>
-                      ↗
-                    </button>
-                  </div>
-
-                  <div className={styles.phoneBody}>
-                    <div className={styles.detailView}>
-                      <div className={styles.detailImageWrap}>
-                        {uploadedImgUrls[0] ? (
-                          <img
-                            src={uploadedImgUrls[0]}
-                            alt="主图"
-                            className={styles.detailImage}
-                          />
-                        ) : (
-                          <DefaultDevilGraphic />
-                        )}
-                      </div>
-                      <div className={styles.detailContent}>
-                        <h4 className={styles.detailTitle}>
-                          {title.trim() || "示例笔记标题"}
-                        </h4>
-                        <p className={styles.detailDesc}>
-                          {content.trim() || "输入正文描述，真诚有价值的分享予人温暖"}
-                        </p>
-                        {selectedTags.length > 0 && (
-                          <div className={styles.detailTags}>
-                            {selectedTags.map((tag) => (
-                              <span key={tag} className={styles.detailTag}>
-                                #{tag}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                        <div className={styles.detailMeta}>刚刚 · 发布于 重庆</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className={styles.detailBottomBar}>
-                    <div className={styles.detailCommentPill}>
-                      <span>✏️</span>
-                      <span>说点什么...</span>
-                    </div>
-                    <div className={styles.detailActionIcons}>
-                      <span>♡ 0</span>
-                      <span>⭐ 0</span>
-                      <span>💬 0</span>
-                    </div>
-                  </div>
-                </>
-              )}
-
-              <div className={styles.homeIndicator} />
+        <aside className={styles.rightCol} aria-label="知文预览">
+          <div className={styles.previewHeader}>
+            <h2>知文预览</h2>
+            <div className={styles.previewTabNav} role="group" aria-label="预览内容">
+              <button type="button" className={styles.previewTabBtn}
+                aria-pressed={previewTab === "feed"} onClick={() => setPreviewTab("feed")}>封面</button>
+              <button type="button" className={styles.previewTabBtn}
+                aria-pressed={previewTab === "detail"} onClick={() => setPreviewTab("detail")}>正文</button>
             </div>
           </div>
-        </div>
+          <article className={styles.previewArticle}>
+            {uploadedImgUrls[0] && previewTab === "feed" && (
+              <img className={styles.previewCover} src={uploadedImgUrls[0]} alt="知文封面" />
+            )}
+            <div className={styles.previewCopy}>
+              <h3>{title.trim() || "未命名知文"}</h3>
+              <p className={styles.previewAuthor}>{authorName}</p>
+              {previewTab === "detail" && uploadedImgUrls.length > 0 && (
+                <div className={styles.previewGallery}>
+                  {uploadedImgUrls.map((url, index) => (
+                    <img src={url} key={url + index} alt={"预览图片 " + (index + 1)} />
+                  ))}
+                </div>
+              )}
+              <p className={previewTab === "feed" ? styles.previewSummary : styles.previewContent}>
+                {content.trim() || "正文预览会随编辑更新。"}
+              </p>
+              {selectedTags.length > 0 && (
+                <div className={styles.previewTags}>
+                  {selectedTags.map(tag => <span key={tag}>#{tag}</span>)}
+                </div>
+              )}
+            </div>
+          </article>
+        </aside>
       </div>
       {submitting &&
         createPortal(

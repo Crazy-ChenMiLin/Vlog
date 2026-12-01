@@ -1,4 +1,5 @@
 import { knowpostService, uploadToPresigned } from "@/services/knowpostService";
+import { useId } from "react";
 import type { ApplicationRules, ApplyForSale } from "@/types/market";
 import styles from "./SaleApplicationFields.module.css";
 
@@ -66,12 +67,13 @@ type Props = {
 };
 
 export default function SaleApplicationFields({ values, onChange, rules, previousAttachment }: Props) {
+  const fileLabelId = useId();
   return (
     <div className={styles.fields}>
       <div className={styles.numbers}>
         <label>
           售价（元）
-          <input inputMode="decimal" value={values.price} required
+          <input inputMode="decimal" placeholder="0.00" value={values.price} required
             onChange={event => onChange({ ...values, price: event.target.value })} />
           {rules && <small>¥{money(rules.minPriceFen)}–¥{money(rules.maxPriceFen)}</small>}
         </label>
@@ -88,9 +90,15 @@ export default function SaleApplicationFields({ values, onChange, rules, previou
         <small>5 至 500 字</small>
       </label>
       <label>
-        审批附件
-        <input type="file" required={!previousAttachment}
-          onChange={event => onChange({ ...values, attachment: event.target.files?.[0] ?? null })} />
+        <span id={fileLabelId}>审批附件</span>
+        <span className={styles.filePicker}>
+          <input type="file" aria-labelledby={fileLabelId} required={!previousAttachment}
+            onChange={event => onChange({ ...values, attachment: event.target.files?.[0] ?? null })} />
+          <span className={styles.fileName}>
+            {values.attachment?.name ?? (previousAttachment ? "已保留上一份附件" : "尚未选择文件")}
+          </span>
+          <span className={styles.fileAction}>{values.attachment || previousAttachment ? "更换文件" : "选择文件"}</span>
+        </span>
         <small>{previousAttachment ? "可保留上一份附件，或重新上传" : "附件链接将发送给飞书审批人"}</small>
       </label>
     </div>

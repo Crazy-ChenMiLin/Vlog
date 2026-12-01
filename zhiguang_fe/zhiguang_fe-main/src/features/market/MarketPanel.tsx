@@ -242,7 +242,10 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
           )}
           {detail.canApply && !pendingApplication && application?.status !== "APPROVED" && (
             <form onSubmit={apply} className={styles.form}>
-              <SaleApplicationFields values={saleFields} onChange={setSaleFields} rules={saleRules}
+              <SaleApplicationFields values={saleFields} rules={saleRules} onChange={fields => {
+                setSaleFields(fields);
+                setError("");
+              }}
                 previousAttachment={application?.attachmentUrl} />
               <button className={styles.primary} type="submit"
                 disabled={busy || !saleRules?.available || (detail.needsPrivateContent && !content)}>
