@@ -283,7 +283,20 @@
 .providerButton {
   flex: 1 1 42%;
   min-width: 140px;
-  min-height: 44px;
+  height: 44px;
+}
+
+/* 首屏占位：和真实按钮同尺寸，避免加载完成时高度跳动 */
+.providerSkeleton {
+  border-style: dashed;
+  background: rgba(255, 253, 247, 0.5);
+  box-shadow: none;
+  animation: skeletonPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes skeletonPulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 
 .error {
