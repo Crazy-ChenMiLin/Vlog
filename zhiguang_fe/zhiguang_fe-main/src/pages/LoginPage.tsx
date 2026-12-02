@@ -68,6 +68,7 @@ const LoginPage = () => {
   const [submitting, setSubmitting] = useState(false);
   // null 表示未从接口拿到可用渠道，走回退的两个内置按钮
   const [oauthProviders, setOauthProviders] = useState<OAuthProvider[] | null>(null);
+  const [providersLoading, setProvidersLoading] = useState(true);
   const [pendingProvider, setPendingProvider] = useState<string | null>(null);
 
   const from = (location.state as LocationState | undefined)?.from ?? "/";
@@ -94,6 +95,11 @@ const LoginPage = () => {
       .catch(() => {
         if (!cancelled) {
           setOauthProviders(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setProvidersLoading(false);
         }
       });
     return () => {
@@ -238,8 +244,13 @@ const LoginPage = () => {
           <span>或通过以下方式登录</span>
         </div>
 
-        <div className={clsx(styles.oauthRow, oauthProviders && styles.oauthRowDynamic)}>
-          {oauthProviders ? (
+        <div className={clsx(styles.oauthRow, styles.oauthRowDynamic)}>
+          {providersLoading ? (
+            <>
+              <span className={clsx(styles.githubButton, styles.providerButton, styles.providerSkeleton)} aria-hidden="true" />
+              <span className={clsx(styles.githubButton, styles.providerButton, styles.providerSkeleton)} aria-hidden="true" />
+            </>
+          ) : oauthProviders ? (
             oauthProviders.map(provider => (
               <button
                 key={provider.type}
@@ -254,11 +265,19 @@ const LoginPage = () => {
             ))
           ) : (
             <>
-              <button type="button" className={styles.githubButton} onClick={handleGitHubLogin}>
+              <button
+                type="button"
+                className={clsx(styles.githubButton, styles.providerButton)}
+                onClick={handleGitHubLogin}
+              >
                 <OAuthIcon icon="github" />
                 GitHub 登录
               </button>
-              <button type="button" className={styles.campusButton} onClick={handleCampusLogin}>
+              <button
+                type="button"
+                className={clsx(styles.githubButton, styles.providerButton)}
+                onClick={handleCampusLogin}
+              >
                 <OAuthIcon icon="campus" />
                 校园账号登录
               </button>
