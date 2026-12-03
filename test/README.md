@@ -19,6 +19,17 @@ test/
 └── platform/              # 缓存 / 限流 / 存储等基础设施（仅 backend）
 ```
 
+## 前端单元测试（`zhiguang_fe/zhiguang_fe-main/src/__tests__/<板块>/`）
+
+- 用 Vitest + Testing Library，配置在前端工程的 `vitest.config.ts`
+- 放在前端工程内部（而不是 `test/` 下），因为 Node 模块解析要求用例能沿目录向上找到 `react`、`react-router-dom` 等依赖
+- 现有 6 个用例：`auth/RequireAuth`（跳转/渲染/加载态）、`detail/LikeFavBar`（点赞乐观更新、失败回滚、收藏切换）
+
+```bash
+cd zhiguang_fe/zhiguang_fe-main
+npm run test:unit
+```
+
 ## 后端测试（`test/<板块>/backend/`）
 
 - 目录内按 Java 包名组织，例如 `test/auth/backend/com/tongji/auth/AuthServiceTest.java`
@@ -57,7 +68,13 @@ BASE_URL=http://127.0.0.1:4173 npx playwright test
 bash scripts/setup-hooks.sh     # 启用 .githooks（一次性）
 ```
 
-启用后每次 `git push` 会先跑全部后端测试，失败则拒绝推送；临时跳过用 `git push --no-verify`。
+启用后每次 `git push` 依次执行：
+
+1. 前端类型检查（`npm run lint`）
+2. 前端单元测试（`npm run test:unit`）
+3. 后端全量测试（`mvn test` + 汇总）
+
+任一失败则拒绝推送；临时跳过用 `git push --no-verify`。
 
 ## CI
 
@@ -66,7 +83,7 @@ bash scripts/setup-hooks.sh     # 启用 .githooks（一次性）
 ```text
 test（全量跑完再判定，失败不部署）
   ├─ 后端测试（docker maven 镜像，报告按包名汇总）
-  └─ 前端 typecheck + build（两个都跑完再判定）
+  └─ 前端 typecheck + build + Vitest 单测（全部跑完再判定）
 deploy（needs: test）
 ```
 

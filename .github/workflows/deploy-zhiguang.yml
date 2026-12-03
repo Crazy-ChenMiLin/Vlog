@@ -67,9 +67,10 @@ jobs:
           set +e
           npm run lint; LINT=$?
           npm run build; BUILD=$?
-          echo "typecheck_exit=$LINT build_exit=$BUILD"
-          if [ $LINT -ne 0 ] || [ $BUILD -ne 0 ]; then
-            echo "::error::前端检查失败"
+          npm run test:unit; UNIT=$?
+          echo "typecheck_exit=$LINT build_exit=$BUILD unit_exit=$UNIT"
+          if [ $LINT -ne 0 ] || [ $BUILD -ne 0 ] || [ $UNIT -ne 0 ]; then
+            echo "::error::前端检查失败（类型/构建/单测）"
             exit 1
           fi
 
