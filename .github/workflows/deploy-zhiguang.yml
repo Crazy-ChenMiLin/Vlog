@@ -18,31 +18,36 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: 2
+          GIT_CONFIG_KEY_0: url.https://v4.gh-proxy.org/https://github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/
+          GIT_CONFIG_KEY_1: http.version
+          GIT_CONFIG_VALUE_1: HTTP/1.1
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-
-      # 关键：-Dmaven.test.failure.ignore=true 让 Maven 把所有用例跑完再交卷，
-      # 然后由汇总脚本统一判定成败，避免“第一处失败就中断”。
-      - name: Backend tests (run every case)
+      # 直接在部署用的 maven 镜像里跑（runner 上没有 mvn，也避免 setup-java 拉不到 JDK）。
+      # -Dmaven.test.failure.ignore=true：所有用例跑完再交卷，由汇总脚本判定成败。
+      - name: Backend tests (dockerized maven, run every case)
         working-directory: zhiguang_be
-        run: mvn -B -ntp -Dmaven.test.failure.ignore=true test
+        env:
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
+        run: |
+          echo "$SUDO_PASSWORD" | sudo -S true
+          sudo docker run --rm \
+            -v "$PWD":/app -w /app \
+            -v zhiguang-m2:/root/.m2 \
+            maven:3.9.9-eclipse-temurin-21 \
+            mvn -B -ntp -Dmaven.test.failure.ignore=true test
 
       - name: Summarize backend tests
         if: always()
         working-directory: zhiguang_be
         run: python3 scripts/ci/summarize_tests.py target/surefire-reports
 
+      # 用仓库自带的脚本装 Node（走清华镜像），不用 actions/setup-node —— runner 拉不到 codeload。
       - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: npm
-          cache-dependency-path: zhiguang_fe/zhiguang_fe-main/package-lock.json
+        timeout-minutes: 5
+        run: bash zhiguang_be/scripts/deploy/setup-frontend-node.sh
 
       - name: Frontend checks (typecheck + build, both always run)
         working-directory: zhiguang_fe/zhiguang_fe-main
@@ -60,6 +65,7 @@ jobs:
 
       - name: Upload test reports
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: test-reports
