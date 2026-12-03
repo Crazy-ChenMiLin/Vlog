@@ -4,6 +4,16 @@
 set -uo pipefail
 
 repo_root="$(git rev-parse --show-toplevel)"
+
+echo "▶ pre-push: 前端类型检查 + 单测"
+if [ -d "$repo_root/zhiguang_fe/zhiguang_fe-main/node_modules" ]; then
+  ( cd "$repo_root/zhiguang_fe/zhiguang_fe-main" && npm run lint && npm run test:unit )
+  frontend_status=$?
+else
+  echo "⚠ 前端依赖未安装，已跳过（先执行 cd zhiguang_fe/zhiguang_fe-main && npm ci）"
+  frontend_status=0
+fi
+
 cd "$repo_root/zhiguang_be" || exit 1
 
 echo "▶ pre-push: 运行后端测试（全量，跑完再判定）"
@@ -13,7 +23,7 @@ status=$?
 python3 scripts/ci/summarize_tests.py target/surefire-reports
 summary=$?
 
-if [ $status -ne 0 ] || [ $summary -ne 0 ]; then
+if [ $frontend_status -ne 0 ] || [ $status -ne 0 ] || [ $summary -ne 0 ]; then
   echo
   echo "✗ 测试未通过，已阻止 push。修好再推，或临时跳过：git push --no-verify"
   exit 1
