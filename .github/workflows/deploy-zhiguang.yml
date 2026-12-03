@@ -74,16 +74,6 @@ jobs:
             exit 1
           fi
 
-      - name: Upload test reports
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-reports
-          path: zhiguang_be/target/surefire-reports
-          if-no-files-found: ignore
-          retention-days: 7
-
   deploy:
     name: Deploy backend and frontend
     needs: test

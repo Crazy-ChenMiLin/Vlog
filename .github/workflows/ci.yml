@@ -31,15 +31,6 @@ jobs:
         working-directory: zhiguang_be
         run: mvn -B -ntp test
 
-      - name: Upload surefire reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: surefire-reports
-          path: zhiguang_be/target/surefire-reports
-          if-no-files-found: ignore
-          retention-days: 7
-
   frontend:
     name: Frontend · typecheck & build
     runs-on: self-hosted
@@ -108,15 +99,6 @@ jobs:
         env:
           BASE_URL: ${{ vars.E2E_BASE_URL || 'http://127.0.0.1:4173' }}
         run: npx playwright test
-
-      - name: Upload Playwright report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report
-          path: playwright-report
-          if-no-files-found: ignore
-          retention-days: 7
 
       - name: Stop dev server
         if: always()
