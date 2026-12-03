@@ -10,8 +10,66 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test:
+    name: Tests (all suites, no fail-fast)
+    runs-on: self-hosted
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # 关键：-Dmaven.test.failure.ignore=true 让 Maven 把所有用例跑完再交卷，
+      # 然后由汇总脚本统一判定成败，避免“第一处失败就中断”。
+      - name: Backend tests (run every case)
+        working-directory: zhiguang_be
+        run: mvn -B -ntp -Dmaven.test.failure.ignore=true test
+
+      - name: Summarize backend tests
+        if: always()
+        working-directory: zhiguang_be
+        run: python3 scripts/ci/summarize_tests.py target/surefire-reports
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: zhiguang_fe/zhiguang_fe-main/package-lock.json
+
+      - name: Frontend checks (typecheck + build, both always run)
+        working-directory: zhiguang_fe/zhiguang_fe-main
+        shell: bash
+        run: |
+          npm ci
+          set +e
+          npm run lint; LINT=$?
+          npm run build; BUILD=$?
+          echo "typecheck_exit=$LINT build_exit=$BUILD"
+          if [ $LINT -ne 0 ] || [ $BUILD -ne 0 ]; then
+            echo "::error::前端检查失败"
+            exit 1
+          fi
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: zhiguang_be/target/surefire-reports
+          if-no-files-found: ignore
+          retention-days: 7
+
   deploy:
     name: Deploy backend and frontend
+    needs: test
     runs-on: self-hosted
     timeout-minutes: 30
 
