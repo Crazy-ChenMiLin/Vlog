@@ -312,6 +312,32 @@
                 </executions>
             </plugin>
 
+            <!-- 分板块测试：test/<板块>/backend 下按包名放 Java 测试，这里把它们注册成额外的 test source root -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <version>3.6.0</version>
+                <executions>
+                    <execution>
+                        <id>add-module-test-sources</id>
+                        <phase>generate-test-sources</phase>
+                        <goals>
+                            <goal>add-test-source</goal>
+                        </goals>
+                        <configuration>
+                            <sources>
+                        <source>${project.basedir}/../test/auth/backend</source>
+                        <source>${project.basedir}/../test/detail/backend</source>
+                        <source>${project.basedir}/../test/market/backend</source>
+                        <source>${project.basedir}/../test/ai/backend</source>
+                        <source>${project.basedir}/../test/benchmark/backend</source>
+                        <source>${project.basedir}/../test/platform/backend</source>
+                            </sources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
             <!-- 添加Maven编译插件，确保JDK21兼容性 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

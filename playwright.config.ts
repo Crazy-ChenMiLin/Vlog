@@ -3,7 +3,9 @@ import { defineConfig, devices } from "@playwright/test";
 const baseURL = process.env.BASE_URL ?? "http://127.0.0.1:4173";
 
 export default defineConfig({
-  testDir: "./tests",
+  // 用例按业务板块放在 test/<板块>/e2e 下
+  testDir: "./test",
+  testMatch: "**/e2e/**/*.spec.ts",
   timeout: 30_000,
   expect: { timeout: 8_000 },
   fullyParallel: true,

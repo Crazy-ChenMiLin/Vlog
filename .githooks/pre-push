@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# push 前强制跑一遍后端测试：失败则拒绝 push。
+# 启用方式：git config core.hooksPath .githooks
+set -uo pipefail
+
+repo_root="$(git rev-parse --show-toplevel)"
+cd "$repo_root/zhiguang_be" || exit 1
+
+echo "▶ pre-push: 运行后端测试（全量，跑完再判定）"
+mvn -B -q -ntp -Dmaven.test.failure.ignore=true test
+status=$?
+
+python3 scripts/ci/summarize_tests.py target/surefire-reports
+summary=$?
+
+if [ $status -ne 0 ] || [ $summary -ne 0 ]; then
+  echo
+  echo "✗ 测试未通过，已阻止 push。修好再推，或临时跳过：git push --no-verify"
+  exit 1
+fi
+
+echo "✓ 测试通过，允许 push"
