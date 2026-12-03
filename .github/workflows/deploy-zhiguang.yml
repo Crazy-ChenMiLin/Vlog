@@ -16,6 +16,13 @@ jobs:
     timeout-minutes: 40
 
     steps:
+      - name: Fix workspace ownership
+        env:
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
+        run: |
+          # docker 以 root 跑测试时会在工作区留下 root 属主文件，先修掉，否则 checkout 清理会 EACCES
+          echo "$SUDO_PASSWORD" | sudo -S chown -R "$(id -u):$(id -g)" "${RUNNER_WORKSPACE:-$GITHUB_WORKSPACE/..}" || true
+
       - name: Checkout
         uses: actions/checkout@v4
         env:
@@ -33,11 +40,14 @@ jobs:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
         run: |
           echo "$SUDO_PASSWORD" | sudo -S true
+          mkdir -p "$HOME/.m2-cache"
           sudo docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
             -v "$PWD":/app -w /app \
-            -v zhiguang-m2:/root/.m2 \
+            -v "$HOME/.m2-cache":/m2 \
             maven:3.9.9-eclipse-temurin-21 \
-            mvn -B -ntp -Dmaven.test.failure.ignore=true test
+            mvn -B -ntp -Dmaven.repo.local=/m2 -Dmaven.test.failure.ignore=true test
 
       - name: Summarize backend tests
         if: always()
