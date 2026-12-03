@@ -1,0 +1,14 @@
+{
+  "name": "zhiguang-tests",
+  "private": true,
+  "version": "0.1.0",
+  "description": "知光测试工具链（E2E/Playwright）；后端测试见 test/<板块>/backend",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1"
+  }
+}
