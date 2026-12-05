@@ -149,7 +149,7 @@ a {
 @media (max-width: 768px) {
   .app-shell {
     grid-template-columns: 1fr;
-    padding: 12px 14px calc(70px + env(safe-area-inset-bottom, 12px));
+    padding: 12px 14px calc(82px + env(safe-area-inset-bottom, 12px));
     gap: 16px;
   }
 
