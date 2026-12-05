@@ -54,7 +54,7 @@ const MainHeader = ({ headline, subtitle, tabs, filters, rightSlot, children, us
         </div>
         <div className={styles.extras}>
           <a
-            className={styles.githubLink}
+            className="header-chip header-chip--icon"
             href="https://github.com/Crazy-ChenMiLin/Vlog"
             target="_blank"
             rel="noopener noreferrer"

@@ -158,3 +158,45 @@ a {
     font-size: 13px;
   }
 }
+
+/* 头部右侧胶囊：GitHub / VIP / 用户 / 退出 / 登录 统一尺寸与外框 */
+.header-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.header-chip:hover {
+  background: var(--color-surface-soft);
+  color: var(--color-text-strong);
+}
+
+.header-chip--icon {
+  width: 36px;
+  padding: 0;
+}
+
+@media (max-width: 768px) {
+  .header-chip {
+    height: 34px;
+    padding: 0 12px;
+    font-size: 12.5px;
+  }
+
+  .header-chip--icon {
+    width: 34px;
+    padding: 0;
+  }
+}

@@ -17,7 +17,7 @@ const UserBadge = ({ name, alias, avatarUrl }: UserBadgeProps) => {
   }, [avatarUrl]);
 
   return (
-    <div className={styles.badge}>
+    <div className="header-chip" style={{ paddingLeft: 4, paddingRight: 14 }}>
       <div className={styles.avatar}>
         {avatarUrl && !avatarLoadFailed ? (
           <img
