@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  listingAction,
   APPROVAL_LABELS,
   LISTING_LABELS,
   approvalTone,
@@ -23,6 +24,14 @@ describe("申请/上架状态", () => {
     expect(listingTone("ON_SALE")).toBe("good");
     expect(listingTone("OFF_SALE")).toBe("bad");
     expect(listingTone("UNLISTED")).toBe("pending");
+  });
+
+  it("只有审批通过才允许自助上架/停售", () => {
+    expect(listingAction("PENDING_APPROVAL", "UNLISTED")).toBeNull();
+    expect(listingAction("REJECTED", "UNLISTED")).toBeNull();
+    expect(listingAction("APPROVED", "UNLISTED")).toBe("ON_SALE");
+    expect(listingAction("APPROVED", "OFF_SALE")).toBe("ON_SALE");
+    expect(listingAction("APPROVED", "ON_SALE")).toBe("OFF_SALE");
   });
 
   it("金额与时间格式化", () => {
