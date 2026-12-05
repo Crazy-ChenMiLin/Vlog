@@ -13,6 +13,7 @@ import GitHubCallbackPage from "./pages/GitHubCallbackPage";
 import CampusCallbackPage from "./pages/CampusCallbackPage";
 import OAuthCallbackPage from "./pages/OAuthCallbackPage";
 import RequireAuth from "./components/RequireAuth";
+import MyApplicationsPage from "./pages/MyApplicationsPage";
 import MarketNotices from "./features/market/MarketNotices";
 
 import VipPage from "./pages/VipPage";
@@ -29,6 +30,7 @@ function App() {
       <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
       <Route path="/profile/edit" element={<RequireAuth><EditProfilePage /></RequireAuth>} />
       <Route path="/post/:id" element={<CourseDetailPage />} />
+      <Route path="/applications" element={<RequireAuth><MyApplicationsPage /></RequireAuth>} />
       <Route path="/vip" element={<VipPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />

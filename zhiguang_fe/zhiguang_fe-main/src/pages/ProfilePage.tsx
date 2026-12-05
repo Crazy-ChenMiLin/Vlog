@@ -115,7 +115,12 @@ const ProfilePage = () => {
         <SectionHeader
           title="个人信息"
           subtitle="让同学们更快认识你"
-          actions={<Link to="/profile/edit" className="ghost-button">编辑资料</Link>}
+          actions={
+            <div style={{ display: "flex", gap: 8 }}>
+              <Link to="/applications" className="ghost-button">我的申请</Link>
+              <Link to="/profile/edit" className="ghost-button">编辑资料</Link>
+            </div>
+          }
         />
         <div className={styles.profileGrid}>
           <div className={styles.avatarBox}>

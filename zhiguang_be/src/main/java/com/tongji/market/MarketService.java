@@ -23,6 +23,7 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 @Service
@@ -59,10 +60,76 @@ public class MarketService {
         this.transaction = new TransactionTemplate(manager);
     }
 
+    public record MyApplicationItem(String id, String listingId, String postId, String title,
+                                    long requestedPriceFen, Integer requestedTotalStock,
+                                    String approvalStatus, String approvalStatusLabel, String rejectReason,
+                                    String listingStatus, String listingStatusLabel,
+                                    Long finalPriceFen, LocalDateTime createdAt, LocalDateTime updatedAt) {}
+
+    public record MyApplicationPage(List<MyApplicationItem> items, long total, int page, int size) {}
+
+    private static final Map<String, String> APPROVAL_LABELS = Map.of(
+            "PENDING_NOTIFY", "待提交审核",
+            "PENDING_APPROVAL", "审核中",
+            "APPROVED", "已通过",
+            "REJECTED", "已拒绝");
+
+    private static final Map<String, String> LISTING_LABELS = Map.of(
+            "UNLISTED", "未上架",
+            "ON_SALE", "在售",
+            "OFF_SALE", "已停售");
+
     public record OrderView(String orderNo, String listingId, String buyerId, String sellerId, long amountFen,
                             String status, String purchaseUrl, String purchaseQrCode, String alipayTradeNo,
                             OffsetDateTime expiresAt, OffsetDateTime paidAt, OffsetDateTime createdAt,
                             boolean hasEntitlement, String paymentMessage) {}
+
+    /**
+     * 我的申请列表：申请（审批状态）+ 商品（上架状态）两列状态，支持按状态与标题筛选。
+     */
+    public MyApplicationPage myApplications(long sellerId, String approvalStatus, String listingStatus,
+                                            String keyword, int page, int size) {
+        String approval = normalizeStatus(approvalStatus, APPROVAL_LABELS.keySet(), "approvalStatus");
+        String listing = normalizeStatus(listingStatus, LISTING_LABELS.keySet(), "listingStatus");
+        String kw = keyword == null || keyword.isBlank() ? null : keyword.trim();
+        int safePage = Math.max(page, 1);
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        int offset = (safePage - 1) * safeSize;
+
+        List<MyApplicationItem> items = repository
+                .listMyApplications(sellerId, approval, listing, kw, safeSize, offset)
+                .stream()
+                .map(a -> new MyApplicationItem(
+                        String.valueOf(a.id()),
+                        String.valueOf(a.listingId()),
+                        String.valueOf(a.postId()),
+                        a.title(),
+                        a.requestedPriceFen(),
+                        a.requestedTotalStock(),
+                        a.approvalStatus(),
+                        APPROVAL_LABELS.getOrDefault(a.approvalStatus(), a.approvalStatus()),
+                        a.rejectReason(),
+                        a.listingStatus(),
+                        LISTING_LABELS.getOrDefault(a.listingStatus(), a.listingStatus()),
+                        a.finalPriceFen(),
+                        a.createdAt(),
+                        a.updatedAt()))
+                .toList();
+        long total = repository.countMyApplications(sellerId, approval, listing, kw);
+        return new MyApplicationPage(items, total, safePage, safeSize);
+    }
+
+    private String normalizeStatus(String value, java.util.Set<String> allowed, String field) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String normalized = value.trim().toUpperCase();
+        if (!allowed.contains(normalized)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "不支持的 " + field + ": " + value);
+        }
+        return normalized;
+    }
+
     public record ListingStatusView(String id, String postId, String status, LocalDateTime updatedAt) {}
     public record ApplicationRules(boolean available, long minPriceFen, long maxPriceFen) {}
 

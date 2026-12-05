@@ -5,9 +5,9 @@ set -uo pipefail
 
 repo_root="$(git rev-parse --show-toplevel)"
 
-echo "▶ pre-push: 前端类型检查 + 单测"
+echo "▶ pre-push: 前端 类型检查 + 构建 + 单测"
 if [ -d "$repo_root/zhiguang_fe/zhiguang_fe-main/node_modules" ]; then
-  ( cd "$repo_root/zhiguang_fe/zhiguang_fe-main" && npm run lint && npm run test:unit )
+  ( cd "$repo_root/zhiguang_fe/zhiguang_fe-main" && npm run lint && npm run build && npm run test:unit )
   frontend_status=$?
 else
   echo "⚠ 前端依赖未安装，已跳过（先执行 cd zhiguang_fe/zhiguang_fe-main && npm ci）"

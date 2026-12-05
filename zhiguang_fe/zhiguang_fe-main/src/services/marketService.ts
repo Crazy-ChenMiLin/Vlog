@@ -1,5 +1,13 @@
 import { apiFetch } from "./apiClient";
-import type { ApplicationLine, ApplicationRules, ApplyForSale, MarketListing, MarketNotice, MarketOrder } from "@/types/market";
+import type {
+  ApplicationLine,
+  ApplicationRules,
+  ApplyForSale,
+  MarketListing,
+  MarketNotice,
+  MarketOrder,
+  MyApplicationsPage
+} from "@/types/market";
 
 const orderPath = (orderNo: string) => "/api/v1/market/order-lines/" + encodeURIComponent(orderNo);
 
@@ -19,6 +27,29 @@ export const marketService = {
     apiFetch<MarketOrder>(orderPath(orderNo), { signal }),
   refresh: (orderNo: string, signal?: AbortSignal) =>
     apiFetch<MarketOrder>(orderPath(orderNo) + "/refresh", { method: "POST", signal }),
+  myApplications: (
+    params: {
+      approvalStatus?: string;
+      listingStatus?: string;
+      keyword?: string;
+      page?: number;
+      size?: number;
+    },
+    signal?: AbortSignal
+  ) => {
+    const query = new URLSearchParams();
+    if (params.approvalStatus) query.set("approvalStatus", params.approvalStatus);
+    if (params.listingStatus) query.set("listingStatus", params.listingStatus);
+    if (params.keyword?.trim()) query.set("keyword", params.keyword.trim());
+    if (params.page) query.set("page", String(params.page));
+    if (params.size) query.set("size", String(params.size));
+    const suffix = query.toString();
+    return apiFetch<MyApplicationsPage>(
+      "/api/v1/market/my-applications" + (suffix ? `?${suffix}` : ""),
+      { signal }
+    );
+  },
+
   changeStatus: (listingId: string, status: "ON_SALE" | "OFF_SALE") =>
     apiFetch<Pick<MarketListing, "id" | "postId" | "status"> & { updatedAt: string }>(
       `/api/v1/market/listings/${listingId}/status`,
