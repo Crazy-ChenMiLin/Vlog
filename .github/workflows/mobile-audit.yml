@@ -1,0 +1,87 @@
+name: Mobile Audit
+
+# 手动触发：在后端 runner 上用 Playwright 镜像做移动端体检，不经过手机
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "要体检的站点"
+        required: false
+        default: "https://web.chenmilin.xyz"
+      width:
+        description: "视口宽度（逗号分隔）"
+        required: false
+        default: "360,390,430"
+
+jobs:
+  audit:
+    runs-on: self-hosted
+    timeout-minutes: 20
+    steps:
+      - name: Write audit script
+        run: |
+          cat > "$RUNNER_TEMP/mobile-audit.mjs" <<'JS'
+          import { chromium } from "playwright";
+
+          const BASE = process.env.AUDIT_BASE;
+          const WIDTHS = (process.env.AUDIT_WIDTHS || "390").split(",").map(Number);
+          const ROUTES = (process.env.AUDIT_ROUTES || "/,/search,/learn,/sites,/login").split(",");
+
+          const browser = await chromium.launch();
+
+          for (const w of WIDTHS) {
+            const context = await browser.newContext({ viewport: { width: w, height: 900 }, isMobile: true, hasTouch: true });
+            const page = await context.newPage();
+            for (const route of ROUTES) {
+              await page.goto(BASE + route, { waitUntil: "networkidle", timeout: 30000 }).catch(() => {});
+              await page.waitForTimeout(900);
+
+              const info = await page.evaluate(() => {
+                const vw = window.innerWidth;
+                const doc = document.documentElement;
+                const overflowX = doc.scrollWidth - vw;
+
+                const vertical = [];
+                for (const el of document.querySelectorAll("*")) {
+                  if (el.children.length > 0) continue;
+                  const text = (el.textContent || "").trim();
+                  if ([...text].length < 2) continue;
+                  const cs = getComputedStyle(el);
+                  const fs = parseFloat(cs.fontSize);
+                  const r = el.getBoundingClientRect();
+                  if (!fs || fs < 14 || r.width === 0 || r.height === 0) continue;
+                  if (r.height > fs * 2 && r.width < fs * 2.6) {
+                    vertical.push({ text: text.slice(0, 12), fs: Math.round(fs), w: Math.round(r.width), h: Math.round(r.height), cls: (el.className || "").toString().slice(0, 40) });
+                  }
+                }
+
+                const nav = document.querySelector('aside[class*="sidebar"]');
+                const navRect = nav ? nav.getBoundingClientRect() : null;
+                return {
+                  overflowX,
+                  nav: navRect ? { top: Math.round(navRect.top), h: Math.round(navRect.height), pos: getComputedStyle(nav).position } : null,
+                  vertical: vertical.slice(0, 8)
+                };
+              });
+              console.log(JSON.stringify({ width: w, route, ...info }));
+            }
+            await context.close();
+          }
+
+          await browser.close();
+          JS
+
+      - name: Run audit in Playwright image
+        env:
+          AUDIT_BASE: ${{ inputs.base_url }}
+          AUDIT_WIDTHS: ${{ inputs.width }}
+          AUDIT_ROUTES: "/,/search,/learn,/sites,/login,/register"
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
+        run: |
+          echo "$SUDO_PASSWORD" | sudo -S true
+          sudo docker run --rm \
+            -v "$RUNNER_TEMP/mobile-audit.mjs:/audit.mjs:ro" \
+            -e AUDIT_BASE -e AUDIT_WIDTHS -e AUDIT_ROUTES \
+            -e NODE_PATH=/usr/local/lib/node_modules \
+            mcr.microsoft.com/playwright:v1.49.1-jammy \
+            node /audit.mjs
