@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import AppLayout from "@/components/layout/AppLayout";
 import clsx from "clsx";
 import { marketService } from "@/services/marketService";
 import type { MyApplication } from "@/types/market";
@@ -87,7 +88,8 @@ const MyApplicationsPage = () => {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <div className={styles.page}>
+    <AppLayout variant="cardless">
+      <div className={styles.page}>
       <header className={styles.header}>
         <div>
           <h1 className={styles.title}>商品申请</h1>
@@ -240,7 +242,8 @@ const MyApplicationsPage = () => {
           </button>
         </div>
       ) : null}
-    </div>
+      </div>
+    </AppLayout>
   );
 };
 

@@ -227,6 +227,12 @@
   cursor: not-allowed;
 }
 
+@media (max-width: 768px) {
+  .page {
+    padding-bottom: 96px;
+  }
+}
+
 @media (max-width: 720px) {
   .header {
     flex-direction: column;
