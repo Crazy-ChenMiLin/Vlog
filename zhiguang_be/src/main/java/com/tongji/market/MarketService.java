@@ -119,6 +119,14 @@ public class MarketService {
         return new MyApplicationPage(items, total, safePage, safeSize);
     }
 
+    /**
+     * 待处理申请数：待提交审核 + 审核中，用于导航角标。
+     */
+    public long pendingApplicationCount(long sellerId) {
+        return repository.countMyApplications(sellerId, "PENDING_NOTIFY", null, null)
+                + repository.countMyApplications(sellerId, "PENDING_APPROVAL", null, null);
+    }
+
     private String normalizeStatus(String value, java.util.Set<String> allowed, String field) {
         if (value == null || value.isBlank()) {
             return null;

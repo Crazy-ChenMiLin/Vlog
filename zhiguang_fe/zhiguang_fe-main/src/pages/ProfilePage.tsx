@@ -117,7 +117,7 @@ const ProfilePage = () => {
           subtitle="让同学们更快认识你"
           actions={
             <div style={{ display: "flex", gap: 8 }}>
-              <Link to="/applications" className="ghost-button">我的申请</Link>
+              <Link to="/applications" className="ghost-button">商品申请</Link>
               <Link to="/profile/edit" className="ghost-button">编辑资料</Link>
             </div>
           }

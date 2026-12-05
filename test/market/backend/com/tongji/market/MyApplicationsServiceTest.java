@@ -80,6 +80,14 @@ class MyApplicationsServiceTest {
     }
 
     @Test
+    void pendingCountSumsTwoPendingStates() {
+        when(market.countMyApplications(7L, "PENDING_NOTIFY", null, null)).thenReturn(2L);
+        when(market.countMyApplications(7L, "PENDING_APPROVAL", null, null)).thenReturn(3L);
+
+        assertThat(service.pendingApplicationCount(7L)).isEqualTo(5);
+    }
+
+    @Test
     void rejectsUnknownStatus() {
         assertThatThrownBy(() -> service.myApplications(7L, "WHATEVER", null, null, 1, 20))
                 .isInstanceOf(ResponseStatusException.class)

@@ -42,6 +42,11 @@ public class MarketController {
     }
 
 
+    @GetMapping("/market/my-applications/pending-count")
+    public Map<String, Long> pendingApplicationCount(@AuthenticationPrincipal Jwt jwt) {
+        return Map.of("count", service.pendingApplicationCount(user(jwt)));
+    }
+
     @GetMapping("/market/my-applications")
     public MarketService.MyApplicationPage myApplications(@AuthenticationPrincipal Jwt jwt,
                                                           @RequestParam(required = false) String approvalStatus,

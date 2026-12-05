@@ -90,7 +90,7 @@ const MyApplicationsPage = () => {
     <div className={styles.page}>
       <header className={styles.header}>
         <div>
-          <h1 className={styles.title}>我的申请</h1>
+          <h1 className={styles.title}>商品申请</h1>
           <p className={styles.subtitle}>
             共 {total} 条 · 审批状态与上架状态分列展示
           </p>
