@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
+import AppLayout from "@/components/layout/AppLayout";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError, apiFetch } from "@/services/apiClient";
 import styles from "./VipPage.module.css";
@@ -69,7 +70,8 @@ export default function VipPage() {
   const payUrl = purchasing ? safeLink(status?.purchase_url) : undefined;
   const qrUrl = purchasing ? safeLink(status?.purchase_qr_code, ["https:"]) : undefined;
   return (
-    <main className={styles.page}>
+    <AppLayout variant="cardless">
+      <main className={styles.page}>
       <div className={styles.shell}>
         <Link className={styles.back} to={returnTo ?? "/"}>
           {returnTo ? "← 返回问答" : "← 返回知光"}
@@ -124,6 +126,7 @@ export default function VipPage() {
           </aside>
         </section>
       </div>
-    </main>
+      </main>
+    </AppLayout>
   );
 }

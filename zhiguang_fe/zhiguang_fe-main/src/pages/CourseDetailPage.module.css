@@ -668,7 +668,8 @@
 
 /* 登录入口文字链：同页已有评论区的「去登录」主按钮，这里用弱化样式避免两个 CTA 打架 */
 .ragLoginLink {
-  padding: 0;
+  min-height: 32px;
+  padding: 0 2px;
   border: 0;
   background: none;
   color: var(--color-primary);
@@ -963,7 +964,8 @@
   display: none;
   align-items: center;
   margin-left: auto;
-  padding: 2px 8px;
+  min-height: 32px;
+  padding: 4px 10px;
   border: 0;
   border-radius: 999px;
   background: rgba(195, 95, 47, 0.1);
@@ -976,7 +978,7 @@
   display: none;
   position: fixed;
   right: 14px;
-  bottom: 24px;
+  bottom: 78px;
   z-index: 61;
   align-items: center;
   gap: 6px;

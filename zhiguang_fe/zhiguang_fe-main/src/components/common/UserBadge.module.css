@@ -13,7 +13,7 @@
 
 .avatar {
   width: 36px;
-  height: 36px;
+  min-height: 40px;
   border-radius: 999px;
   display: grid;
   place-items: center;
@@ -55,7 +55,7 @@
 
   .avatar {
     width: 28px;
-    height: 28px;
+    min-height: 38px;
     font-size: 13px;
   }
 

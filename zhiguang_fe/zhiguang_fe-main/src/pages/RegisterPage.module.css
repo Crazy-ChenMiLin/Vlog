@@ -178,6 +178,8 @@
 }
 
 .codeButtonInline {
+  min-height: 36px;
+  padding: 6px 8px;
   background: none;
   border: none;
   font-size: 13px;
@@ -382,4 +384,10 @@
     border-radius: 8px;
     padding: 0;
   }
+}
+
+.agreeLink {
+  display: inline-block;
+  padding: 6px 2px;
+  min-height: 32px;
 }

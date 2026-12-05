@@ -1,4 +1,4 @@
-.page { min-height: 100vh; background: #f6f5f1; color: #1d2939; padding: 48px 24px; }
+.page { background: transparent; color: #1d2939; padding: 8px 0 24px; }
 .shell { max-width: 920px; margin: 0 auto; }
 .back { color: #657082; text-decoration: none; font-size: 14px; }
 .back:hover { color: #2866cc; }
