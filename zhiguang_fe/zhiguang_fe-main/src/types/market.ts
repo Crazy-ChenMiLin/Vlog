@@ -70,3 +70,18 @@ export type MyApplicationsPage = {
   page: number;
   size: number;
 };
+
+export type MyWork = {
+  postId: string;
+  title: string;
+  visible: string;
+  publishTime: string | null;
+  listingStatus: "UNLISTED" | "ON_SALE" | "OFF_SALE" | null;
+  listingStatusLabel: string | null;
+  priceFen: number | null;
+  approvalStatus: "PENDING_NOTIFY" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | null;
+  approvalStatusLabel: string | null;
+  rejectReason: string | null;
+  requestedPriceFen: number | null;
+  canApply: boolean;
+};

@@ -6,7 +6,8 @@ import type {
   MarketListing,
   MarketNotice,
   MarketOrder,
-  MyApplicationsPage
+  MyApplicationsPage,
+  MyWork
 } from "@/types/market";
 
 const orderPath = (orderNo: string) => "/api/v1/market/order-lines/" + encodeURIComponent(orderNo);
@@ -27,6 +28,9 @@ export const marketService = {
     apiFetch<MarketOrder>(orderPath(orderNo), { signal }),
   refresh: (orderNo: string, signal?: AbortSignal) =>
     apiFetch<MarketOrder>(orderPath(orderNo) + "/refresh", { method: "POST", signal }),
+  myWorks: (signal?: AbortSignal) =>
+    apiFetch<MyWork[]>("/api/v1/market/my-works", { signal }),
+
   pendingApplicationCount: (signal?: AbortSignal) =>
     apiFetch<{ count: number }>("/api/v1/market/my-applications/pending-count", { signal }),
 

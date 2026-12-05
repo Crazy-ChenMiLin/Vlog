@@ -42,6 +42,11 @@ public class MarketController {
     }
 
 
+    @GetMapping("/market/my-works")
+    public List<MarketService.MyWorkItem> myWorks(@AuthenticationPrincipal Jwt jwt) {
+        return service.myWorks(user(jwt));
+    }
+
     @GetMapping("/market/my-applications/pending-count")
     public Map<String, Long> pendingApplicationCount(@AuthenticationPrincipal Jwt jwt) {
         return Map.of("count", service.pendingApplicationCount(user(jwt)));
