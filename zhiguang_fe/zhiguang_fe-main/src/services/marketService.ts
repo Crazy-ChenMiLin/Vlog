@@ -27,6 +27,9 @@ export const marketService = {
     apiFetch<MarketOrder>(orderPath(orderNo), { signal }),
   refresh: (orderNo: string, signal?: AbortSignal) =>
     apiFetch<MarketOrder>(orderPath(orderNo) + "/refresh", { method: "POST", signal }),
+  pendingApplicationCount: (signal?: AbortSignal) =>
+    apiFetch<{ count: number }>("/api/v1/market/my-applications/pending-count", { signal }),
+
   myApplications: (
     params: {
       approvalStatus?: string;

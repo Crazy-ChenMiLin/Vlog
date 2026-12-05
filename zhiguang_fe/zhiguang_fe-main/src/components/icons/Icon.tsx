@@ -93,6 +93,13 @@ export const HeartIcon = createIcon(
   </>
 );
 
+export const ProposalIcon = createIcon(
+  <>
+    <path d="M8 4.5h8a1.5 1.5 0 0 1 1.5 1.5v13l-3-1.8-2.5 1.8L9.5 17.2 6.5 19V6A1.5 1.5 0 0 1 8 4.5z" />
+    <path d="M9.5 8.5h5M9.5 11.5h5M9.5 14.5h3" />
+  </>
+);
+
 export const BookmarkIcon = createIcon(
   <>
     <path d="M7.5 4h9a1 1 0 0 1 1 1v14l-5.5-3.5L6.5 19V5a1 1 0 0 1 1-1z" />

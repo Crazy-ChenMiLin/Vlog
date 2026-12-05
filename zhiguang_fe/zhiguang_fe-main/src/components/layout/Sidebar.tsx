@@ -1,18 +1,46 @@
+import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
-import { CreateIcon, GlobeIcon, HomeIcon, ProfileIcon, SearchIcon, SparkIcon, StudyIcon } from "@/components/icons/Icon";
+import { useAuth } from "@/context/AuthContext";
+import { marketService } from "@/services/marketService";
+import {
+  CreateIcon,
+  GlobeIcon,
+  HomeIcon,
+  ProfileIcon,
+  ProposalIcon,
+  SearchIcon,
+  SparkIcon,
+  StudyIcon
+} from "@/components/icons/Icon";
 import styles from "./Sidebar.module.css";
 
 const navItems = [
-  { to: "/", label: "首页", Icon: HomeIcon },
-  { to: "/search", label: "搜索", Icon: SearchIcon },
-  { to: "/create", label: "创作", Icon: CreateIcon },
-  { to: "/learn", label: "学习", Icon: StudyIcon },
-  { to: "/sites", label: "站点", Icon: GlobeIcon },
-  { to: "/applications", label: "我的申请", Icon: ProfileIcon },
-  { to: "/profile", label: "我的", Icon: ProfileIcon }
+  { to: "/", label: "知识广场", Icon: HomeIcon },
+  { to: "/search", label: "知识搜索", Icon: SearchIcon },
+  { to: "/create", label: "知识创作", Icon: CreateIcon },
+  { to: "/learn", label: "学习中心", Icon: StudyIcon },
+  { to: "/sites", label: "站点导航", Icon: GlobeIcon },
+  { to: "/applications", label: "商品申请", Icon: ProposalIcon },
+  { to: "/profile", label: "我的文章", Icon: ProfileIcon }
 ] as const;
 
 const Sidebar = () => {
+  const { tokens } = useAuth();
+  const [pendingCount, setPendingCount] = useState(0);
+
+  useEffect(() => {
+    if (!tokens?.accessToken) {
+      setPendingCount(0);
+      return;
+    }
+    const controller = new AbortController();
+    marketService
+      .pendingApplicationCount(controller.signal)
+      .then(resp => setPendingCount(resp?.count ?? 0))
+      .catch(() => setPendingCount(0));
+    return () => controller.abort();
+  }, [tokens?.accessToken]);
+
   return (
     <aside className={styles.sidebar}>
       <div className={styles.logo}>
@@ -27,7 +55,10 @@ const Sidebar = () => {
             className={({ isActive }) => (isActive ? `${styles.link} ${styles.linkActive}` : styles.link)}
           >
             <Icon />
-            {label}
+            <span className={styles.label}>{label}</span>
+            {label === "商品申请" && pendingCount > 0 ? (
+              <span className={styles.badge}>{pendingCount > 99 ? "99+" : pendingCount}</span>
+            ) : null}
           </NavLink>
         ))}
       </nav>
