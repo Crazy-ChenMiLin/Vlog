@@ -33,6 +33,14 @@ public class MarketRepository {
 
     public record Notice(String id, String postId, String title, String event, String remark) {}
 
+    public record MyApplication(long id, long listingId, long postId, String title,
+                                long requestedPriceFen, Integer requestedTotalStock,
+                                String approvalStatus, String rejectReason,
+                                String listingStatus, Long finalPriceFen,
+                                LocalDateTime createdAt, LocalDateTime updatedAt) {}
+
+
+
     Listing listing(long id, boolean lock) {
         return jdbc.sql("SELECT * FROM market_listing WHERE id=?" + (lock ? " FOR UPDATE" : ""))
                 .param(id).query(Listing.class).optional().orElse(null);
@@ -209,6 +217,54 @@ public class MarketRepository {
         if (postIds != null) query.param("ids", postIds);
         if (viewer != null) query.param("viewer", viewer);
         return query.query(Long.class).set();
+    }
+
+
+    /**
+     * 我的申请列表：按卖家维度聚合申请 + 商品（上架状态）+ 知文标题，支持按两个状态和标题筛选。
+     */
+    List<MyApplication> listMyApplications(long sellerId, String approvalStatus, String listingStatus,
+                                           String keyword, int limit, int offset) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT a.id, a.listing_id, l.post_id, p.title,
+                       a.requested_price_fen, a.requested_total_stock,
+                       a.status AS approval_status, a.reject_reason,
+                       l.status AS listing_status, l.price_fen AS final_price_fen,
+                       a.created_at, a.updated_at
+                  FROM market_listing_apply_line a
+                  JOIN market_listing l ON l.id = a.listing_id
+                  JOIN know_posts p ON p.id = l.post_id
+                 WHERE l.seller_id = :seller
+                """);
+        if (approvalStatus != null) sql.append(" AND a.status = :approvalStatus");
+        if (listingStatus != null) sql.append(" AND l.status = :listingStatus");
+        if (keyword != null) sql.append(" AND p.title LIKE :keyword");
+        sql.append(" ORDER BY a.created_at DESC, a.id DESC LIMIT :limit OFFSET :offset");
+
+        var query = jdbc.sql(sql.toString()).param("seller", sellerId);
+        if (approvalStatus != null) query.param("approvalStatus", approvalStatus);
+        if (listingStatus != null) query.param("listingStatus", listingStatus);
+        if (keyword != null) query.param("keyword", "%" + keyword + "%");
+        return query.params(limit, offset).query(MyApplication.class).list();
+    }
+
+    long countMyApplications(long sellerId, String approvalStatus, String listingStatus, String keyword) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT COUNT(*)
+                  FROM market_listing_apply_line a
+                  JOIN market_listing l ON l.id = a.listing_id
+                  JOIN know_posts p ON p.id = l.post_id
+                 WHERE l.seller_id = :seller
+                """);
+        if (approvalStatus != null) sql.append(" AND a.status = :approvalStatus");
+        if (listingStatus != null) sql.append(" AND l.status = :listingStatus");
+        if (keyword != null) sql.append(" AND p.title LIKE :keyword");
+
+        var query = jdbc.sql(sql.toString()).param("seller", sellerId);
+        if (approvalStatus != null) query.param("approvalStatus", approvalStatus);
+        if (listingStatus != null) query.param("listingStatus", listingStatus);
+        if (keyword != null) query.param("keyword", "%" + keyword + "%");
+        return query.query(Long.class).single();
     }
 
     void appendLog(long id, long listingId, String bizType, long bizId, String event, String fromStatus,

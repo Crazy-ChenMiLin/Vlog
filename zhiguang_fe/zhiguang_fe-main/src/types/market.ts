@@ -46,3 +46,27 @@ export type MarketOrder = {
   hasEntitlement: boolean;
   paymentMessage: string | null;
 };
+
+export type MyApplication = {
+  id: string;
+  listingId: string;
+  postId: string;
+  title: string;
+  requestedPriceFen: number;
+  requestedTotalStock: number | null;
+  approvalStatus: "PENDING_NOTIFY" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+  approvalStatusLabel: string;
+  rejectReason: string | null;
+  listingStatus: "UNLISTED" | "ON_SALE" | "OFF_SALE";
+  listingStatusLabel: string;
+  finalPriceFen: number | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type MyApplicationsPage = {
+  items: MyApplication[];
+  total: number;
+  page: number;
+  size: number;
+};
