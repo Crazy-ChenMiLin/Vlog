@@ -213,6 +213,13 @@
   cursor: not-allowed;
 }
 
+.relogin {
+  margin-left: 10px;
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .pager {
   display: flex;
   align-items: center;
