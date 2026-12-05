@@ -23,14 +23,27 @@ jobs:
           # docker 以 root 跑测试时会在工作区留下 root 属主文件，先修掉，否则 checkout 清理会 EACCES
           echo "$SUDO_PASSWORD" | sudo -S chown -R "$(id -u):$(id -g)" "${RUNNER_WORKSPACE:-$GITHUB_WORKSPACE/..}" || true
 
+      - name: Pick git mirror
+        run: |
+          for m in https://ghfast.top/https://github.com/ \
+                   https://gh-proxy.com/https://github.com/ \
+                   https://github.moeyy.xyz/https://github.com/ \
+                   https://v4.gh-proxy.org/https://github.com/ ; do
+            if curl -fsS -m 8 -o /dev/null "${m}actions/checkout/archive/refs/tags/v4.1.7.tar.gz" 2>/dev/null; then
+              git config --global url."$m".insteadOf https://github.com/
+              echo "使用镜像：$m"
+              exit 0
+            fi
+            echo "镜像不可用：$m"
+          done
+          echo "所有镜像都不可用，尝试直连"
+
       - name: Checkout
         uses: actions/checkout@v4
         env:
-          GIT_CONFIG_COUNT: 2
-          GIT_CONFIG_KEY_0: url.https://v4.gh-proxy.org/https://github.com/.insteadOf
-          GIT_CONFIG_VALUE_0: https://github.com/
-          GIT_CONFIG_KEY_1: http.version
-          GIT_CONFIG_VALUE_1: HTTP/1.1
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: http.version
+          GIT_CONFIG_VALUE_0: HTTP/1.1
 
       # 直接在部署用的 maven 镜像里跑（runner 上没有 mvn，也避免 setup-java 拉不到 JDK）。
       # -Dmaven.test.failure.ignore=true：所有用例跑完再交卷，由汇总脚本判定成败。
@@ -81,14 +94,27 @@ jobs:
     timeout-minutes: 30
 
     steps:
+      - name: Pick git mirror
+        run: |
+          for m in https://ghfast.top/https://github.com/ \
+                   https://gh-proxy.com/https://github.com/ \
+                   https://github.moeyy.xyz/https://github.com/ \
+                   https://v4.gh-proxy.org/https://github.com/ ; do
+            if curl -fsS -m 8 -o /dev/null "${m}actions/checkout/archive/refs/tags/v4.1.7.tar.gz" 2>/dev/null; then
+              git config --global url."$m".insteadOf https://github.com/
+              echo "使用镜像：$m"
+              exit 0
+            fi
+            echo "镜像不可用：$m"
+          done
+          echo "所有镜像都不可用，尝试直连"
+
       - name: Checkout
         uses: actions/checkout@v4
         env:
-          GIT_CONFIG_COUNT: 2
-          GIT_CONFIG_KEY_0: url.https://v4.gh-proxy.org/https://github.com/.insteadOf
-          GIT_CONFIG_VALUE_0: https://github.com/
-          GIT_CONFIG_KEY_1: http.version
-          GIT_CONFIG_VALUE_1: HTTP/1.1
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: http.version
+          GIT_CONFIG_VALUE_0: HTTP/1.1
         with:
           fetch-depth: 1
           persist-credentials: false
@@ -136,11 +162,9 @@ jobs:
         id: checkout
         uses: actions/checkout@v4
         env:
-          GIT_CONFIG_COUNT: 2
-          GIT_CONFIG_KEY_0: url.https://v4.gh-proxy.org/https://github.com/.insteadOf
-          GIT_CONFIG_VALUE_0: https://github.com/
-          GIT_CONFIG_KEY_1: http.version
-          GIT_CONFIG_VALUE_1: HTTP/1.1
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: http.version
+          GIT_CONFIG_VALUE_0: HTTP/1.1
         with:
           fetch-depth: 1
           persist-credentials: false
