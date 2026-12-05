@@ -9,6 +9,7 @@ import {
   approvalTone,
   formatFen,
   formatTime,
+  listingAction,
   listingTone
 } from "@/features/market/applicationStatus";
 import styles from "./MyApplicationsPage.module.css";
@@ -25,6 +26,7 @@ const MyApplicationsPage = () => {
   const [searching, setSearching] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [pendingId, setPendingId] = useState<string | null>(null);
 
   const load = useCallback(
     (signal?: AbortSignal) => {
@@ -55,6 +57,32 @@ const MyApplicationsPage = () => {
     load(controller.signal);
     return () => controller.abort();
   }, [load]);
+
+  const changeListing = async (item: MyApplication) => {
+    const action = listingAction(item.approvalStatus, item.listingStatus);
+    if (!action) return;
+    setPendingId(item.id);
+    setError(null);
+    try {
+      const updated = await marketService.changeStatus(item.listingId, action);
+      setItems(prev =>
+        prev.map(row =>
+          row.id === item.id
+            ? {
+                ...row,
+                listingStatus: updated.status,
+                listingStatusLabel: LISTING_LABELS[updated.status] ?? updated.status,
+                finalPriceFen: row.finalPriceFen ?? row.requestedPriceFen
+              }
+            : row
+        )
+      );
+    } catch {
+      setError(action === "ON_SALE" ? "上架失败，请稍后重试" : "停售失败，请稍后重试");
+    } finally {
+      setPendingId(null);
+    }
+  };
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -143,6 +171,7 @@ const MyApplicationsPage = () => {
             <span role="columnheader">申请信息</span>
             <span role="columnheader">审批状态</span>
             <span role="columnheader">上架状态</span>
+            <span role="columnheader">操作</span>
           </div>
           {items.map(item => (
             <div key={item.id} className={styles.row} role="row">
@@ -174,6 +203,24 @@ const MyApplicationsPage = () => {
                 {item.finalPriceFen != null ? (
                   <span className={styles.muted}>售价 {formatFen(item.finalPriceFen)}</span>
                 ) : null}
+              </div>
+
+              <div role="cell" className={styles.actionCell}>
+                {(() => {
+                  const action = listingAction(item.approvalStatus, item.listingStatus);
+                  if (!action) return <span className={styles.muted}>—</span>;
+                  const busy = pendingId === item.id;
+                  return (
+                    <button
+                      type="button"
+                      className={styles.actionButton}
+                      disabled={busy}
+                      onClick={() => void changeListing(item)}
+                    >
+                      {busy ? "处理中…" : action === "ON_SALE" ? "上架" : "停售"}
+                    </button>
+                  );
+                })()}
               </div>
             </div>
           ))}

@@ -8,6 +8,7 @@ const navItems = [
   { to: "/create", label: "创作", Icon: CreateIcon },
   { to: "/learn", label: "学习", Icon: StudyIcon },
   { to: "/sites", label: "站点", Icon: GlobeIcon },
+  { to: "/applications", label: "我的申请", Icon: ProfileIcon },
   { to: "/profile", label: "我的", Icon: ProfileIcon }
 ] as const;
 

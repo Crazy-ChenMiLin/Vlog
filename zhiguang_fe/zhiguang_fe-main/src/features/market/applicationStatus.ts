@@ -35,3 +35,11 @@ export const formatTime = (iso: string | null | undefined) => {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
+
+export type ListingAction = "ON_SALE" | "OFF_SALE" | null;
+
+/** 只有审批通过的商品才允许用户自助上架 / 停售 */
+export const listingAction = (approvalStatus: string, listingStatus: string): ListingAction => {
+  if (approvalStatus !== "APPROVED") return null;
+  return listingStatus === "ON_SALE" ? "OFF_SALE" : "ON_SALE";
+};
