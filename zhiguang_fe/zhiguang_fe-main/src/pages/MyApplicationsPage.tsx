@@ -97,8 +97,8 @@ const MyApplicationsPage = () => {
             共 {total} 条 · 审批状态与上架状态分列展示
           </p>
         </div>
-        <Link className={styles.createLink} to="/create">
-          去创作
+        <Link className={styles.createLink} to="/apply">
+          申请上架
         </Link>
       </header>
 

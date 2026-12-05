@@ -7,11 +7,6 @@ import AuthStatus from "@/features/auth/AuthStatus";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/services/apiClient";
 import { computeSha256, knowpostService, uploadToPresigned } from "@/services/knowpostService";
-import { marketService } from "@/services/marketService";
-import SaleApplicationFields, {
-  emptySaleFields, prepareSaleApplication, validateSaleFields
-} from "@/features/market/SaleApplicationFields";
-import type { ApplicationRules } from "@/types/market";
 import styles from "./CreatePage.module.css";
 
 const SUGGESTED_TAGS = [
@@ -57,9 +52,6 @@ const CreatePage = () => {
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showMoreSettings, setShowMoreSettings] = useState(true);
   const [visiblePublic, setVisiblePublic] = useState(true);
-  const [saleRequested, setSaleRequested] = useState(false);
-  const [saleFields, setSaleFields] = useState(emptySaleFields);
-  const [saleRules, setSaleRules] = useState<ApplicationRules>();
 
   const [uploadedImgUrls, setUploadedImgUrls] = useState<string[]>([]);
   const [imageUploading, setImageUploading] = useState(false);
@@ -70,15 +62,6 @@ const CreatePage = () => {
   const [postId, setPostId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    if (!saleRequested || !tokens?.accessToken) return;
-    const controller = new AbortController();
-    void marketService.applicationRules(controller.signal).then(setSaleRules).catch(() => {
-      if (!controller.signal.aborted) setSaleRules({ available: false, minPriceFen: 100, maxPriceFen: 1000000 });
-    });
-    return () => controller.abort();
-  }, [saleRequested, tokens?.accessToken]);
 
   // 所有 hooks 之后再判断登录态：未登录直接去登录页，避免写完才在发布时报 401。
   if (isLoading) {
@@ -183,16 +166,9 @@ const CreatePage = () => {
 
     setSubmitting(true);
     try {
-      let saleInput: ReturnType<typeof validateSaleFields> | undefined;
-      if (saleRequested) {
-        if (!visiblePublic) throw new Error("只有公开知文可以申请收费");
-        if (!saleRules?.available) throw new Error("收费申请暂未开放");
-        saleInput = validateSaleFields(saleFields, saleRules);
-      }
       // 令牌只有 15 分钟，发布前先续期，避免长文写完点发布时刚好过期。
       await refresh();
       const id = await ensureDraft();
-      const application = saleInput && await prepareSaleApplication(id, saleInput, saleFields.attachment);
       const file = new File([content], "content.md", { type: "text/markdown" });
       const size = file.size;
       const sha256 = await computeSha256(file);
@@ -220,12 +196,8 @@ const CreatePage = () => {
         description: content.slice(0, 50)
       });
 
-      if (application) {
-        await knowpostService.publishWithApplication(id, application);
-      } else {
-        await knowpostService.publish(id);
-      }
-      setMessage(application ? "已发布并提交收费申请" : "发布成功！正在打开笔记…");
+      await knowpostService.publish(id);
+      setMessage("发布成功！正在打开笔记…");
       // 发布完成后直接进入这篇笔记的详情页。
       navigate(`/post/${id}`, { replace: true });
     } catch (err) {
@@ -438,24 +410,6 @@ const CreatePage = () => {
             )}
           </div>
 
-          <section className={styles.saleSettings} aria-label="收费设置">
-            <label className={styles.saleToggle}>
-              <input type="checkbox" checked={saleRequested} onChange={event => {
-                setSaleRequested(event.target.checked);
-                setError(null);
-              }} />
-              申请收费
-            </label>
-            {saleRequested && (
-              <>
-                <p>审核通过并核验商品后开售。审核期间，知文按免费文章公开。</p>
-                <SaleApplicationFields values={saleFields} onChange={setSaleFields} rules={saleRules} />
-                {!visiblePublic && <p role="status">收费申请只支持公开知文，请将可见范围改为公开。</p>}
-                {saleRules?.available === false && <p role="status">当前环境暂未开放收费申请，取消勾选可正常发布。</p>}
-              </>
-            )}
-          </section>
-
           {error && <div className={`${styles.alertBox} ${styles.alertError}`}>{error}</div>}
           {message && <div className={`${styles.alertBox} ${styles.alertSuccess}`}>{message}</div>}
 
@@ -472,9 +426,9 @@ const CreatePage = () => {
               type="button"
               className={styles.publishBtn}
               onClick={handlePublish}
-              disabled={submitting || imageUploading || (saleRequested && (!visiblePublic || !saleRules?.available))}
+              disabled={submitting || imageUploading}
             >
-              {submitting ? "发布中…" : saleRequested ? "发布并提交收费申请" : "发布"}
+              {submitting ? "发布中…" : "发布"}
             </button>
           </div>
         </div>

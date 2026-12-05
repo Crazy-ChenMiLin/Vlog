@@ -31,6 +31,10 @@ public class MarketRepository {
                         String purchaseLinkId, String callbackUrl, String alipayTradeNo, LocalDateTime expiresAt,
                         LocalDateTime paidAt, LocalDateTime createdAt) {}
 
+    public record MyWork(long postId, String title, String visible, LocalDateTime publishTime,
+                         Long listingId, String listingStatus, Long priceFen,
+                         String approvalStatus, String rejectReason, Long requestedPriceFen) {}
+
     public record Notice(String id, String postId, String title, String event, String remark) {}
 
     public record MyApplication(long id, long listingId, long postId, String title,
@@ -265,6 +269,26 @@ public class MarketRepository {
         if (listingStatus != null) query.param("listingStatus", listingStatus);
         if (keyword != null) query.param("keyword", "%" + keyword + "%");
         return query.query(Long.class).single();
+    }
+
+
+    /**
+     * 我的作品：已发布知文 + 对应商品（上架状态）+ 最近一次申请（审批状态）。
+     * 用于「商品申请」页挑选作品提交上架申请，与发布流程解耦。
+     */
+    List<MyWork> listMyWorks(long creatorId) {
+        return jdbc.sql("""
+                SELECT p.id AS post_id, p.title, p.visible, p.publish_time,
+                       l.id AS listing_id, l.status AS listing_status, l.price_fen,
+                       a.status AS approval_status, a.reject_reason, a.requested_price_fen
+                  FROM know_posts p
+                  LEFT JOIN market_listing l ON l.post_id = p.id
+                  LEFT JOIN market_listing_apply_line a
+                         ON a.id = (SELECT MAX(a2.id) FROM market_listing_apply_line a2 WHERE a2.listing_id = l.id)
+                 WHERE p.creator_id = :creator AND p.status = 'published'
+                 ORDER BY COALESCE(p.publish_time, p.create_time) DESC
+                 LIMIT 200
+                """).param("creator", creatorId).query(MyWork.class).list();
     }
 
     void appendLog(long id, long listingId, String bizType, long bizId, String event, String fromStatus,

@@ -60,6 +60,11 @@ public class MarketService {
         this.transaction = new TransactionTemplate(manager);
     }
 
+    public record MyWorkItem(String postId, String title, String visible, LocalDateTime publishTime,
+                              String listingStatus, String listingStatusLabel, Long priceFen,
+                              String approvalStatus, String approvalStatusLabel, String rejectReason,
+                              Long requestedPriceFen, boolean canApply) {}
+
     public record MyApplicationItem(String id, String listingId, String postId, String title,
                                     long requestedPriceFen, Integer requestedTotalStock,
                                     String approvalStatus, String approvalStatusLabel, String rejectReason,
@@ -117,6 +122,28 @@ public class MarketService {
                 .toList();
         long total = repository.countMyApplications(sellerId, approval, listing, kw);
         return new MyApplicationPage(items, total, safePage, safeSize);
+    }
+
+
+    /**
+     * 我的作品列表：发布是发布，申请上架是独立动作，这里给出可申请/已在流程中的状态。
+     */
+    public List<MyWorkItem> myWorks(long userId) {
+        return repository.listMyWorks(userId).stream()
+                .map(w -> new MyWorkItem(
+                        String.valueOf(w.postId()),
+                        w.title(),
+                        w.visible(),
+                        w.publishTime(),
+                        w.listingStatus(),
+                        w.listingStatus() == null ? null : LISTING_LABELS.getOrDefault(w.listingStatus(), w.listingStatus()),
+                        w.priceFen(),
+                        w.approvalStatus(),
+                        w.approvalStatus() == null ? null : APPROVAL_LABELS.getOrDefault(w.approvalStatus(), w.approvalStatus()),
+                        w.rejectReason(),
+                        w.requestedPriceFen(),
+                        w.approvalStatus() == null || "REJECTED".equals(w.approvalStatus())))
+                .toList();
     }
 
     /**

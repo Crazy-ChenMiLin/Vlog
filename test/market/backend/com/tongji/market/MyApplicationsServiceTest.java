@@ -80,6 +80,26 @@ class MyApplicationsServiceTest {
     }
 
     @Test
+    void myWorksMarksEligibilityAndLabels() {
+        when(market.listMyWorks(7L)).thenReturn(List.of(
+                new MarketRepository.MyWork(1L, "调度算法", "public", now, null, null, null, null, null, null),
+                new MarketRepository.MyWork(2L, "RAG", "public", now, 9L, "UNLISTED", null, "PENDING_APPROVAL", null, 990L),
+                new MarketRepository.MyWork(3L, "LRU", "public", now, 10L, "UNLISTED", null, "REJECTED", "价格过高", 1290L),
+                new MarketRepository.MyWork(4L, "JVM", "public", now, 11L, "ON_SALE", 1500L, "APPROVED", null, 1500L)));
+
+        var works = service.myWorks(7L);
+
+        assertThat(works).hasSize(4);
+        assertThat(works.get(0).canApply()).isTrue();
+        assertThat(works.get(0).approvalStatus()).isNull();
+        assertThat(works.get(1).canApply()).isFalse();
+        assertThat(works.get(1).approvalStatusLabel()).isEqualTo("审核中");
+        assertThat(works.get(2).canApply()).isTrue();
+        assertThat(works.get(2).rejectReason()).isEqualTo("价格过高");
+        assertThat(works.get(3).listingStatusLabel()).isEqualTo("在售");
+    }
+
+    @Test
     void pendingCountSumsTwoPendingStates() {
         when(market.countMyApplications(7L, "PENDING_NOTIFY", null, null)).thenReturn(2L);
         when(market.countMyApplications(7L, "PENDING_APPROVAL", null, null)).thenReturn(3L);
