@@ -245,7 +245,7 @@ public class MarketRepository {
         if (approvalStatus != null) query.param("approvalStatus", approvalStatus);
         if (listingStatus != null) query.param("listingStatus", listingStatus);
         if (keyword != null) query.param("keyword", "%" + keyword + "%");
-        return query.params(limit, offset).query(MyApplication.class).list();
+        return query.param("limit", limit).param("offset", offset).query(MyApplication.class).list();
     }
 
     long countMyApplications(long sellerId, String approvalStatus, String listingStatus, String keyword) {

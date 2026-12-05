@@ -157,7 +157,12 @@ const MyApplicationsPage = () => {
         </form>
       </div>
 
-      {error ? <div className={styles.error}>{error}</div> : null}
+      {error ? (
+        <div className={styles.error}>
+          {error}
+          <Link className={styles.relogin} to="/login">重新登录</Link>
+        </div>
+      ) : null}
 
       {loading ? (
         <div className={styles.placeholder}>加载中…</div>

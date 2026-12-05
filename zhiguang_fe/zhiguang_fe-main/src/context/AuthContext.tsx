@@ -256,6 +256,8 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     if (!tokens) {
       return;
     }
+    // 挂载时先试一次：access token 过期但 refresh token 有效时能立刻续期
+    void refresh();
     const timer = window.setInterval(() => {
       void refresh();
     }, 60_000);
