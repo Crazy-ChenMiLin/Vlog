@@ -16,7 +16,7 @@ const AuthStatus = () => {
     return (
       <button
         type="button"
-        className="ghost-button"
+        className="header-chip"
         onClick={() =>
           navigate("/login", {
             replace: false,
@@ -42,9 +42,9 @@ const AuthStatus = () => {
 
   return (
     <div className={styles.wrapper}>
-      <button type="button" className={styles.logoutButton} onClick={() => navigate("/vip")}>VIP</button>
+      <button type="button" className="header-chip" onClick={() => navigate("/vip")}>VIP</button>
       <UserBadge name={displayName} avatarUrl={avatarUrl} />
-      <button type="button" className={styles.logoutButton} onClick={handleLogout}>
+      <button type="button" className="header-chip" onClick={handleLogout}>
         退出
       </button>
     </div>
