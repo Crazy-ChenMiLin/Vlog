@@ -1,4 +1,4 @@
-import type { ApplicationLine, MarketListing } from "./market";
+import type { Goods, GoodsApply } from "./market";
 
 export type CreateDraftResponse = {
   id: string;
@@ -71,11 +71,11 @@ export type KnowpostDetailResponse = {
   description: string;
   contentUrl: string | null;
   canRead?: boolean;
-  hasEntitlement?: boolean;
+  hasRight?: boolean;
   canApply?: boolean;
   needsPrivateContent?: boolean;
-  listing?: MarketListing | null;
-  applyLine?: ApplicationLine | null;
+  goods?: Goods | null;
+  goodsApply?: GoodsApply | null;
   images: string[];
   tags: string[];
   authorAvatar?: string;

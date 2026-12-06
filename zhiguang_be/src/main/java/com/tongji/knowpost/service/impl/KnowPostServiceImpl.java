@@ -621,9 +621,9 @@ public class KnowPostServiceImpl implements KnowPostService {
                 base.visible(),
                 base.type(),
                 base.publishTime(),
-                access.canRead(), access.hasEntitlement(), access.canApply(),
+                access.canRead(), access.hasRight(), access.canApply(),
                 access.canApply() && !OssStorageService.isPrivatePostContent(readState.getId(), readState.getContentObjectKey()),
-                access.listing(), access.applyLine()
+                access.goods(), access.goodsApply()
         );
     }
 

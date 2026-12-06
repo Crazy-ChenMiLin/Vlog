@@ -4,14 +4,14 @@
 -- 幂等：可重复执行。
 
 CREATE TABLE IF NOT EXISTS user_identity (
-    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '身份绑定ID',
     user_id BIGINT UNSIGNED NOT NULL COMMENT '本地用户 ID',
     provider VARCHAR(32) NOT NULL COMMENT '渠道 key：github / cloudflare / campus ...',
     open_id VARCHAR(191) NOT NULL COMMENT '渠道内唯一标识：GitHub user id、OIDC sub、QQ openid',
     union_id VARCHAR(191) NULL COMMENT '跨应用唯一标识（QQ unionid 等）',
     raw_profile JSON NULL COMMENT '第三方返回的原始资料，便于排查',
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_identity_provider_openid (provider, open_id),
     KEY idx_identity_user (user_id),

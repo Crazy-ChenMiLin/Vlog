@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { computeSha256, knowpostService, uploadToPresigned } from "@/services/knowpostService";
 import { marketService } from "@/services/marketService";
 import type { KnowpostDetailResponse } from "@/types/knowpost";
-import type { ApplicationRules, MarketOrder } from "@/types/market";
+import type { ApplicationRules, GoodsOrder } from "@/types/market";
 import SaleApplicationFields, {
   emptySaleFields, prepareSaleApplication, validateSaleFields
 } from "./SaleApplicationFields";
@@ -22,34 +22,34 @@ const formatPrice = (fen: number) =>
   new Intl.NumberFormat("zh-CN", { style: "currency", currency: "CNY" }).format(fen / 100);
 
 const statusLabel = {
-  PENDING_NOTIFY: "正在提交审批",
+  DRAFT: "草稿",
   PENDING_APPROVAL: "等待审批",
   APPROVED: "收费申请已通过",
   REJECTED: "收费申请未通过"
 };
 
 export default function MarketPanel({ detail, content, accessToken, returnedOrder, onLogin, onChanged }: Props) {
-  const [application, setApplication] = useState(detail.applyLine);
-  const [order, setOrder] = useState<MarketOrder>();
+  const [application, setApplication] = useState(detail.goodsApply);
+  const [order, setOrder] = useState<GoodsOrder>();
   const [saleFields, setSaleFields] = useState(emptySaleFields);
   const [saleRules, setSaleRules] = useState<ApplicationRules>();
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const [qrFailed, setQrFailed] = useState(false);
-  const listing = detail.listing;
+  const listing = detail.goods;
   const locked = detail.canRead === false;
-  const pendingApplication = application?.status === "PENDING_NOTIFY" || application?.status === "PENDING_APPROVAL";
+  const pendingApplication = application?.status === "PENDING_APPROVAL";
   const trackedOrder = order?.status === "PENDING_PAYMENT" ? order.orderNo : null;
 
   useEffect(() => {
-    setApplication(detail.applyLine);
-    if (detail.applyLine?.status === "REJECTED") {
-      const { requestedPriceFen, requestedTotalStock, applyReason } = detail.applyLine;
-      setSaleFields({ price: (requestedPriceFen / 100).toFixed(2), stock: requestedTotalStock?.toString() ?? "",
+    setApplication(detail.goodsApply);
+    if (detail.goodsApply?.status === "REJECTED") {
+      const { requestedPriceFen, requestedTotalStock, applyReason } = detail.goodsApply;
+      setSaleFields({ price: requestedPriceFen != null ? (requestedPriceFen / 100).toFixed(2) : "", stock: requestedTotalStock?.toString() ?? "",
         reason: applyReason ?? "", attachment: null });
     }
-  }, [detail.applyLine]);
+  }, [detail.goodsApply]);
 
   useEffect(() => {
     if (!detail.canApply || !accessToken) return;
@@ -65,8 +65,8 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
     const controller = new AbortController();
     setChecking(true);
     void marketService.refresh(returnedOrder, controller.signal).then(result => {
-      if (controller.signal.aborted || result.listingId !== listing.id) return;
-      if (result.hasEntitlement) onChanged();
+      if (controller.signal.aborted || result.goodsId !== listing.id) return;
+      if (result.hasRight) onChanged();
       else setOrder(result);
     }).catch(() => {
       if (!controller.signal.aborted) setError("暂时无法确认付款，请在本篇知文重新查看订单");
@@ -84,7 +84,7 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
       try {
         const result = await marketService.readOrder(trackedOrder, controller.signal);
         if (controller.signal.aborted) return;
-        if (result.hasEntitlement) {
+        if (result.hasRight) {
           onChanged();
           return;
         }
@@ -110,8 +110,8 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
       try {
         const latest = await knowpostService.detail(detail.id, accessToken);
         if (stopped) return;
-        setApplication(latest.applyLine);
-        if (latest.applyLine?.status === "APPROVED") {
+        setApplication(latest.goodsApply);
+        if (latest.goodsApply?.status === "APPROVED") {
           onChanged();
           return;
         }
@@ -168,7 +168,7 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
       const result = await marketService.order(listing.id);
       setQrFailed(false);
       setOrder(result);
-      if (result.hasEntitlement) onChanged();
+      if (result.hasRight) onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "暂时无法创建订单");
     } finally {
@@ -183,7 +183,7 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
     try {
       const result = await marketService.refresh(order.orderNo);
       setOrder(result);
-      if (result.hasEntitlement) onChanged();
+      if (result.hasRight) onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "暂时无法确认付款");
     } finally {
@@ -228,15 +228,16 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
     );
   }
 
-  if (!detail.canApply && !application && !detail.hasEntitlement) return null;
+  if (!detail.canApply && !application && !detail.hasRight) return null;
   return (
-    <section className={styles.section} aria-label={detail.hasEntitlement ? "购买权益" : "收费申请"}>
-      {detail.hasEntitlement ? <p>已购买，可永久阅读。</p> : (
+    <section className={styles.section} aria-label={detail.hasRight ? "购买权益" : "收费申请"}>
+      {detail.hasRight ? <p>已购买，可永久阅读。</p> : (
         <>
           <h2>单篇收费</h2>
           {application && (
             <p role="status">
-              {statusLabel[application.status]} · {formatPrice(application.requestedPriceFen)}
+              {statusLabel[application.status]}
+              {application.requestedPriceFen != null ? ` · ${formatPrice(application.requestedPriceFen)}` : ""}
               {application.rejectReason ? ` · ${application.rejectReason}` : ""}
             </p>
           )}

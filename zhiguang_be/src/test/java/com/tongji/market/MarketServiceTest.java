@@ -36,7 +36,7 @@ class MarketServiceTest {
             new ObjectMapper(), mock(OutboxMapper.class), transaction);
     private final LocalDateTime created = LocalDateTime.of(2020, 1, 1, 9, 0);
     private final MarketRepository.Order pending = order("PENDING_PAYMENT", null);
-    private final MarketRepository.Listing listing = new MarketRepository.Listing(3, 4, 8, "np_d_123", "sku",
+    private final MarketRepository.Goods listing = new MarketRepository.Goods(3, 4, 8, "np_d_123", "sku",
             990L, 5, "ON_SALE", created);
 
     @BeforeEach
@@ -56,8 +56,8 @@ class MarketServiceTest {
         var status = new SimpleTransactionStatus();
         when(transaction.getTransaction(any())).thenReturn(status);
 
-        assertThat(service.refresh("10", 7).hasEntitlement()).isTrue();
-        assertThat(service.refresh("10", 7).hasEntitlement()).isTrue();
+        assertThat(service.refresh("10", 7).hasRight()).isTrue();
+        assertThat(service.refresh("10", 7).hasRight()).isTrue();
 
         var inOrder = inOrder(nowpay, transaction, market);
         inOrder.verify(nowpay).query(pending);
@@ -77,7 +77,7 @@ class MarketServiceTest {
 
         assertThat(result.status()).isEqualTo("PENDING_PAYMENT");
         assertThat(result.purchaseUrl()).isNull();
-        assertThat(result.hasEntitlement()).isFalse();
+        assertThat(result.hasRight()).isFalse();
         verifyNoInteractions(transaction);
         verify(nowpay, never()).accessDecision(anyString(), anyLong());
     }
@@ -101,18 +101,18 @@ class MarketServiceTest {
                 .title("知文").contentObjectKey(key).build();
         when(posts.findById(4L)).thenReturn(draft);
         when(posts.findByIdForUpdate(4L)).thenReturn(draft);
-        var unlisted = new MarketRepository.Listing(3, 4, 8, null, null, null, null, "UNLISTED", created);
+        var unlisted = new MarketRepository.Goods(3, 4, 8, null, null, null, null, "UNLISTED", created);
         when(market.listingForPost(4)).thenReturn(unlisted);
         when(market.listing(3, true)).thenReturn(unlisted);
         when(ids.nextId()).thenReturn(21L, 22L);
         String attachment = "https://oss.example/posts/4/sale-attachments/test.txt";
-        when(market.application(21)).thenReturn(new MarketRepository.Application(
-                21, 3, 990, 5, "知识整理与写作成本", attachment, null,
-                "PENDING_NOTIFY", null, null, key));
+        when(market.application(21)).thenReturn(new MarketRepository.GoodsApply(
+                21, 3, 990L, 5, "知识整理与写作成本", attachment, null,
+                "PENDING_APPROVAL", null, null, key));
 
         var response = service.publishAndApply(4, 8, new MarketApplyRequest(990L, 5, "  知识整理与写作成本 ", attachment));
 
-        assertThat(response.status()).isEqualTo("PENDING_NOTIFY");
+        assertThat(response.status()).isEqualTo("PENDING_APPROVAL");
         var sequence = inOrder(storage, transaction, publications, market);
         sequence.verify(storage).verifySaleAttachment(4, attachment);
         sequence.verify(transaction).getTransaction(any());
@@ -121,8 +121,8 @@ class MarketServiceTest {
                 eq(new MarketApplyRequest(990L, 5, "知识整理与写作成本", attachment)),
                 argThat(value -> value.contains("\"apply_reason\":\"知识整理与写作成本\"")
                         && value.contains("\"attachment_url\":\"" + attachment + "\"")), eq(key));
-        sequence.verify(market).appendLog(22, 3, "APPLY_LINE", 21, "APPLY_SUBMITTED", null,
-                "PENDING_NOTIFY", "USER", 8L, null);
+        sequence.verify(market).appendLog(22, 3, "GOODS_APPLY", 21, "APPLY_SUBMITTED", null,
+                "PENDING_APPROVAL", "USER", 8L, null);
         sequence.verify(transaction).commit(state);
     }
 

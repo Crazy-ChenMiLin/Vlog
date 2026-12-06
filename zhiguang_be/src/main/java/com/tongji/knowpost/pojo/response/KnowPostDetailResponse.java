@@ -28,9 +28,9 @@ public record KnowPostDetailResponse(
         String type,
         Instant publishTime,
         Boolean canRead,
-        Boolean hasEntitlement,
+        Boolean hasRight,
         Boolean canApply,
         Boolean needsPrivateContent,
-        MarketReadPolicy.ListingView listing,
-        MarketReadPolicy.ApplicationView applyLine
+        MarketReadPolicy.GoodsView goods,
+        MarketReadPolicy.GoodsApplyView goodsApply
 ) {}

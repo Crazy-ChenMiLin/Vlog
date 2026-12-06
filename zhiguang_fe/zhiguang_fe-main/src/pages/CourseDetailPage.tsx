@@ -477,7 +477,7 @@ const CourseDetailPage = () => {
                   detail={detail}
                   content={contentText}
                   accessToken={tokens?.accessToken}
-                  returnedOrder={new URLSearchParams(routerLocation.search).get("marketOrder")}
+                  returnedOrder={new URLSearchParams(routerLocation.search).get("goodsOrder")}
                   onChanged={reloadDetail}
                   onLogin={goLogin}
                 />

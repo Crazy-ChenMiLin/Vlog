@@ -59,11 +59,11 @@ public class MarketService {
         this.transaction = new TransactionTemplate(manager);
     }
 
-    public record OrderView(String orderNo, String listingId, String buyerId, String sellerId, long amountFen,
+    public record OrderView(String orderNo, String goodsId, String buyerId, String sellerId, long amountFen,
                             String status, String purchaseUrl, String purchaseQrCode, String alipayTradeNo,
                             OffsetDateTime expiresAt, OffsetDateTime paidAt, OffsetDateTime createdAt,
-                            boolean hasEntitlement, String paymentMessage) {}
-    public record ListingStatusView(String id, String postId, String status, LocalDateTime updatedAt) {}
+                            boolean hasRight, String paymentMessage) {}
+    public record GoodsStatusView(String id, String postId, String status, LocalDateTime updatedAt) {}
     public record ApplicationRules(boolean available, long minPriceFen, long maxPriceFen) {}
 
     List<MarketRepository.Notice> nextNotice(long viewer, long after) {
@@ -89,15 +89,15 @@ public class MarketService {
         if (!applicationRules().available()) throw error(HttpStatus.SERVICE_UNAVAILABLE, "收费申请暂未开放");
     }
 
-    public MarketReadPolicy.ApplicationView publishAndApply(long postId, long authorId, MarketApplyRequest request) {
+    public MarketReadPolicy.GoodsApplyView publishAndApply(long postId, long authorId, MarketApplyRequest request) {
         return submit(postId, authorId, request, true);
     }
 
-    MarketReadPolicy.ApplicationView apply(long postId, long authorId, MarketApplyRequest request) {
+    MarketReadPolicy.GoodsApplyView apply(long postId, long authorId, MarketApplyRequest request) {
         return submit(postId, authorId, request, false);
     }
 
-    private MarketReadPolicy.ApplicationView submit(long postId, long authorId, MarketApplyRequest request, boolean publish) {
+    private MarketReadPolicy.GoodsApplyView submit(long postId, long authorId, MarketApplyRequest request, boolean publish) {
         ApplicationRules rules = applicationRules();
         if (!rules.available()) throw error(HttpStatus.SERVICE_UNAVAILABLE, "收费申请暂未开放");
         long price = request.requestedPriceFen();
@@ -129,17 +129,17 @@ public class MarketService {
                 throw error(HttpStatus.CONFLICT, "请在编辑页重新上传并保存正文后再申请");
             }
             if ("draft".equals(post.getStatus())) knowPostService.publish(authorId, postId);
-            MarketRepository.Listing listing = repository.listingForPost(postId);
+            MarketRepository.Goods listing = repository.listingForPost(postId);
             if (listing == null) {
                 long listingId = ids.nextId();
                 repository.insertListing(listingId, postId, authorId);
-                logTransition(listingId, "LISTING", listingId, "LISTING_CREATED",
+                logTransition(listingId, "GOODS", listingId, "LISTING_CREATED",
                         null, "UNLISTED", "USER", authorId, null);
                 listing = repository.listingForPost(postId);
             }
             listing = repository.listing(listing.id(), true);
             if (listing.paidContent()) throw error(HttpStatus.CONFLICT, "该知文已开通单篇付费");
-            MarketRepository.Application existing = repository.latestApplication(listing.id());
+            MarketRepository.GoodsApply existing = repository.latestApplication(listing.id());
             if (existing != null && isPending(existing)) return existing.id();
             long id = ids.nextId();
             ObjectNode submission = json.createObjectNode().put("external_id", Long.toString(id));
@@ -153,21 +153,21 @@ public class MarketService {
                     .put("apply_reason", reason).put("attachment_url", attachment)
                     .put("billing_mode", "ONE_TIME").put("total_stock", stock == null ? "不限量" : stock.toString());
             repository.insertApplication(id, listing.id(), validated, submission.toString(), post.getContentObjectKey());
-            logTransition(listing.id(), "APPLY_LINE", id, "APPLY_SUBMITTED", null,
-                    "PENDING_NOTIFY", "USER", authorId, null);
+            logTransition(listing.id(), "GOODS_APPLY", id, "APPLY_SUBMITTED", null,
+                    "PENDING_APPROVAL", "USER", authorId, null);
             return id;
         });
         submitApplication(applicationId, false);
-        return MarketReadPolicy.ApplicationView.from(requireApplication(applicationId));
+        return MarketReadPolicy.GoodsApplyView.from(requireApplication(applicationId));
     }
 
     boolean receive(String timestamp, String signature, byte[] body) {
         ApprovalGatewayClient.Decision decision = approvalGateway.verify(timestamp, signature, body);
-        MarketRepository.Application application = requireApplication(decision.applicationId());
-        MarketRepository.Listing listing = requireListing(application.listingId(), false);
+        MarketRepository.GoodsApply application = requireApplication(decision.applicationId());
+        MarketRepository.Goods listing = requireListing(application.goodsId(), false);
         validateDecision(decision, application, listing);
         if (!isPending(application)) return true;
-        if ("PENDING_NOTIFY".equals(application.status())) {
+        if (application.approvalId() == null) {
             // The gateway can send the result before the submission response is committed.
             throw error(HttpStatus.SERVICE_UNAVAILABLE, "审批单号尚未落库，请稍后重试");
         }
@@ -194,12 +194,12 @@ public class MarketService {
         }
     }
 
-    private boolean finish(ApprovalGatewayClient.Decision decision, MarketRepository.Listing listing,
+    private boolean finish(ApprovalGatewayClient.Decision decision, MarketRepository.Goods listing,
                            String skuId, String issue) {
         return transaction.execute(ignored -> {
             repository.lockPost(listing.postId());
-            MarketRepository.Listing lockedListing = requireListing(listing.id(), true);
-            MarketRepository.Application application = requireApplication(decision.applicationId());
+            MarketRepository.Goods lockedListing = requireListing(listing.id(), true);
+            MarketRepository.GoodsApply application = requireApplication(decision.applicationId());
             validateDecision(decision, application, lockedListing);
             if (!isPending(application)) return true;
             KnowPost post = posts.findById(listing.postId());
@@ -211,25 +211,25 @@ public class MarketService {
             if (reason == null) {
                 repository.activate(listing.id(), decision.productId(), skuId, application);
                 repository.finishApplication(application.id(), decision.approvalId(), decision.productId(), "APPROVED", null);
-                logTransition(listing.id(), "APPLY_LINE", application.id(), "APPROVAL_APPROVED",
+                logTransition(listing.id(), "GOODS_APPLY", application.id(), "APPROVAL_APPROVED",
                         "PENDING_APPROVAL", "APPROVED", "GATEWAY", null, null);
-                logTransition(listing.id(), "LISTING", listing.id(), "LISTING_ACTIVATED",
+                logTransition(listing.id(), "GOODS", listing.id(), "LISTING_ACTIVATED",
                         "UNLISTED", "ON_SALE", "GATEWAY", null, null);
                 listingChanged(listing.postId());
             } else {
                 repository.finishApplication(application.id(), decision.approvalId(), null, "REJECTED", reason);
-                logTransition(listing.id(), "APPLY_LINE", application.id(), "APPROVAL_REJECTED",
+                logTransition(listing.id(), "GOODS_APPLY", application.id(), "APPROVAL_REJECTED",
                         "PENDING_APPROVAL", "REJECTED", "GATEWAY", null, reason);
             }
             return false;
         });
     }
 
-    OrderView order(long listingId, long buyerId) {
+    OrderView order(long goodsId, long buyerId) {
         requireEnabled();
-        MarketRepository.Listing currentListing = requireListing(listingId, false);
+        MarketRepository.Goods currentListing = requireListing(goodsId, false);
         validateOrderEligibility(currentListing, buyerId);
-        MarketRepository.Order previousOrder = repository.pendingOrder(listingId, buyerId);
+        MarketRepository.Order previousOrder = repository.pendingOrder(goodsId, buyerId);
         if (previousOrder == null) {
             // Check the supplier before reserving stock. A known unavailable product must not consume a slot.
             String decision = nowpay.accessDecision(currentListing.nowpayProductId(), buyerId);
@@ -240,16 +240,16 @@ public class MarketService {
             if (product.error() != null) throw error(HttpStatus.CONFLICT, product.error());
         }
         MarketRepository.Order order = transaction.execute(ignored -> {
-            MarketRepository.Listing listing = requireListing(listingId, true);
+            MarketRepository.Goods listing = requireListing(goodsId, true);
             validateOrderEligibility(listing, buyerId);
-            MarketRepository.Order existing = repository.pendingOrder(listingId, buyerId);
+            MarketRepository.Order existing = repository.pendingOrder(goodsId, buyerId);
             if (existing != null) return existing;
-            if (listing.totalStock() != null && repository.occupied(listingId) >= listing.totalStock()) {
+            if (listing.totalStock() != null && repository.occupied(goodsId) >= listing.totalStock()) {
                 throw error(HttpStatus.CONFLICT, "限售名额已售完或正在支付，请稍后查看");
             }
             long id = ids.nextId();
-            repository.insertOrder(id, listing, buyerId, frontendOrigin() + "/post/" + listing.postId() + "?marketOrder=" + id);
-            logTransition(listingId, "ORDER_LINE", id, "ORDER_CREATED", null,
+            repository.insertOrder(id, listing, buyerId, frontendOrigin() + "/post/" + listing.postId() + "?goodsOrder=" + id);
+            logTransition(goodsId, "GOODS_ORDER", id, "ORDER_CREATED", null,
                     "PENDING_PAYMENT", "USER", buyerId, null);
             return repository.findOrder(Long.toString(id), false);
         });
@@ -257,7 +257,7 @@ public class MarketService {
             return view(order, null);
         }
         if (order.purchaseUrl() != null) return refresh(order.orderNo(), buyerId);
-        if (!"ON_SALE".equals(requireListing(listingId, false).status())) {
+        if (!"ON_SALE".equals(requireListing(goodsId, false).status())) {
             return view(order, "该知文已停止新增购买入口");
         }
         try {
@@ -280,7 +280,7 @@ public class MarketService {
         return view(requireOrder(order.orderNo(), buyerId), null);
     }
 
-    private void validateOrderEligibility(MarketRepository.Listing listing, long buyerId) {
+    private void validateOrderEligibility(MarketRepository.Goods listing, long buyerId) {
         if (!"ON_SALE".equals(listing.status()) || !isPublicPost(posts.findById(listing.postId()))) {
             throw error(HttpStatus.CONFLICT, "该知文当前不可购买");
         }
@@ -313,18 +313,18 @@ public class MarketService {
         return transaction.execute(ignored -> {
             MarketRepository.Order locked = repository.findOrder(order.orderNo(), true);
             if (!"PENDING_PAYMENT".equals(locked.status())) return locked;
-            MarketRepository.Listing listing = requireListing(locked.listingId(), false);
+            MarketRepository.Goods listing = requireListing(locked.goodsId(), false);
             repository.markPaid(locked.id(), result.tradeNo());
             repository.grant(ids.nextId(), listing.postId(), locked);
-            logTransition(listing.id(), "ORDER_LINE", locked.id(), "ORDER_PAID", "PENDING_PAYMENT",
+            logTransition(listing.id(), "GOODS_ORDER", locked.id(), "ORDER_PAID", "PENDING_PAYMENT",
                     "PAID", actor == null ? "JOB" : "USER", actor, null);
             return repository.findOrder(order.orderNo(), false);
         });
     }
 
-    ListingStatusView changeListingStatus(long id, long actor, String status) {
+    GoodsStatusView changeListingStatus(long id, long actor, String status) {
         if (!properties.isListingStatusEnabled()) throw error(HttpStatus.NOT_FOUND, "商品状态操作暂未开放");
-        MarketRepository.Listing listing = requireListing(id, false);
+        MarketRepository.Goods listing = requireListing(id, false);
         if (listing.sellerId() != actor) {
             throw error(HttpStatus.FORBIDDEN, "没有修改该商品状态的权限");
         }
@@ -335,19 +335,19 @@ public class MarketService {
             if (product.error() != null) throw error(HttpStatus.CONFLICT, product.error());
         }
         return transaction.execute(ignored -> {
-            MarketRepository.Listing locked = requireListing(id, true);
+            MarketRepository.Goods locked = requireListing(id, true);
             if (locked.status().equals(status)) {
-                return new ListingStatusView(Long.toString(locked.id()), Long.toString(locked.postId()),
+                return new GoodsStatusView(Long.toString(locked.id()), Long.toString(locked.postId()),
                         locked.status(), locked.updatedAt());
             }
             if ("ON_SALE".equals(status) && !isPublicPost(posts.findById(listing.postId()))) {
                 throw error(HttpStatus.CONFLICT, "只有公开已发布知文可以上架");
             }
             repository.updateListingStatus(id, status);
-            logTransition(id, "LISTING", id, "LISTING_STATUS_CHANGED", locked.status(), status, "USER", actor, null);
+            logTransition(id, "GOODS", id, "LISTING_STATUS_CHANGED", locked.status(), status, "USER", actor, null);
             listingChanged(listing.postId());
-            MarketRepository.Listing updated = requireListing(id, false);
-            return new ListingStatusView(Long.toString(updated.id()), Long.toString(updated.postId()),
+            MarketRepository.Goods updated = requireListing(id, false);
+            return new GoodsStatusView(Long.toString(updated.id()), Long.toString(updated.postId()),
                     updated.status(), updated.updatedAt());
         });
     }
@@ -364,7 +364,7 @@ public class MarketService {
                 MarketRepository.Order order = transaction.execute(ignored -> {
                     if (!repository.claimOrder(orderNo)) return null;
                     MarketRepository.Order claimed = repository.findOrder(orderNo, false);
-                    logTransition(claimed.listingId(), "ORDER_LINE", claimed.id(), "JOB_ORDER_CHECK",
+                    logTransition(claimed.goodsId(), "GOODS_ORDER", claimed.id(), "JOB_ORDER_CHECK",
                             claimed.status(), claimed.status(), "JOB", null, "开始补查即刻收订单");
                     return claimed;
                 });
@@ -377,10 +377,10 @@ public class MarketService {
 
     private void submitApplication(long id, boolean job) {
         try {
-            MarketRepository.Application application = transaction.execute(ignored -> {
+            MarketRepository.GoodsApply application = transaction.execute(ignored -> {
                 if (!repository.claimApplication(id)) return null;
-                MarketRepository.Application claimed = requireApplication(id);
-                if (job) logTransition(claimed.listingId(), "APPLY_LINE", id, "JOB_APPROVAL_SUBMIT",
+                MarketRepository.GoodsApply claimed = requireApplication(id);
+                if (job) logTransition(claimed.goodsId(), "GOODS_APPLY", id, "JOB_APPROVAL_SUBMIT",
                         claimed.status(), claimed.status(), "JOB", null, "开始补推审批申请");
                 return claimed;
             });
@@ -388,20 +388,20 @@ public class MarketService {
             String approvalId = approvalGateway.submit(application.submission());
             transaction.executeWithoutResult(ignored -> {
                 if (repository.recordApprovalId(id, approvalId)) {
-                    logTransition(application.listingId(), "APPLY_LINE", id, "APPROVAL_SUBMITTED",
-                            "PENDING_NOTIFY", "PENDING_APPROVAL", job ? "JOB" : "SYSTEM", null, null);
+                    logTransition(application.goodsId(), "GOODS_APPLY", id, "APPROVAL_SUBMITTED",
+                            "PENDING_APPROVAL", "PENDING_APPROVAL", job ? "JOB" : "SYSTEM", null, "审批网关已受理");
                 }
             });
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (Exception e) {
-            log.warn("收费申请等待重新投递 applyLineId={} type={}", id, e.getClass().getSimpleName());
+            log.warn("收费申请等待重新投递 goodsApplyId={} type={}", id, e.getClass().getSimpleName());
         }
     }
 
-    private void logTransition(long listingId, String bizType, long bizId, String event, String fromStatus,
+    private void logTransition(long goodsId, String bizType, long bizId, String event, String fromStatus,
                                String toStatus, String operatorType, Long operatorId, String remark) {
-        repository.appendLog(ids.nextId(), listingId, bizType, bizId, event, fromStatus,
+        repository.appendLog(ids.nextId(), goodsId, bizType, bizId, event, fromStatus,
                 toStatus, operatorType, operatorId, remark);
     }
 
@@ -419,21 +419,21 @@ public class MarketService {
         if (message == null && pending && !validLink) {
             message = order.purchaseUrl() == null ? "购买入口正在准备" : "付款入口已过期，正在核对交易";
         }
-        return new OrderView(order.orderNo(), Long.toString(order.listingId()), Long.toString(order.buyerId()),
+        return new OrderView(order.orderNo(), Long.toString(order.goodsId()), Long.toString(order.buyerId()),
                 Long.toString(order.sellerId()), order.amountFen(), order.status(),
                 validLink ? order.purchaseUrl() : null, validLink ? order.purchaseQrCode() : null,
                 order.alipayTradeNo(), utc(order.expiresAt()), utc(order.paidAt()), utc(order.createdAt()),
                 "PAID".equals(order.status()), message);
     }
 
-    private MarketRepository.Application requireApplication(long id) {
-        MarketRepository.Application application = repository.application(id);
+    private MarketRepository.GoodsApply requireApplication(long id) {
+        MarketRepository.GoodsApply application = repository.application(id);
         if (application == null) throw error(HttpStatus.NOT_FOUND, "收费申请不存在");
         return application;
     }
 
-    private MarketRepository.Listing requireListing(long id, boolean lock) {
-        MarketRepository.Listing listing = repository.listing(id, lock);
+    private MarketRepository.Goods requireListing(long id, boolean lock) {
+        MarketRepository.Goods listing = repository.listing(id, lock);
         if (listing == null) throw error(HttpStatus.NOT_FOUND, "商品不存在");
         return listing;
     }
@@ -444,16 +444,16 @@ public class MarketService {
         return order;
     }
 
-    private void validateDecision(ApprovalGatewayClient.Decision decision, MarketRepository.Application application,
-                                  MarketRepository.Listing listing) {
+    private void validateDecision(ApprovalGatewayClient.Decision decision, MarketRepository.GoodsApply application,
+                                  MarketRepository.Goods listing) {
         if (!Long.toString(listing.sellerId()).equals(decision.applicantId())
                 || (application.approvalId() != null && !application.approvalId().equals(decision.approvalId()))) {
             throw error(HttpStatus.CONFLICT, "审批回调与申请记录不一致");
         }
     }
 
-    private static boolean isPending(MarketRepository.Application application) {
-        return "PENDING_NOTIFY".equals(application.status()) || "PENDING_APPROVAL".equals(application.status());
+    private static boolean isPending(MarketRepository.GoodsApply application) {
+        return "PENDING_APPROVAL".equals(application.status());
     }
 
     private static boolean isPublicPost(KnowPost post) {

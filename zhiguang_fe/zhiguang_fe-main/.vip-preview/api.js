@@ -1,0 +1,2 @@
+export class ApiError extends Error {}
+export async function apiFetch(){ const decision=window.previewStatus || 'PURCHASE_REQUIRED'; if(decision==='ERROR') throw new Error('preview'); return {decision,product_name:'知光 VIP',capability_status:'ENABLED',charging_options:[{sku_id:'preview',display_name:'永久买断（模拟价格）',price:'9.90'}],purchase_url:'https://example.com',purchase_qr_code:'https://example.com'} }

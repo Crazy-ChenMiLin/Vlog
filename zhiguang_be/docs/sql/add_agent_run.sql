@@ -12,14 +12,14 @@ CREATE TABLE IF NOT EXISTS agent_run (
     status VARCHAR(32) NOT NULL COMMENT 'PENDING/RUNNING/SUCCESS/FAILED/TIMEOUT',
     skill_name VARCHAR(128) NULL COMMENT '使用的 Skill',
     reply_comment_id BIGINT NULL COMMENT '回写的 Agent 评论ID',
-    started_at DATETIME NULL,
-    finished_at DATETIME NULL,
-    error_message VARCHAR(512) NULL,
+    started_at DATETIME NULL COMMENT '开始时间',
+    finished_at DATETIME NULL COMMENT '结束时间',
+    error_message VARCHAR(512) NULL COMMENT '错误信息',
     PRIMARY KEY (id),
     UNIQUE KEY uk_agent_run_trigger_comment (trigger_comment_id),
     KEY ix_agent_run_status (status),
     KEY ix_agent_run_post (post_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci; COMMENT='智能体运行记录';
 
 CREATE TABLE IF NOT EXISTS agent_audit (
     id BIGINT NOT NULL COMMENT '雪花算法生成',
@@ -30,10 +30,10 @@ CREATE TABLE IF NOT EXISTS agent_audit (
     decision VARCHAR(32) NULL COMMENT 'ALLOW/DENY/...',
     reason VARCHAR(512) NULL COMMENT '原因',
     cost_ms INT NULL COMMENT '耗时',
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     PRIMARY KEY (id),
     KEY ix_agent_audit_run (run_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci; COMMENT='智能体操作审计记录';
 
 -- Agent 评论身份：USER / AGENT
 ALTER TABLE comments

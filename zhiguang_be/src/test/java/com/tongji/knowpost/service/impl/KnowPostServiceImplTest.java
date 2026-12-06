@@ -131,7 +131,7 @@ class KnowPostServiceImplTest {
         assertThat(preview.canRead()).isFalse();
         assertThat(preview.contentUrl()).isNull();
         assertThat(preview.description()).isEqualTo("摘要");
-        assertThat(service.getDetail(postId, buyer).hasEntitlement()).isTrue();
+        assertThat(service.getDetail(postId, buyer).hasRight()).isTrue();
         verify(storage, times(2)).signPrivateContent(objectKey);
     }
 

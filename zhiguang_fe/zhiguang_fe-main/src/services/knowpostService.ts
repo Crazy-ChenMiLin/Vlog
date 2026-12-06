@@ -1,5 +1,5 @@
 import { apiFetch } from "./apiClient";
-import type { ApplicationLine, ApplyForSale } from "@/types/market";
+import type { ApplyForSale, GoodsApply } from "@/types/market";
 import type {
   CreateDraftResponse,
   PresignRequest,
@@ -33,7 +33,7 @@ export const knowpostService = {
   publish: (id: string) =>
     apiFetch<void>(`${KNOWPOST_PREFIX}/${id}/publish`, { method: "POST" }),
   publishWithApplication: (id: string, body: ApplyForSale) =>
-    apiFetch<ApplicationLine>(`${KNOWPOST_PREFIX}/${id}/publish`, { method: "POST", body }),
+    apiFetch<GoodsApply>(`${KNOWPOST_PREFIX}/${id}/publish`, { method: "POST", body }),
   
   // 设置置顶（需鉴权）
   setTop: (id: string, isTop: boolean, accessToken: string) =>

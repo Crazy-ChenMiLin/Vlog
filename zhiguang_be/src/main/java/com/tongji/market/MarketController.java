@@ -21,23 +21,23 @@ public class MarketController {
     private final MarketService service;
     private final JwtService jwtService;
 
-    public record ListingStatusRequest(@NotNull @Pattern(regexp = "ON_SALE|OFF_SALE") String status) {}
+    public record GoodsStatusRequest(@NotNull @Pattern(regexp = "ON_SALE|OFF_SALE") String status) {}
 
-    @GetMapping("/market/application-rules")
+    @GetMapping("/goods/application-rules")
     public MarketService.ApplicationRules applicationRules(@AuthenticationPrincipal Jwt jwt) {
         user(jwt);
         return service.applicationRules();
     }
 
-    @GetMapping("/market/notices")
+    @GetMapping("/goods/notices")
     public List<MarketRepository.Notice> nextNotice(@AuthenticationPrincipal Jwt jwt,
                                                    @RequestParam(defaultValue = "0") long after) {
         return service.nextNotice(user(jwt), after);
     }
 
-    @PostMapping("/knowposts/{postId}/apply-lines")
-    public MarketReadPolicy.ApplicationView apply(@PathVariable long postId, @Valid @RequestBody MarketApplyRequest request,
-                                                   @AuthenticationPrincipal Jwt jwt) {
+    @PostMapping("/knowposts/{postId}/goods-applies")
+    public MarketReadPolicy.GoodsApplyView apply(@PathVariable long postId, @Valid @RequestBody MarketApplyRequest request,
+                                                  @AuthenticationPrincipal Jwt jwt) {
         return service.apply(postId, user(jwt), request);
     }
 
@@ -48,25 +48,25 @@ public class MarketController {
         return Map.of("received", true, "duplicate", service.receive(timestamp, signature, body));
     }
 
-    @PostMapping("/market/listings/{listingId}/order-lines")
-    public MarketService.OrderView order(@PathVariable long listingId, @AuthenticationPrincipal Jwt jwt) {
-        return service.order(listingId, user(jwt));
+    @PostMapping("/goods/{goodsId}/goods-orders")
+    public MarketService.OrderView order(@PathVariable long goodsId, @AuthenticationPrincipal Jwt jwt) {
+        return service.order(goodsId, user(jwt));
     }
 
-    @GetMapping("/market/order-lines/{orderNo}")
+    @GetMapping("/goods-orders/{orderNo}")
     public MarketService.OrderView readOrder(@PathVariable String orderNo, @AuthenticationPrincipal Jwt jwt) {
         return service.readOrder(orderNo, user(jwt));
     }
 
-    @PostMapping("/market/order-lines/{orderNo}/refresh")
+    @PostMapping("/goods-orders/{orderNo}/refresh")
     public MarketService.OrderView refresh(@PathVariable String orderNo, @AuthenticationPrincipal Jwt jwt) {
         return service.refresh(orderNo, user(jwt));
     }
 
-    @PatchMapping("/market/listings/{listingId}/status")
-    public MarketService.ListingStatusView changeStatus(@PathVariable long listingId,
-            @Valid @RequestBody ListingStatusRequest request, @AuthenticationPrincipal Jwt jwt) {
-        return service.changeListingStatus(listingId, user(jwt), request.status());
+    @PatchMapping("/goods/{goodsId}/status")
+    public MarketService.GoodsStatusView changeStatus(@PathVariable long goodsId,
+            @Valid @RequestBody GoodsStatusRequest request, @AuthenticationPrincipal Jwt jwt) {
+        return service.changeListingStatus(goodsId, user(jwt), request.status());
     }
 
     private long user(Jwt jwt) {

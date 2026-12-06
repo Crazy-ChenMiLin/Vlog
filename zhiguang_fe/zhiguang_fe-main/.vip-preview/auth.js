@@ -1,0 +1,1 @@
+export function useAuth(){ return {user:{id:1,nickname:"预览用户"}, isLoading:false, tokens:{accessToken:"preview"}} }

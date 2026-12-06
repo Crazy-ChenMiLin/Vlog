@@ -1,4 +1,4 @@
-export type MarketListing = {
+export type Goods = {
   id: string;
   postId: string;
   sellerId: string;
@@ -7,14 +7,14 @@ export type MarketListing = {
   status: "UNLISTED" | "ON_SALE" | "OFF_SALE";
 };
 
-export type ApplicationLine = {
+export type GoodsApply = {
   id: string;
-  listingId: string;
-  requestedPriceFen: number;
+  goodsId: string;
+  requestedPriceFen: number | null;
   requestedTotalStock: number | null;
   applyReason: string | null;
   attachmentUrl: string | null;
-  status: "PENDING_NOTIFY" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+  status: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
   rejectReason: string | null;
 };
 
@@ -35,14 +35,14 @@ export type MarketNotice = {
   remark?: string | null;
 };
 
-export type MarketOrder = {
+export type GoodsOrder = {
   orderNo: string;
-  listingId: string;
+  goodsId: string;
   amountFen: number;
   status: "PENDING_PAYMENT" | "PAID" | "CLOSED";
   purchaseUrl: string | null;
   purchaseQrCode: string | null;
   expiresAt: string | null;
-  hasEntitlement: boolean;
+  hasRight: boolean;
   paymentMessage: string | null;
 };

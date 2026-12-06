@@ -1,27 +1,27 @@
 import { apiFetch } from "./apiClient";
-import type { ApplicationLine, ApplicationRules, ApplyForSale, MarketListing, MarketNotice, MarketOrder } from "@/types/market";
+import type { ApplicationRules, ApplyForSale, Goods, GoodsApply, GoodsOrder, MarketNotice } from "@/types/market";
 
-const orderPath = (orderNo: string) => "/api/v1/market/order-lines/" + encodeURIComponent(orderNo);
+const orderPath = (orderNo: string) => "/api/v1/goods-orders/" + encodeURIComponent(orderNo);
 
 export const marketService = {
   applicationRules: (signal?: AbortSignal) =>
-    apiFetch<ApplicationRules>("/api/v1/market/application-rules", { signal }),
+    apiFetch<ApplicationRules>("/api/v1/goods/application-rules", { signal }),
   nextNotice: (after: string, signal: AbortSignal) =>
-    apiFetch<MarketNotice[]>(`/api/v1/market/notices?after=${encodeURIComponent(after)}`, { signal }),
+    apiFetch<MarketNotice[]>(`/api/v1/goods/notices?after=${encodeURIComponent(after)}`, { signal }),
   apply: (postId: string, body: ApplyForSale) =>
-    apiFetch<ApplicationLine>(`/api/v1/knowposts/${postId}/apply-lines`, {
+    apiFetch<GoodsApply>(`/api/v1/knowposts/${postId}/goods-applies`, {
       method: "POST",
       body
     }),
-  order: (listingId: string) =>
-    apiFetch<MarketOrder>(`/api/v1/market/listings/${listingId}/order-lines`, { method: "POST" }),
+  order: (goodsId: string) =>
+    apiFetch<GoodsOrder>(`/api/v1/goods/${goodsId}/goods-orders`, { method: "POST" }),
   readOrder: (orderNo: string, signal?: AbortSignal) =>
-    apiFetch<MarketOrder>(orderPath(orderNo), { signal }),
+    apiFetch<GoodsOrder>(orderPath(orderNo), { signal }),
   refresh: (orderNo: string, signal?: AbortSignal) =>
-    apiFetch<MarketOrder>(orderPath(orderNo) + "/refresh", { method: "POST", signal }),
-  changeStatus: (listingId: string, status: "ON_SALE" | "OFF_SALE") =>
-    apiFetch<Pick<MarketListing, "id" | "postId" | "status"> & { updatedAt: string }>(
-      `/api/v1/market/listings/${listingId}/status`,
+    apiFetch<GoodsOrder>(orderPath(orderNo) + "/refresh", { method: "POST", signal }),
+  changeStatus: (goodsId: string, status: "ON_SALE" | "OFF_SALE") =>
+    apiFetch<Pick<Goods, "id" | "postId" | "status"> & { updatedAt: string }>(
+      `/api/v1/goods/${goodsId}/status`,
       { method: "PATCH", body: { status } }
     )
 };
