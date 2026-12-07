@@ -164,12 +164,15 @@ jobs:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
         run: |
           echo "$SUDO_PASSWORD" | sudo -S true
+          mkdir -p "$HOME/.playwright-node"
           sudo docker run --rm \
-            -v "$PWD/zhiguang_be/scripts/ci/post-deploy-ui-check.mjs:/check.mjs:ro" \
+            -v "$PWD/zhiguang_be/scripts/ci/post-deploy-ui-check.cjs:/check.cjs:ro" \
+            -v "$HOME/.playwright-node:/pw-node" \
             -e CHECK_BASE_URL \
-            -e NODE_PATH=/usr/local/lib/node_modules \
+            -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
+            -e NODE_PATH=/pw-node/node_modules \
             mcr.microsoft.com/playwright:v1.49.1-jammy \
-            node /check.mjs
+            bash -lc '[ -d /pw-node/node_modules/playwright ] || npm --prefix /pw-node install --no-save --registry=https://registry.npmmirror.com playwright@1.49.1; node /check.cjs'
 
   benchmark:
     name: Run five-scenario RAG Benchmark

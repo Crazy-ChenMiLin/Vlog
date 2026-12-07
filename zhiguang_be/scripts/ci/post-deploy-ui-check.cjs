@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+const { chromium } = require("playwright");
 
 const BASE = (process.env.CHECK_BASE_URL || "https://web.chenmilin.xyz").replace(/\/+$/, "");
 
@@ -74,7 +74,6 @@ const run = async () => {
     await checkFloatingField(page, "#loginEmail", "邮箱", "ci-check@example.com");
     await checkFloatingField(page, "#loginPassword", "密码", "CiPass1234");
 
-    // Verify submit button toggles properly
     const submitBtn = page.getByRole("button", { name: "登录" });
     assert(await submitBtn.isDisabled(), "Login submit button should be disabled when empty");
     await page.locator("#loginEmail").fill("ci-check@example.com");
@@ -86,7 +85,6 @@ const run = async () => {
     await checkFloatingField(page, "#registerEmail", "邮箱", "ci-check@example.com");
     await checkFloatingField(page, "#password", "设置密码", "CiPass1234");
 
-    // Verify public home & search routes render cleanly
     for (const route of ["/", "/search"]) {
       await page.goto(`${BASE}${route}`, { waitUntil: "networkidle", timeout: 30_000 });
       const title = await page.title();
