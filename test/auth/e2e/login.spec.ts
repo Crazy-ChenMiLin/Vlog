@@ -20,6 +20,45 @@ test.describe("登录 · 登录页", () => {
     );
     expect(new Set(boxes).size).toBe(1);
   });
+
+  test("邮箱与密码浮动标签：空态居中、聚焦上浮、有值不重叠、清空回落", async ({ page }) => {
+    await page.goto("/login");
+    const emailInput = page.locator("#loginEmail");
+    const emailLabel = page.locator("label[for='loginEmail']");
+    const submitBtn = page.getByRole("button", { name: "登录" });
+
+    await expect(emailInput).toBeVisible();
+    await expect(submitBtn).toBeDisabled();
+
+    const inputBox = await emailInput.boundingBox();
+    const restBox = await emailLabel.boundingBox();
+    expect(inputBox).not.toBeNull();
+    expect(restBox).not.toBeNull();
+    expect(restBox!.y - inputBox!.y).toBeGreaterThanOrEqual(13);
+
+    // 聚焦上浮
+    await emailInput.click();
+    await page.waitForTimeout(260);
+    const focusBox = await emailLabel.boundingBox();
+    expect(focusBox!.y).toBeLessThanOrEqual(restBox!.y - 6);
+
+    // 填值失焦保持上浮
+    await emailInput.fill("e2e@example.com");
+    await page.locator("#loginPassword").fill("Pass1234");
+    await page.getByRole("heading", { name: "欢迎" }).click();
+    await page.waitForTimeout(260);
+    const filledBox = await emailLabel.boundingBox();
+    expect(filledBox!.y).toBeLessThanOrEqual(restBox!.y - 6);
+    await expect(submitBtn).toBeEnabled();
+
+    // 清空失焦回落居中
+    await emailInput.fill("");
+    await page.getByRole("heading", { name: "欢迎" }).click();
+    await page.waitForTimeout(260);
+    const clearedBox = await emailLabel.boundingBox();
+    expect(Math.abs(clearedBox!.y - restBox!.y)).toBeLessThanOrEqual(2.5);
+    await expect(submitBtn).toBeDisabled();
+  });
 });
 
 test.describe("登录 · 未登录守卫", () => {

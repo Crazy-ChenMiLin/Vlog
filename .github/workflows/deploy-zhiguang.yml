@@ -25,11 +25,12 @@ jobs:
 
       - name: Pick git mirror
         run: |
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
           for m in https://ghfast.top/https://github.com/ \
-                   https://gh-proxy.com/https://github.com/ \
                    https://github.moeyy.xyz/https://github.com/ \
-                   https://v4.gh-proxy.org/https://github.com/ ; do
-            if curl -fsS -m 8 -o /dev/null "${m}actions/checkout/archive/refs/tags/v4.1.7.tar.gz" 2>/dev/null; then
+                   https://v4.gh-proxy.org/https://github.com/ \
+                   https://gh-proxy.com/https://github.com/ ; do
+            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
               git config --global url."$m".insteadOf https://github.com/
               echo "使用镜像：$m"
               exit 0
@@ -87,6 +88,9 @@ jobs:
             exit 1
           fi
 
+      - name: Check frontend GEO/SEO dist artifacts
+        run: bash zhiguang_be/scripts/ci/check-frontend-geo-dist.sh zhiguang_fe/zhiguang_fe-main/dist
+
   deploy:
     name: Deploy backend and frontend
     needs: test
@@ -96,11 +100,12 @@ jobs:
     steps:
       - name: Pick git mirror
         run: |
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
           for m in https://ghfast.top/https://github.com/ \
-                   https://gh-proxy.com/https://github.com/ \
                    https://github.moeyy.xyz/https://github.com/ \
-                   https://v4.gh-proxy.org/https://github.com/ ; do
-            if curl -fsS -m 8 -o /dev/null "${m}actions/checkout/archive/refs/tags/v4.1.7.tar.gz" 2>/dev/null; then
+                   https://v4.gh-proxy.org/https://github.com/ \
+                   https://gh-proxy.com/https://github.com/ ; do
+            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
               git config --global url."$m".insteadOf https://github.com/
               echo "使用镜像：$m"
               exit 0
@@ -147,6 +152,24 @@ jobs:
           CLOUD_SITE_DOMAIN: ${{ vars.CLOUD_SITE_DOMAIN || 'web.chenmilin.xyz' }}
           CLOUD_WEB_ROOT: /opt/1panel/www/sites/zhiguang-web/index
         run: bash zhiguang_be/scripts/deploy/cloud-frontend.sh zhiguang_fe/zhiguang_fe-main/dist
+
+      - name: Post-deploy GEO/SEO smoke check & IndexNow ping
+        env:
+          SITE_URL: https://${{ vars.CLOUD_SITE_DOMAIN || 'web.chenmilin.xyz' }}
+        run: bash zhiguang_be/scripts/ci/post-deploy-geo-check.sh
+
+      - name: Post-deploy UI regression check (Playwright)
+        env:
+          CHECK_BASE_URL: https://${{ vars.CLOUD_SITE_DOMAIN || 'web.chenmilin.xyz' }}
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
+        run: |
+          echo "$SUDO_PASSWORD" | sudo -S true
+          sudo docker run --rm \
+            -v "$PWD/zhiguang_be/scripts/ci/post-deploy-ui-check.mjs:/check.mjs:ro" \
+            -e CHECK_BASE_URL \
+            -e NODE_PATH=/usr/local/lib/node_modules \
+            mcr.microsoft.com/playwright:v1.49.1-jammy \
+            node /check.mjs
 
   benchmark:
     name: Run five-scenario RAG Benchmark
