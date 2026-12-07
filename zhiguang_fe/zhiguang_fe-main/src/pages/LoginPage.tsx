@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { AnimationEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import clsx from "clsx";
 import { useAuth } from "@/context/AuthContext";
@@ -58,21 +58,64 @@ const OAuthIcon = ({ icon }: { icon?: string }) => {
   }
 };
 
+const isInputAutofilled = (input: HTMLInputElement | null): boolean => {
+  if (!input) return false;
+  for (const selector of [":-webkit-autofill", ":autofill"]) {
+    try {
+      if (input.matches(selector)) return true;
+    } catch {
+      // 忽略当前环境不支持的伪类
+    }
+  }
+  return false;
+};
+
 const LoginPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { login, isLoading, user } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [emailAutofilled, setEmailAutofilled] = useState(false);
+  const [passwordAutofilled, setPasswordAutofilled] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // null 表示未从接口拿到可用渠道，走回退的两个内置按钮
   const [oauthProviders, setOauthProviders] = useState<OAuthProvider[] | null>(null);
   const [providersLoading, setProvidersLoading] = useState(true);
   const [pendingProvider, setPendingProvider] = useState<string | null>(null);
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
 
   const from = (location.state as LocationState | undefined)?.from ?? "/";
-  const isDisabled = submitting || !email.trim() || !password.trim();
+  const hasEmail = Boolean(email.trim()) || emailAutofilled;
+  const hasPassword = Boolean(password.trim()) || passwordAutofilled;
+  const isDisabled = submitting || !hasEmail || !hasPassword;
+
+  useEffect(() => {
+    const syncAutofillState = () => {
+      const emailEl = emailInputRef.current;
+      const passwordEl = passwordInputRef.current;
+      if (emailEl?.value) setEmail(emailEl.value);
+      if (passwordEl?.value) setPassword(passwordEl.value);
+      if (isInputAutofilled(emailEl)) setEmailAutofilled(true);
+      if (isInputAutofilled(passwordEl)) setPasswordAutofilled(true);
+    };
+    const rafId = window.requestAnimationFrame(syncAutofillState);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
+
+  const handleAutofillAnimation = (
+    event: AnimationEvent<HTMLInputElement>,
+    setAutofilled: (value: boolean) => void
+  ) => {
+    const name = event.animationName;
+    if (name === styles.autofillStart || name.includes("autofillStart")) {
+      setAutofilled(true);
+    } else if (name === styles.autofillCancel || name.includes("autofillCancel")) {
+      setAutofilled(false);
+    }
+  };
 
   useEffect(() => {
     if (!isLoading && user) {
@@ -109,12 +152,28 @@ const LoginPage = () => {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isDisabled) return;
+    if (submitting) return;
+
+    const currentEmail = (email || emailInputRef.current?.value || "").trim();
+    const currentPassword = password || passwordInputRef.current?.value || "";
+    if (!currentEmail || !currentPassword.trim()) {
+      setEmailAutofilled(false);
+      setPasswordAutofilled(false);
+      return;
+    }
+
+    if (currentEmail !== email) setEmail(currentEmail);
+    if (currentPassword !== password) setPassword(currentPassword);
+
     setError(null);
     setSubmitting(true);
 
     try {
-      await login({ identifierType: "EMAIL", identifier: email.trim(), password });
+      await login({
+        identifierType: "EMAIL",
+        identifier: currentEmail,
+        password: currentPassword
+      });
       navigate(from, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "登录失败，请稍后重试");
@@ -189,14 +248,20 @@ const LoginPage = () => {
         </div>
 
         <form className={styles.form} onSubmit={handleSubmit}>
-          <div className={clsx(styles.floatingField, Boolean(email) && styles.hasValue)}>
+          <div className={clsx(styles.floatingField, (Boolean(email) || emailAutofilled) && styles.hasValue)}>
             <input
+              ref={emailInputRef}
               id="loginEmail"
               name="email"
               className={styles.floatingInput}
               value={email}
-              onChange={event => setEmail(event.target.value)}
+              onChange={event => {
+                setEmail(event.target.value);
+                setEmailAutofilled(false);
+              }}
+              onAnimationStart={event => handleAutofillAnimation(event, setEmailAutofilled)}
               type="email"
+              placeholder=" "
               autoComplete="username"
               required
             />
@@ -205,14 +270,20 @@ const LoginPage = () => {
             </label>
           </div>
 
-          <div className={clsx(styles.floatingField, Boolean(password) && styles.hasValue)}>
+          <div className={clsx(styles.floatingField, (Boolean(password) || passwordAutofilled) && styles.hasValue)}>
             <input
+              ref={passwordInputRef}
               id="loginPassword"
               name="password"
               className={styles.floatingInput}
               value={password}
-              onChange={event => setPassword(event.target.value)}
+              onChange={event => {
+                setPassword(event.target.value);
+                setPasswordAutofilled(false);
+              }}
+              onAnimationStart={event => handleAutofillAnimation(event, setPasswordAutofilled)}
               type="password"
+              placeholder=" "
               autoComplete="current-password"
               required
             />

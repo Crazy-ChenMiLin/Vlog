@@ -95,11 +95,30 @@
   background: #fffdf7;
 }
 
+@keyframes autofillStart {
+  from {
+    opacity: 0.999;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes autofillCancel {
+  from {
+    opacity: 0.999;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .floatingInput {
   width: 100%;
   height: 100%;
   padding: 22px 16px 6px;
   border: none;
+  border-radius: inherit;
   outline: none;
   background: transparent;
   font-size: 15px;
@@ -109,12 +128,34 @@
   font-family: inherit;
 }
 
+.floatingInput::placeholder {
+  color: transparent;
+}
+
 .floatingInput:-webkit-autofill,
 .floatingInput:-webkit-autofill:hover,
 .floatingInput:-webkit-autofill:focus {
   -webkit-box-shadow: 0 0 0 1000px #fffdf7 inset !important;
   -webkit-text-fill-color: var(--color-text-strong) !important;
   transition: background-color 5000s ease-in-out 0s;
+  animation-name: autofillStart;
+  animation-duration: 0.01s;
+  animation-fill-mode: both;
+}
+
+.floatingInput:autofill,
+.floatingInput:autofill:hover,
+.floatingInput:autofill:focus {
+  box-shadow: 0 0 0 1000px #fffdf7 inset;
+  -webkit-text-fill-color: var(--color-text-strong);
+  animation-name: autofillStart;
+  animation-duration: 0.01s;
+  animation-fill-mode: both;
+}
+
+.floatingInput:not(:-webkit-autofill) {
+  animation-name: autofillCancel;
+  animation-duration: 0.01s;
 }
 
 .floatingLabel {
@@ -132,7 +173,19 @@
 }
 
 .floatingField:focus-within .floatingLabel,
-.hasValue .floatingLabel {
+.hasValue .floatingLabel,
+.floatingInput:not(:placeholder-shown) + .floatingLabel {
+  transform: translateY(-9px) scale(0.75);
+  font-weight: 600;
+}
+
+/* 单独声明 :-webkit-autofill 与 :autofill，避免浏览器因不识别其中之一而忽略整条规则 */
+.floatingInput:-webkit-autofill + .floatingLabel {
+  transform: translateY(-9px) scale(0.75);
+  font-weight: 600;
+}
+
+.floatingInput:autofill + .floatingLabel {
   transform: translateY(-9px) scale(0.75);
   font-weight: 600;
 }

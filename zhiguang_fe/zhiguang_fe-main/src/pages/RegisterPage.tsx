@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { AnimationEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import clsx from "clsx";
 import { authService } from "@/services/authService";
@@ -8,6 +8,18 @@ import styles from "./RegisterPage.module.css";
 
 const OTP_LENGTH = 6;
 
+const isInputAutofilled = (input: HTMLInputElement | null): boolean => {
+  if (!input) return false;
+  for (const selector of [":-webkit-autofill", ":autofill"]) {
+    try {
+      if (input.matches(selector)) return true;
+    } catch {
+      // 忽略当前环境不支持的伪类
+    }
+  }
+  return false;
+};
+
 const RegisterPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -15,6 +27,8 @@ const RegisterPage = () => {
   const [email, setEmail] = useState("");
   const [digits, setDigits] = useState<string[]>(Array(OTP_LENGTH).fill(""));
   const [password, setPassword] = useState("");
+  const [emailAutofilled, setEmailAutofilled] = useState(false);
+  const [passwordAutofilled, setPasswordAutofilled] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -23,12 +37,40 @@ const RegisterPage = () => {
   const [lastCodeEmail, setLastCodeEmail] = useState("");
   const [countdown, setCountdown] = useState(0);
   const emailInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
   const inputsRef = useRef<(HTMLInputElement | null)[]>([]);
   const from = (location.state as { from?: string } | undefined)?.from ?? "/";
   const identifier = email.trim().toLowerCase();
   const code = digits.join("");
   const currentCountdown = lastCodeEmail === identifier ? countdown : 0;
-  const isDisabled = submitting || sendingCode || !identifier || code.length < OTP_LENGTH || !password.trim() || !agreeTerms;
+  const hasEmail = Boolean(identifier) || emailAutofilled;
+  const hasPassword = Boolean(password.trim()) || passwordAutofilled;
+  const isDisabled = submitting || sendingCode || !hasEmail || code.length < OTP_LENGTH || !hasPassword || !agreeTerms;
+
+  useEffect(() => {
+    const syncAutofillState = () => {
+      const emailEl = emailInputRef.current;
+      const passwordEl = passwordInputRef.current;
+      if (emailEl?.value) setEmail(emailEl.value);
+      if (passwordEl?.value) setPassword(passwordEl.value);
+      if (isInputAutofilled(emailEl)) setEmailAutofilled(true);
+      if (isInputAutofilled(passwordEl)) setPasswordAutofilled(true);
+    };
+    const rafId = window.requestAnimationFrame(syncAutofillState);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
+
+  const handleAutofillAnimation = (
+    event: AnimationEvent<HTMLInputElement>,
+    setAutofilled: (value: boolean) => void
+  ) => {
+    const name = event.animationName;
+    if (name === styles.autofillStart || name.includes("autofillStart")) {
+      setAutofilled(true);
+    } else if (name === styles.autofillCancel || name.includes("autofillCancel")) {
+      setAutofilled(false);
+    }
+  };
 
   useEffect(() => {
     if (countdown <= 0) return;
@@ -123,6 +165,9 @@ const RegisterPage = () => {
 
   const handleSendCode = async () => {
     if (!emailInputRef.current?.reportValidity()) return;
+    const currentEmail = (email || emailInputRef.current?.value || "").trim().toLowerCase();
+    if (!currentEmail) return;
+    if (currentEmail !== identifier) setEmail(currentEmail);
     setError(null);
     setMessage(null);
     setSendingCode(true);
@@ -130,10 +175,10 @@ const RegisterPage = () => {
       await authService.sendCode({
         scene: "REGISTER",
         identifierType: "EMAIL",
-        identifier
+        identifier: currentEmail
       });
       setMessage("验证码已发送，请查收邮件");
-      setLastCodeEmail(identifier);
+      setLastCodeEmail(currentEmail);
       setCountdown(60);
       inputsRef.current[0]?.focus();
     } catch (err) {
@@ -146,8 +191,17 @@ const RegisterPage = () => {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isDisabled) return;
-    const trimmedPassword = password.trim();
+    if (submitting || sendingCode || code.length < OTP_LENGTH || !agreeTerms) return;
+    const currentEmail = (email || emailInputRef.current?.value || "").trim().toLowerCase();
+    const currentPassword = password || passwordInputRef.current?.value || "";
+    if (!currentEmail || !currentPassword.trim()) {
+      setEmailAutofilled(false);
+      setPasswordAutofilled(false);
+      return;
+    }
+    if (currentEmail !== identifier) setEmail(currentEmail);
+    if (currentPassword !== password) setPassword(currentPassword);
+    const trimmedPassword = currentPassword.trim();
     if (trimmedPassword.length < 8 || !/\p{L}/u.test(trimmedPassword) || !/\p{Nd}/u.test(trimmedPassword)) {
       setError("密码至少 8 位，并包含字母和数字");
       setMessage(null);
@@ -159,9 +213,9 @@ const RegisterPage = () => {
     try {
       const payload: RegisterRequest = {
         identifierType: "EMAIL",
-        identifier,
+        identifier: currentEmail,
         code,
-        password,
+        password: currentPassword,
         agreeTerms
       };
       await register(payload);
@@ -195,15 +249,20 @@ const RegisterPage = () => {
         </div>
 
         <form className={styles.form} onSubmit={handleSubmit}>
-          <div className={clsx(styles.floatingField, Boolean(email) && styles.hasValue)}>
+          <div className={clsx(styles.floatingField, (Boolean(email) || emailAutofilled) && styles.hasValue)}>
             <input
               id="registerEmail"
               name="email"
               ref={emailInputRef}
               className={styles.floatingInput}
               value={email}
-              onChange={event => handleEmailChange(event.target.value)}
+              onChange={event => {
+                handleEmailChange(event.target.value);
+                setEmailAutofilled(false);
+              }}
+              onAnimationStart={event => handleAutofillAnimation(event, setEmailAutofilled)}
               type="email"
+              placeholder=" "
               autoComplete="username"
               readOnly={sendingCode || submitting}
               required
@@ -251,14 +310,20 @@ const RegisterPage = () => {
           </div>
 
           <div className={styles.passwordField}>
-            <div className={clsx(styles.floatingField, Boolean(password) && styles.hasValue)}>
+            <div className={clsx(styles.floatingField, (Boolean(password) || passwordAutofilled) && styles.hasValue)}>
               <input
+                ref={passwordInputRef}
                 id="password"
                 name="password"
                 className={styles.floatingInput}
                 type="password"
+                placeholder=" "
                 value={password}
-                onChange={event => setPassword(event.target.value)}
+                onChange={event => {
+                  setPassword(event.target.value);
+                  setPasswordAutofilled(false);
+                }}
+                onAnimationStart={event => handleAutofillAnimation(event, setPasswordAutofilled)}
                 autoComplete="new-password"
                 aria-describedby="passwordRequirements"
                 required
