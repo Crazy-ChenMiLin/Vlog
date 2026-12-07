@@ -242,20 +242,24 @@ jobs:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
         run: |
           echo "$SUDO_PASSWORD" | sudo -S true
-          mkdir -p "$HOME/.playwright-e2e/node_modules"
+          mkdir -p "$HOME/.playwright-e2e/node_modules" node_modules
 
-          nohup npx --prefix zhiguang_fe/zhiguang_fe-main vite preview \
-            --host 127.0.0.1 --port 4173 --strictPort > /tmp/vite-pipeline.log 2>&1 &
-          VITE_PID=$!
+          (
+            cd zhiguang_fe/zhiguang_fe-main
+            nohup ./node_modules/.bin/vite preview \
+              --host 127.0.0.1 --port 4173 --strictPort > /tmp/vite-pipeline.log 2>&1 &
+            echo $! > /tmp/vite-pipeline.pid
+          )
+          VITE_PID="$(cat /tmp/vite-pipeline.pid)"
           trap 'kill "$VITE_PID" 2>/dev/null || true' EXIT
 
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:4173 >/dev/null 2>&1; then
+            if curl --noproxy '*' -fsS http://127.0.0.1:4173 >/dev/null 2>&1; then
               break
             fi
             sleep 1
           done
-          if ! curl -fsS http://127.0.0.1:4173 >/dev/null 2>&1; then
+          if ! curl --noproxy '*' -fsS http://127.0.0.1:4173 >/dev/null 2>&1; then
             echo "::error::Vite preview failed to start" >&2
             cat /tmp/vite-pipeline.log >&2 || true
             exit 1
