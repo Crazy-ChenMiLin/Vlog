@@ -70,13 +70,19 @@ describe("LoginPage 浮动标签与自动填充交互", () => {
     const passwordInput = screen.getByLabelText("密码");
     const submitBtn = screen.getByRole("button", { name: "登录" });
 
+    const dispatchAnimationStart = (el: HTMLElement, animationName: string) => {
+      const ev = new Event("animationstart", { bubbles: true });
+      Object.defineProperty(ev, "animationName", { value: animationName });
+      fireEvent(el, ev);
+    };
+
     expect(submitBtn).toBeDisabled();
 
-    fireEvent.animationStart(emailInput, { animationName: "_autofillStart_test" });
-    fireEvent.animationStart(passwordInput, { animationName: "_autofillStart_test" });
+    dispatchAnimationStart(emailInput, "_autofillStart_test");
+    dispatchAnimationStart(passwordInput, "_autofillStart_test");
     expect(submitBtn).toBeEnabled();
 
-    fireEvent.animationStart(passwordInput, { animationName: "_autofillCancel_test" });
+    dispatchAnimationStart(passwordInput, "_autofillCancel_test");
     expect(submitBtn).toBeDisabled();
   });
 });

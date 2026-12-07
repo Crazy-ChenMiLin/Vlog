@@ -72,7 +72,8 @@ const RegisterPage = () => {
     event: AnimationEvent<HTMLInputElement>,
     setAutofilled: (value: boolean) => void
   ) => {
-    const name = event.animationName;
+    const name = event.animationName ?? "";
+    if (!name) return;
     if (name === styles.autofillStart || name.includes("autofillStart")) {
       setAutofilled(true);
     } else if (name === styles.autofillCancel || name.includes("autofillCancel")) {
