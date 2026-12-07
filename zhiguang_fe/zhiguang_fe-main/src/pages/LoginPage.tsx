@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import clsx from "clsx";
 import { useAuth } from "@/context/AuthContext";
 import { authService } from "@/services/authService";
+import { SITE_NAME, usePageMeta } from "@/hooks/usePageMeta";
 import type { OAuthProvider } from "@/types/auth";
 import styles from "./LoginPage.module.css";
 
@@ -91,6 +92,13 @@ const LoginPage = () => {
   const hasEmail = Boolean(email.trim()) || emailAutofilled;
   const hasPassword = Boolean(password.trim()) || passwordAutofilled;
   const isDisabled = submitting || !hasEmail || !hasPassword;
+
+  usePageMeta({
+    title: `登录 - ${SITE_NAME}`,
+    description: "登录知光，发布与探索原创技术知文。",
+    canonicalPath: "/login",
+    robots: "noindex, nofollow"
+  });
 
   useEffect(() => {
     const syncAutofillState = () => {

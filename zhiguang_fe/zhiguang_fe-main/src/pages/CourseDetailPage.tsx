@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import AppLayout from "@/components/layout/AppLayout";
 import Tag from "@/components/common/Tag";
@@ -16,6 +16,14 @@ import CommentSection from "@/components/common/CommentSection";
 import { useRagStream } from "@/features/rag/hooks/useRagStream";
 import { resolveApiUrl } from "@/services/apiClient";
 import MarketPanel from "@/features/market/MarketPanel";
+import {
+  buildExcerpt,
+  DEFAULT_DESCRIPTION,
+  DEFAULT_OG_IMAGE,
+  SITE_NAME,
+  SITE_ORIGIN,
+  usePageMeta
+} from "@/hooks/usePageMeta";
 
 const RAG_SUGGESTIONS = [
   { label: "总结要点", prompt: "用三句话总结这篇知文的核心内容" },
@@ -182,13 +190,86 @@ const CourseDetailPage = () => {
     };
   }, [id, tokens?.accessToken, reloadKey]);
 
-  useEffect(() => {
-    const prev = document.title;
-    document.title = detail?.title ? `${detail.title} · 知光` : "知文 · 知光";
-    return () => {
-      document.title = prev;
+  const articleDescription = useMemo(() => {
+    const desc = buildExcerpt(detail?.description, 160);
+    if (desc) return desc;
+    const fromBody = buildExcerpt(contentText, 160);
+    return fromBody || DEFAULT_DESCRIPTION;
+  }, [detail?.description, contentText]);
+
+  const articleJsonLd = useMemo(() => {
+    if (!detail || detail.visible !== "public") return null;
+    const postUrl = `${SITE_ORIGIN}/post/${detail.id}`;
+    const coverImage = images[0] || DEFAULT_OG_IMAGE;
+    const isFree = detail.canRead !== false && !detail.listing;
+    return {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "TechArticle",
+          "@id": `${postUrl}#article`,
+          headline: detail.title,
+          description: articleDescription,
+          url: postUrl,
+          mainEntityOfPage: {
+            "@type": "WebPage",
+            "@id": postUrl
+          },
+          inLanguage: "zh-CN",
+          image: [coverImage],
+          isAccessibleForFree: isFree,
+          ...(detail.publishTime ? { datePublished: detail.publishTime } : {}),
+          ...(detail.tags && detail.tags.length > 0 ? { keywords: detail.tags.join(", ") } : {}),
+          author: {
+            "@type": "Person",
+            name: detail.authorNickname || "知光作者"
+          },
+          publisher: {
+            "@type": "Organization",
+            "@id": `${SITE_ORIGIN}/#organization`,
+            name: SITE_NAME,
+            logo: {
+              "@type": "ImageObject",
+              url: DEFAULT_OG_IMAGE
+            }
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            {
+              "@type": "ListItem",
+              position: 1,
+              name: SITE_NAME,
+              item: `${SITE_ORIGIN}/`
+            },
+            {
+              "@type": "ListItem",
+              position: 2,
+              name: detail.title,
+              item: postUrl
+            }
+          ]
+        }
+      ]
     };
-  }, [detail?.title]);
+  }, [detail, articleDescription, images]);
+
+  const isPublicPost = !detail || detail.visible === "public";
+  const canExposeMarkdown = Boolean(detail && detail.visible === "public" && detail.canRead !== false && !detail.listing);
+
+  usePageMeta({
+    title: detail?.title ? `${detail.title} - ${SITE_NAME}` : `知文 - ${SITE_NAME}`,
+    description: articleDescription,
+    canonicalPath: id ? `/post/${id}` : "/post",
+    ogType: "article",
+    ogImage: images[0] || DEFAULT_OG_IMAGE,
+    robots: isPublicPost
+      ? "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"
+      : "noindex, nofollow",
+    markdownAlternateUrl: canExposeMarkdown && detail ? `${SITE_ORIGIN}/api/v1/geo/posts/${detail.id}.md` : undefined,
+    jsonLd: articleJsonLd
+  });
 
   // 计算一行可展示的图片数量
   useEffect(() => {

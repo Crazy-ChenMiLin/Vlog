@@ -84,6 +84,13 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                        // GEO / SEO 公开端点：Sitemap、LLMs 目录、公开知文 Markdown 与爬虫直出 HTML
+                        .requestMatchers(
+                                org.springframework.http.HttpMethod.GET,
+                                "/sitemap.xml",
+                                "/llms.txt",
+                                "/api/v1/geo/**"
+                        ).permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/webhooks/approval-gateway").permitAll()
                         // 公开内容：首页 Feed 不需要登录
                         .requestMatchers("/api/v1/knowposts/feed").permitAll()

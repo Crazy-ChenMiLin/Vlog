@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import AppLayout from "@/components/layout/AppLayout";
 import MainHeader from "@/components/layout/MainHeader";
 import SectionHeader from "@/components/common/SectionHeader";
@@ -14,9 +15,12 @@ import WaterfallLayout from "@/components/common/WaterfallLayout";
 import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
 import { estimateFeedItemHeight } from "@/pages/HomePage";
 import { useAuth } from "@/context/AuthContext";
+import { SITE_NAME, usePageMeta } from "@/hooks/usePageMeta";
 
 const SearchPage = () => {
-  const [q, setQ] = useState("");
+  const [searchParams] = useSearchParams();
+  const initialQuery = (searchParams.get("q") ?? "").trim();
+  const [q, setQ] = useState(initialQuery);
   const [tags] = useState(""); // 逗号分隔
   const [size] = useState<number>(20);
   const [items, setItems] = useState<FeedItem[]>([]);
@@ -29,8 +33,16 @@ const SearchPage = () => {
   const loadingMoreRef = useRef(false);
   const afterRef = useRef<string | null>(null);
   const hasMoreRef = useRef(false);
+  const initialTriggeredRef = useRef(false);
   const { user } = useAuth();
   const [showLoginHint, setShowLoginHint] = useState(false);
+
+  usePageMeta({
+    title: q.trim() ? `搜索「${q.trim()}」 - ${SITE_NAME}` : `搜索知文 - ${SITE_NAME}`,
+    description: "在知光检索原创技术专栏、操作系统、系统架构与 AI 工程实践知文。",
+    canonicalPath: "/search",
+    robots: "noindex, follow"
+  });
 
   const executeSearch = async (keyword: string) => {
     const text = keyword.trim();
@@ -56,6 +68,13 @@ const SearchPage = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (initialQuery && !initialTriggeredRef.current) {
+      initialTriggeredRef.current = true;
+      void executeSearch(initialQuery);
+    }
+  }, [initialQuery]);
 
   const handleLoadMore = useCallback(async () => {
     if (loadingMoreRef.current || !hasMoreRef.current || !q.trim() || !afterRef.current) return;

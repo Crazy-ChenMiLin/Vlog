@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AppLayout from "@/components/layout/AppLayout";
 import MainHeader from "@/components/layout/MainHeader";
 import CourseCard from "@/components/cards/CourseCard";
@@ -10,6 +10,13 @@ import type { FeedItem } from "@/types/knowpost";
 import AuthStatus from "@/features/auth/AuthStatus";
 import GlobalRagChat from "@/features/rag/components/GlobalRagChat";
 import HomeSplash from "@/components/common/HomeSplash";
+import {
+  DEFAULT_DESCRIPTION,
+  DEFAULT_TITLE,
+  SITE_NAME,
+  SITE_ORIGIN,
+  usePageMeta
+} from "@/hooks/usePageMeta";
 import styles from "./HomePage.module.css";
 
 const PAGE_SIZE = 20;
@@ -51,6 +58,45 @@ const HomePage = () => {
   const loadingMoreRef = useRef(false);
   const pageRef = useRef(1);
   const hasMoreRef = useRef(false);
+
+  const homeJsonLd = useMemo(() => {
+    const topItems = items.slice(0, 12);
+    return {
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      "@id": `${SITE_ORIGIN}/#collection`,
+      name: DEFAULT_TITLE,
+      description: DEFAULT_DESCRIPTION,
+      url: `${SITE_ORIGIN}/`,
+      inLanguage: "zh-CN",
+      isPartOf: {
+        "@type": "WebSite",
+        "@id": `${SITE_ORIGIN}/#website`,
+        name: SITE_NAME
+      },
+      ...(topItems.length > 0
+        ? {
+            mainEntity: {
+              "@type": "ItemList",
+              itemListElement: topItems.map((item, idx) => ({
+                "@type": "ListItem",
+                position: idx + 1,
+                name: item.title,
+                url: `${SITE_ORIGIN}/post/${item.id}`
+              }))
+            }
+          }
+        : {})
+    };
+  }, [items]);
+
+  usePageMeta({
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    canonicalPath: "/",
+    ogType: "website",
+    jsonLd: homeJsonLd
+  });
 
   const loadPage = useCallback(async (nextPage: number, append = false) => {
     if (append) {

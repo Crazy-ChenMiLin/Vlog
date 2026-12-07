@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import clsx from "clsx";
 import { authService } from "@/services/authService";
 import { useAuth } from "@/context/AuthContext";
+import { SITE_NAME, usePageMeta } from "@/hooks/usePageMeta";
 import type { RegisterRequest } from "@/types/auth";
 import styles from "./RegisterPage.module.css";
 
@@ -46,6 +47,13 @@ const RegisterPage = () => {
   const hasEmail = Boolean(identifier) || emailAutofilled;
   const hasPassword = Boolean(password.trim()) || passwordAutofilled;
   const isDisabled = submitting || sendingCode || !hasEmail || code.length < OTP_LENGTH || !hasPassword || !agreeTerms;
+
+  usePageMeta({
+    title: `注册 - ${SITE_NAME}`,
+    description: "注册知光账号，开始创作与分享你的知识。",
+    canonicalPath: "/register",
+    robots: "noindex, nofollow"
+  });
 
   useEffect(() => {
     const syncAutofillState = () => {
