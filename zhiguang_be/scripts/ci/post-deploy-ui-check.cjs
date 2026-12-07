@@ -74,7 +74,7 @@ const run = async () => {
     await checkFloatingField(page, "#loginEmail", "邮箱", "ci-check@example.com");
     await checkFloatingField(page, "#loginPassword", "密码", "CiPass1234");
 
-    const submitBtn = page.getByRole("button", { name: "登录" });
+    const submitBtn = page.getByRole("button", { name: "登录", exact: true });
     assert(await submitBtn.isDisabled(), "Login submit button should be disabled when empty");
     await page.locator("#loginEmail").fill("ci-check@example.com");
     await page.locator("#loginPassword").fill("CiPass1234");

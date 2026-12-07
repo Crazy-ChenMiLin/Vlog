@@ -25,7 +25,7 @@ test.describe("登录 · 登录页", () => {
     await page.goto("/login");
     const emailInput = page.locator("#loginEmail");
     const emailLabel = page.locator("label[for='loginEmail']");
-    const submitBtn = page.getByRole("button", { name: "登录" });
+    const submitBtn = page.getByRole("button", { name: "登录", exact: true });
 
     await expect(emailInput).toBeVisible();
     await expect(submitBtn).toBeDisabled();
