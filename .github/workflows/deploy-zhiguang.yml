@@ -157,23 +157,22 @@ jobs:
       - name: Run backend trade pipeline against zhiguang_auth_test
         env:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
-          PIPELINE_DB_URL: ${{ vars.TEST_DB_URL || 'jdbc:mysql://127.0.0.1:3306/zhiguang_auth_test?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true' }}
-          PIPELINE_DB_USERNAME: ${{ vars.TEST_DB_USER || 'zhiguang_ai_test' }}
-          PIPELINE_DB_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
+          NACOS_SERVER_ADDR: ${{ vars.NACOS_SERVER_ADDR || '100.83.242.114:8848' }}
+          NACOS_USERNAME: ${{ secrets.NACOS_USERNAME }}
+          NACOS_PASSWORD: ${{ secrets.NACOS_PASSWORD }}
+          NACOS_NAMESPACE: zhiguang-test
         run: |
-          if [[ -z "$PIPELINE_DB_PASSWORD" ]]; then
-            echo "::error::缺少 GitHub Secret TEST_DB_PASSWORD（用于连接 zhiguang_auth_test）" >&2
-            exit 1
-          fi
+          python3 zhiguang_be/scripts/deploy/nacos-runtime.py check
           echo "$SUDO_PASSWORD" | sudo -S true
           mkdir -p "$HOME/.m2-cache"
           sudo docker run --rm \
             --network host \
             --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
-            -e PIPELINE_DB_URL \
-            -e PIPELINE_DB_USERNAME \
-            -e PIPELINE_DB_PASSWORD \
+            -e NACOS_SERVER_ADDR \
+            -e NACOS_USERNAME \
+            -e NACOS_PASSWORD \
+            -e NACOS_NAMESPACE \
             -v "$PWD":/repo -w /repo/zhiguang_be \
             -v "$HOME/.m2-cache":/m2 \
             maven:3.9.9-eclipse-temurin-21 \

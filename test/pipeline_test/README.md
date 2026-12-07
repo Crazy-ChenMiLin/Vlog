@@ -4,10 +4,10 @@
 
 ## 分层说明
 
-1. `backend/`（`@Tag("pipeline")`）：连接隔离测试库 `zhiguang_auth_test`，走真实 Security、JWT、Controller、Service、事务与 SQL，仅 Mock 外部网络网关与对象存储。
+1. `backend/`（`@Tag("pipeline")`）：从 Nacos `zhiguang-test / ZHIGUANG_GROUP / zhiguang-runtime.yaml` 读取测试数据源配置并连接隔离测试库 `zhiguang_auth_test`，走真实 Security、JWT、Controller、Service、事务与 SQL，仅 Mock 外部网络网关与对象存储。
    ```bash
    cd zhiguang_be
-   PIPELINE_DB_PASSWORD=<password> mvn -B -Dtest.excludedGroups= -Dgroups=pipeline test
+   NACOS_USERNAME=<nacos_user> NACOS_PASSWORD=<nacos_password> mvn -B -Dtest.excludedGroups= -Dgroups=pipeline test
    ```
 2. `e2e/`（Playwright 双角色端到端）：作者与买家双上下文验证 `/create -> /apply -> /applications -> /post/:id -> /orders -> /post/:id`。
    ```bash

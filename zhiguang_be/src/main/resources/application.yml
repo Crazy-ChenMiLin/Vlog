@@ -171,14 +171,14 @@ rag:
 spring:
   config:
     activate:
-      on-profile: "!test"
+      on-profile: "!test & !pipeline"
     import: "${ZHIGUANG_SECRETS_IMPORT:optional:file:${user.home}/.zhiguang/backend-secrets.yml}"
 
 ---
 spring:
   config:
     activate:
-      on-profile: "!test & !standalone"
+      on-profile: "!test & !standalone & !pipeline"
     import: "nacos:zhiguang-runtime.yaml?group=${NACOS_CONFIG_GROUP:ZHIGUANG_GROUP}&refreshEnabled=true"
   cloud:
     nacos:
@@ -187,6 +187,20 @@ spring:
       password: "${NACOS_PASSWORD:}"
       config:
         namespace: "${NACOS_NAMESPACE:zhiguang-dev}"
+
+---
+spring:
+  config:
+    activate:
+      on-profile: "pipeline"
+    import: "nacos:zhiguang-runtime.yaml?group=${NACOS_CONFIG_GROUP:ZHIGUANG_GROUP}&refreshEnabled=false"
+  cloud:
+    nacos:
+      server-addr: "${NACOS_SERVER_ADDR:100.83.242.114:8848}"
+      username: "${NACOS_USERNAME:}"
+      password: "${NACOS_PASSWORD:}"
+      config:
+        namespace: "${NACOS_NAMESPACE:zhiguang-test}"
 
 ---
 spring:

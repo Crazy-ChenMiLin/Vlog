@@ -3,7 +3,6 @@ package com.tongji.market;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tongji.auth.config.AuthConfiguration;
-import com.tongji.auth.config.AuthProperties;
 import com.tongji.auth.config.SecurityConfig;
 import com.tongji.auth.tokenservice.JwtService;
 import com.tongji.cache.config.CacheConfig;
@@ -82,15 +81,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Tag("pipeline")
-@ActiveProfiles("test")
+@ActiveProfiles("pipeline")
 @AutoConfigureMockMvc
 @SpringBootTest(
         classes = TradeFullPipelineTest.PipelineApp.class,
         properties = {
-                "spring.datasource.url=${PIPELINE_DB_URL:jdbc:mysql://127.0.0.1:3306/zhiguang_auth_test?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}",
-                "spring.datasource.username=${PIPELINE_DB_USERNAME:zhiguang_ai_test}",
-                "spring.datasource.password=${PIPELINE_DB_PASSWORD:}",
-                "spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver",
                 "spring.ai.model.chat=none",
                 "spring.ai.model.embedding=none",
                 "spring.ai.vectorstore.elasticsearch.initialize-schema=false",
@@ -124,7 +119,6 @@ class TradeFullPipelineTest {
     @MapperScan(basePackageClasses = {KnowPostMapper.class, UserMapper.class, OutboxMapper.class})
     @Import({
             AuthConfiguration.class,
-            AuthProperties.class,
             SecurityConfig.class,
             JwtService.class,
             GlobalExceptionHandler.class,
@@ -419,10 +413,10 @@ class TradeFullPipelineTest {
         mockMvc.perform(get("/api/v1/knowposts/detail/{id}", postIdStr)
                         .header("Authorization", "Bearer " + buyerToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.paid").value(true))
                 .andExpect(jsonPath("$.canRead").value(false))
                 .andExpect(jsonPath("$.hasEntitlement").value(false))
                 .andExpect(jsonPath("$.contentUrl").isEmpty())
+                .andExpect(jsonPath("$.listing.priceFen").value(1990))
                 .andExpect(jsonPath("$.listing.status").value("ON_SALE"));
 
         mockMvc.perform(post("/api/v1/market/listings/{listingId}/order-lines", listingId)
