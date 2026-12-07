@@ -1,4 +1,4 @@
-name: Deploy Zhiguang
+name: CI/CD · Zhiguang
 
 on:
   push:
@@ -10,17 +10,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test:
-    name: Tests (all suites, no fail-fast)
+  ci-backend:
+    name: CI / Backend · 单元测试
     runs-on: self-hosted
-    timeout-minutes: 40
+    timeout-minutes: 25
 
     steps:
       - name: Fix workspace ownership
         env:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
         run: |
-          # docker 以 root 跑测试时会在工作区留下 root 属主文件，先修掉，否则 checkout 清理会 EACCES
           echo "$SUDO_PASSWORD" | sudo -S chown -R "$(id -u):$(id -g)" "${RUNNER_WORKSPACE:-$GITHUB_WORKSPACE/..}" || true
 
       - name: Pick git mirror
@@ -46,15 +45,12 @@ jobs:
           GIT_CONFIG_KEY_0: http.version
           GIT_CONFIG_VALUE_0: HTTP/1.1
 
-      # 直接在部署用的 maven 镜像里跑（runner 上没有 mvn，也避免 setup-java 拉不到 JDK）。
-      # -Dmaven.test.failure.ignore=true：所有用例跑完再交卷，由汇总脚本判定成败。
-      - name: Backend tests (dockerized maven, run every case)
+      - name: Backend unit tests (Maven)
         env:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
         run: |
           echo "$SUDO_PASSWORD" | sudo -S true
           mkdir -p "$HOME/.m2-cache"
-          # 挂载整个仓库：测试源码在 test/<板块>/backend，pom 里注册为额外 test source root
           sudo docker run --rm \
             --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
@@ -68,12 +64,40 @@ jobs:
         working-directory: zhiguang_be
         run: python3 scripts/ci/summarize_tests.py target/surefire-reports
 
-      # 用仓库自带的脚本装 Node（走清华镜像），不用 actions/setup-node —— runner 拉不到 codeload。
+  ci-frontend:
+    name: CI / Frontend · 类型检查与构建单测
+    runs-on: self-hosted
+    timeout-minutes: 15
+
+    steps:
+      - name: Pick git mirror
+        run: |
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          for m in https://ghfast.top/https://github.com/ \
+                   https://github.moeyy.xyz/https://github.com/ \
+                   https://v4.gh-proxy.org/https://github.com/ \
+                   https://gh-proxy.com/https://github.com/ ; do
+            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
+              git config --global url."$m".insteadOf https://github.com/
+              echo "使用镜像：$m"
+              exit 0
+            fi
+            echo "镜像不可用：$m"
+          done
+          echo "所有镜像都不可用，尝试直连"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: http.version
+          GIT_CONFIG_VALUE_0: HTTP/1.1
+
       - name: Set up Node
         timeout-minutes: 5
         run: bash zhiguang_be/scripts/deploy/setup-frontend-node.sh
 
-      - name: Frontend checks (typecheck + build, both always run)
+      - name: Frontend checks (typecheck + build + unit tests)
         working-directory: zhiguang_fe/zhiguang_fe-main
         shell: bash
         run: |
@@ -91,11 +115,164 @@ jobs:
       - name: Check frontend GEO/SEO dist artifacts
         run: bash zhiguang_be/scripts/ci/check-frontend-geo-dist.sh zhiguang_fe/zhiguang_fe-main/dist
 
-  deploy:
-    name: Deploy backend and frontend
-    needs: test
+  pipeline-backend:
+    name: Pipeline / Backend · 交易全链路 (zhiguang_auth_test)
+    needs: [ci-backend, ci-frontend]
     runs-on: self-hosted
-    timeout-minutes: 30
+    timeout-minutes: 20
+
+    steps:
+      - name: Fix workspace ownership
+        env:
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
+        run: |
+          echo "$SUDO_PASSWORD" | sudo -S chown -R "$(id -u):$(id -g)" "${RUNNER_WORKSPACE:-$GITHUB_WORKSPACE/..}" || true
+
+      - name: Pick git mirror
+        run: |
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          for m in https://ghfast.top/https://github.com/ \
+                   https://github.moeyy.xyz/https://github.com/ \
+                   https://v4.gh-proxy.org/https://github.com/ \
+                   https://gh-proxy.com/https://github.com/ ; do
+            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
+              git config --global url."$m".insteadOf https://github.com/
+              echo "使用镜像：$m"
+              exit 0
+            fi
+            echo "镜像不可用：$m"
+          done
+          echo "所有镜像都不可用，尝试直连"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: http.version
+          GIT_CONFIG_VALUE_0: HTTP/1.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Run backend trade pipeline against zhiguang_auth_test
+        env:
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
+          PIPELINE_DB_URL: ${{ vars.TEST_DB_URL || 'jdbc:mysql://127.0.0.1:3306/zhiguang_auth_test?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true' }}
+          PIPELINE_DB_USERNAME: ${{ vars.TEST_DB_USER || 'zhiguang_ai_test' }}
+          PIPELINE_DB_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
+        run: |
+          if [[ -z "$PIPELINE_DB_PASSWORD" ]]; then
+            echo "::error::缺少 GitHub Secret TEST_DB_PASSWORD（用于连接 zhiguang_auth_test）" >&2
+            exit 1
+          fi
+          echo "$SUDO_PASSWORD" | sudo -S true
+          mkdir -p "$HOME/.m2-cache"
+          sudo docker run --rm \
+            --network host \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -e PIPELINE_DB_URL \
+            -e PIPELINE_DB_USERNAME \
+            -e PIPELINE_DB_PASSWORD \
+            -v "$PWD":/repo -w /repo/zhiguang_be \
+            -v "$HOME/.m2-cache":/m2 \
+            maven:3.9.9-eclipse-temurin-21 \
+            mvn -B -ntp -Dmaven.repo.local=/m2 -Dtest.excludedGroups= -Dgroups=pipeline test
+
+      - name: Summarize backend pipeline tests
+        if: always()
+        working-directory: zhiguang_be
+        run: python3 scripts/ci/summarize_tests.py target/surefire-reports
+
+  pipeline-e2e:
+    name: Pipeline / E2E · 双角色交易全链路 (Playwright)
+    needs: [ci-frontend, pipeline-backend]
+    runs-on: self-hosted
+    timeout-minutes: 20
+
+    steps:
+      - name: Fix workspace ownership
+        env:
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
+        run: |
+          echo "$SUDO_PASSWORD" | sudo -S chown -R "$(id -u):$(id -g)" "${RUNNER_WORKSPACE:-$GITHUB_WORKSPACE/..}" || true
+
+      - name: Pick git mirror
+        run: |
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          for m in https://ghfast.top/https://github.com/ \
+                   https://github.moeyy.xyz/https://github.com/ \
+                   https://v4.gh-proxy.org/https://github.com/ \
+                   https://gh-proxy.com/https://github.com/ ; do
+            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
+              git config --global url."$m".insteadOf https://github.com/
+              echo "使用镜像：$m"
+              exit 0
+            fi
+            echo "镜像不可用：$m"
+          done
+          echo "所有镜像都不可用，尝试直连"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: http.version
+          GIT_CONFIG_VALUE_0: HTTP/1.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Node
+        timeout-minutes: 5
+        run: bash zhiguang_be/scripts/deploy/setup-frontend-node.sh
+
+      - name: Build frontend preview bundle
+        working-directory: zhiguang_fe/zhiguang_fe-main
+        run: |
+          npm ci
+          npm run build
+
+      - name: Run Playwright two-role trade pipeline
+        env:
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
+        run: |
+          echo "$SUDO_PASSWORD" | sudo -S true
+          mkdir -p "$HOME/.playwright-e2e/node_modules"
+
+          nohup npx --prefix zhiguang_fe/zhiguang_fe-main vite preview \
+            --host 127.0.0.1 --port 4173 --strictPort > /tmp/vite-pipeline.log 2>&1 &
+          VITE_PID=$!
+          trap 'kill "$VITE_PID" 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173 >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          if ! curl -fsS http://127.0.0.1:4173 >/dev/null 2>&1; then
+            echo "::error::Vite preview failed to start" >&2
+            cat /tmp/vite-pipeline.log >&2 || true
+            exit 1
+          fi
+
+          sudo docker run --rm \
+            --network host \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -e BASE_URL=http://127.0.0.1:4173 \
+            -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
+            -v "$PWD":/repo -w /repo \
+            -v "$HOME/.playwright-e2e/node_modules:/repo/node_modules" \
+            mcr.microsoft.com/playwright:v1.49.1-jammy \
+            bash -lc '[ -d /repo/node_modules/@playwright/test ] || npm install --no-save --prefix /repo --registry=https://registry.npmmirror.com @playwright/test@1.49.1; /repo/node_modules/.bin/playwright test test/pipeline_test/e2e/trade-pipeline.spec.ts --project=chromium'
+
+  cd-backend:
+    name: CD / Backend · 容器发布
+    needs: [pipeline-backend, pipeline-e2e]
+    runs-on: self-hosted
+    timeout-minutes: 20
 
     steps:
       - name: Pick git mirror
@@ -124,7 +301,7 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Deploy backend on internal server
+      - name: Deploy backend container on internal server
         env:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
           NACOS_SERVER_ADDR: ${{ vars.NACOS_SERVER_ADDR || '100.83.242.114:8848' }}
@@ -132,6 +309,39 @@ jobs:
           NACOS_PASSWORD: ${{ secrets.NACOS_PASSWORD }}
           NACOS_NAMESPACE: zhiguang-prod
         run: bash zhiguang_be/scripts/deploy/internal-backend.sh
+
+  cd-frontend:
+    name: CD / Frontend · 静态发布
+    needs: [pipeline-backend, pipeline-e2e]
+    runs-on: self-hosted
+    timeout-minutes: 15
+
+    steps:
+      - name: Pick git mirror
+        run: |
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          for m in https://ghfast.top/https://github.com/ \
+                   https://github.moeyy.xyz/https://github.com/ \
+                   https://v4.gh-proxy.org/https://github.com/ \
+                   https://gh-proxy.com/https://github.com/ ; do
+            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
+              git config --global url."$m".insteadOf https://github.com/
+              echo "使用镜像：$m"
+              exit 0
+            fi
+            echo "镜像不可用：$m"
+          done
+          echo "所有镜像都不可用，尝试直连"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: http.version
+          GIT_CONFIG_VALUE_0: HTTP/1.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
 
       - name: Set up Node
         timeout-minutes: 5
@@ -152,6 +362,39 @@ jobs:
           CLOUD_SITE_DOMAIN: ${{ vars.CLOUD_SITE_DOMAIN || 'web.chenmilin.xyz' }}
           CLOUD_WEB_ROOT: /opt/1panel/www/sites/zhiguang-web/index
         run: bash zhiguang_be/scripts/deploy/cloud-frontend.sh zhiguang_fe/zhiguang_fe-main/dist
+
+  cd-verify:
+    name: CD / Verify · 线上巡检
+    needs: [cd-backend, cd-frontend]
+    runs-on: self-hosted
+    timeout-minutes: 15
+
+    steps:
+      - name: Pick git mirror
+        run: |
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          for m in https://ghfast.top/https://github.com/ \
+                   https://github.moeyy.xyz/https://github.com/ \
+                   https://v4.gh-proxy.org/https://github.com/ \
+                   https://gh-proxy.com/https://github.com/ ; do
+            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
+              git config --global url."$m".insteadOf https://github.com/
+              echo "使用镜像：$m"
+              exit 0
+            fi
+            echo "镜像不可用：$m"
+          done
+          echo "所有镜像都不可用，尝试直连"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: http.version
+          GIT_CONFIG_VALUE_0: HTTP/1.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
 
       - name: Post-deploy GEO/SEO smoke check & IndexNow ping
         env:
@@ -174,9 +417,9 @@ jobs:
             mcr.microsoft.com/playwright:v1.49.1-jammy \
             bash -lc '[ -d /pw-node/node_modules/playwright ] || npm --prefix /pw-node install --no-save --registry=https://registry.npmmirror.com playwright@1.49.1; node /check.cjs'
 
-  benchmark:
-    name: Run five-scenario RAG Benchmark
-    needs: deploy
+  cd-benchmark:
+    name: CD / Benchmark · RAG 五场景评测
+    needs: cd-verify
     if: >-
       github.event_name == 'workflow_dispatch' ||
       contains(github.event.head_commit.message, '[run-bench]')

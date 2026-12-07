@@ -23,6 +23,7 @@
         <spring-ai.version>1.0.3</spring-ai.version>
         <!-- Compatible with Spring Boot 3.2.x / Spring Cloud 2023.0.x. -->
         <spring-cloud-alibaba.version>2023.0.1.0</spring-cloud-alibaba.version>
+        <test.excludedGroups>pipeline</test.excludedGroups>
     </properties>
 
     <repositories>
@@ -332,10 +333,19 @@
                         <source>${project.basedir}/../test/ai/backend</source>
                         <source>${project.basedir}/../test/benchmark/backend</source>
                         <source>${project.basedir}/../test/platform/backend</source>
+                        <source>${project.basedir}/../test/pipeline_test/backend</source>
                             </sources>
                         </configuration>
                     </execution>
                 </executions>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <excludedGroups>${test.excludedGroups}</excludedGroups>
+                </configuration>
             </plugin>
 
             <!-- 添加Maven编译插件，确保JDK21兼容性 -->

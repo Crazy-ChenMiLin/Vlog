@@ -1,7 +1,7 @@
-name: CI
+name: CI/CD · PR Gate
 
 on:
-  # main 的测试由 deploy-zhiguang.yml 的 test job 负责，这里只服务 PR 和手动触发，避免重复跑
+  # main 的全量流水线由 deploy-zhiguang.yml 负责，这里只服务 PR 和手动触发
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -14,8 +14,8 @@ permissions:
   contents: read
 
 jobs:
-  backend:
-    name: Backend · unit tests
+  ci-backend:
+    name: CI / Backend · 单元测试
     runs-on: self-hosted
     timeout-minutes: 20
     steps:
@@ -31,8 +31,8 @@ jobs:
         working-directory: zhiguang_be
         run: mvn -B -ntp test
 
-  frontend:
-    name: Frontend · typecheck & build
+  ci-frontend:
+    name: CI / Frontend · 类型检查与构建单测
     runs-on: self-hosted
     timeout-minutes: 15
     steps:
@@ -56,13 +56,17 @@ jobs:
         working-directory: zhiguang_fe/zhiguang_fe-main
         run: npm run build
 
-  e2e:
-    name: E2E · Playwright smoke
+      - name: Unit tests
+        working-directory: zhiguang_fe/zhiguang_fe-main
+        run: npm run test:unit
+
+  pipeline-e2e:
+    name: Pipeline / E2E · Playwright 冒烟与交易闭环
     runs-on: self-hosted
     timeout-minutes: 25
-    # PR 上不跑，避免每个 PR 都装浏览器；合入 main 或手动触发时跑
+    # PR 上不跑，避免每个 PR 都装浏览器；手动触发时跑
     if: github.event_name != 'pull_request'
-    needs: frontend
+    needs: ci-frontend
     steps:
       - uses: actions/checkout@v4
 

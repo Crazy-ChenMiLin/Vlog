@@ -1,4 +1,4 @@
-name: Deploy frontend only
+name: CD · Frontend Only
 
 on:
   workflow_dispatch:
@@ -8,8 +8,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy-frontend:
-    name: Publish frontend to Korea
+  cd-frontend:
+    name: CD / Frontend · 静态发布
     runs-on: self-hosted
     timeout-minutes: 15
     steps:
