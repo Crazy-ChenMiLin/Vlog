@@ -13,11 +13,12 @@ key = sys.argv[2].strip()
 def fetch(url, ua="Mozilla/5.0"):
     p = subprocess.run(
         ["curl", "-sS", "-m", "15", "-A", ua, "-w", "\n__CODE__%{http_code}__CT__%{content_type}", url],
-        capture_output=True, text=True
+        capture_output=True
     )
     if p.returncode != 0:
-        raise RuntimeError(f"curl failed ({p.returncode}) for {url}: {p.stderr.strip()}")
-    body, meta = p.stdout.rsplit("\n__CODE__", 1)
+        raise RuntimeError(f"curl failed ({p.returncode}) for {url}: {p.stderr.decode('utf-8', 'ignore').strip()}")
+    out = p.stdout.decode("utf-8", errors="ignore")
+    body, meta = out.rsplit("\n__CODE__", 1)
     code, ct = meta.split("__CT__", 1)
     return int(code), ct.strip(), body
 
