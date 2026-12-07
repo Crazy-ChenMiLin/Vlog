@@ -7,6 +7,7 @@ import type {
   MarketNotice,
   MarketOrder,
   MyApplicationsPage,
+  MyOrdersPage,
   MyWork
 } from "@/types/market";
 
@@ -53,6 +54,27 @@ export const marketService = {
     const suffix = query.toString();
     return apiFetch<MyApplicationsPage>(
       "/api/v1/market/my-applications" + (suffix ? `?${suffix}` : ""),
+      { signal }
+    );
+  },
+
+  myOrders: (
+    params: {
+      status?: string;
+      keyword?: string;
+      page?: number;
+      size?: number;
+    },
+    signal?: AbortSignal
+  ) => {
+    const query = new URLSearchParams();
+    if (params.status) query.set("status", params.status);
+    if (params.keyword?.trim()) query.set("keyword", params.keyword.trim());
+    if (params.page) query.set("page", String(params.page));
+    if (params.size) query.set("size", String(params.size));
+    const suffix = query.toString();
+    return apiFetch<MyOrdersPage>(
+      "/api/v1/market/my-orders" + (suffix ? `?${suffix}` : ""),
       { signal }
     );
   },

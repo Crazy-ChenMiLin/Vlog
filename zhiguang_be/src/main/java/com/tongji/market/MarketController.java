@@ -62,6 +62,15 @@ public class MarketController {
         return service.myApplications(user(jwt), approvalStatus, listingStatus, keyword, page, size);
     }
 
+    @GetMapping("/market/my-orders")
+    public MarketService.MyOrderPage myOrders(@AuthenticationPrincipal Jwt jwt,
+                                              @RequestParam(required = false) String status,
+                                              @RequestParam(required = false) String keyword,
+                                              @RequestParam(defaultValue = "1") int page,
+                                              @RequestParam(defaultValue = "20") int size) {
+        return service.myOrders(user(jwt), status, keyword, page, size);
+    }
+
     @PostMapping("/webhooks/approval-gateway")
     public Map<String, Boolean> approval(@RequestHeader("X-Approval-Timestamp") String timestamp,
                                          @RequestHeader("X-Approval-Signature") String signature,

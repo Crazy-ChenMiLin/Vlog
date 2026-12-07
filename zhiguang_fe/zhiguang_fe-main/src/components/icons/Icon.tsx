@@ -100,6 +100,13 @@ export const ProposalIcon = createIcon(
   </>
 );
 
+export const ShoppingBagIcon = createIcon(
+  <>
+    <path d="M6.5 8.5h11l-.9 10.2a1.5 1.5 0 0 1-1.5 1.3H8.9a1.5 1.5 0 0 1-1.5-1.3z" />
+    <path d="M9 8.5V7a3 3 0 0 1 6 0v1.5" />
+  </>
+);
+
 export const BookmarkIcon = createIcon(
   <>
     <path d="M7.5 4h9a1 1 0 0 1 1 1v14l-5.5-3.5L6.5 19V5a1 1 0 0 1 1-1z" />

@@ -14,7 +14,7 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: [here("./src/__tests__/setup.ts")],
-    include: [here("./src/__tests__/**/*.test.{ts,tsx}")],
+    include: [here("./src/__tests__/**/*.test.{ts,tsx}").replace(/\\/g, "/")],
     css: false
   }
 });

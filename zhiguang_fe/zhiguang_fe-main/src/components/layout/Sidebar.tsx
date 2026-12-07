@@ -9,6 +9,7 @@ import {
   ProfileIcon,
   ProposalIcon,
   SearchIcon,
+  ShoppingBagIcon,
   SparkIcon,
   StudyIcon
 } from "@/components/icons/Icon";
@@ -21,6 +22,7 @@ const navItems = [
   { to: "/learn", label: "学习中心", Icon: StudyIcon },
   { to: "/sites", label: "站点导航", Icon: GlobeIcon },
   { to: "/apply", label: "商品申请", Icon: ProposalIcon },
+  { to: "/orders", label: "我的购买", Icon: ShoppingBagIcon },
   { to: "/profile", label: "我的文章", Icon: ProfileIcon }
 ] as const;
 

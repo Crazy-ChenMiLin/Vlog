@@ -73,6 +73,15 @@ public class MarketService {
 
     public record MyApplicationPage(List<MyApplicationItem> items, long total, int page, int size) {}
 
+    public record MyOrderItem(String id, String orderNo, String listingId, String postId, String title,
+                              String sellerId, String sellerNickname, long amountFen,
+                              String status, String statusLabel,
+                              String purchaseUrl, String purchaseQrCode, String alipayTradeNo,
+                              OffsetDateTime expiresAt, OffsetDateTime paidAt, OffsetDateTime createdAt,
+                              boolean hasEntitlement, String listingStatus) {}
+
+    public record MyOrderPage(List<MyOrderItem> items, long total, int page, int size) {}
+
     private static final Map<String, String> APPROVAL_LABELS = Map.of(
             "PENDING_NOTIFY", "待提交审核",
             "PENDING_APPROVAL", "审核中",
@@ -83,6 +92,11 @@ public class MarketService {
             "UNLISTED", "未上架",
             "ON_SALE", "在售",
             "OFF_SALE", "已停售");
+
+    private static final Map<String, String> ORDER_LABELS = Map.of(
+            "PENDING_PAYMENT", "待支付",
+            "PAID", "已支付",
+            "CLOSED", "已关闭");
 
     public record OrderView(String orderNo, String listingId, String buyerId, String sellerId, long amountFen,
                             String status, String purchaseUrl, String purchaseQrCode, String alipayTradeNo,
@@ -122,6 +136,50 @@ public class MarketService {
                 .toList();
         long total = repository.countMyApplications(sellerId, approval, listing, kw);
         return new MyApplicationPage(items, total, safePage, safeSize);
+    }
+
+    /**
+     * 我的购买（订单列表）：按买家维度分页查询，支持按订单状态与知文标题/订单号筛选。
+     */
+    public MyOrderPage myOrders(long buyerId, String status, String keyword, int page, int size) {
+        String normalizedStatus = normalizeStatus(status, ORDER_LABELS.keySet(), "status");
+        String kw = keyword == null || keyword.isBlank() ? null : keyword.trim();
+        int safePage = Math.max(page, 1);
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        int offset = (safePage - 1) * safeSize;
+        LocalDateTime now = utcNow();
+
+        List<MyOrderItem> items = repository
+                .listMyOrders(buyerId, normalizedStatus, kw, safeSize, offset)
+                .stream()
+                .map(o -> {
+                    boolean pending = "PENDING_PAYMENT".equals(o.status());
+                    boolean validLink = pending && o.purchaseUrl() != null && o.expiresAt() != null
+                            && o.expiresAt().isAfter(now);
+                    boolean entitled = "PAID".equals(o.status()) || o.entitlementId() != null;
+                    return new MyOrderItem(
+                            String.valueOf(o.id()),
+                            o.orderNo(),
+                            String.valueOf(o.listingId()),
+                            String.valueOf(o.postId()),
+                            o.title(),
+                            String.valueOf(o.sellerId()),
+                            o.sellerNickname(),
+                            o.amountFen(),
+                            o.status(),
+                            ORDER_LABELS.getOrDefault(o.status(), o.status()),
+                            validLink ? o.purchaseUrl() : null,
+                            validLink ? o.purchaseQrCode() : null,
+                            o.alipayTradeNo(),
+                            utc(o.expiresAt()),
+                            utc(o.paidAt()),
+                            utc(o.createdAt()),
+                            entitled,
+                            o.listingStatus());
+                })
+                .toList();
+        long total = repository.countMyOrders(buyerId, normalizedStatus, kw);
+        return new MyOrderPage(items, total, safePage, safeSize);
     }
 
 

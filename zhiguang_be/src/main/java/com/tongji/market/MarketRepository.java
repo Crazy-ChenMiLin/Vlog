@@ -43,6 +43,12 @@ public class MarketRepository {
                                 String listingStatus, Long finalPriceFen,
                                 LocalDateTime createdAt, LocalDateTime updatedAt) {}
 
+    public record MyOrder(long id, String orderNo, long listingId, long postId, String title,
+                          long sellerId, String sellerNickname, long amountFen, String status,
+                          String purchaseUrl, String purchaseQrCode, String alipayTradeNo,
+                          LocalDateTime expiresAt, LocalDateTime paidAt, LocalDateTime createdAt,
+                          String listingStatus, Long entitlementId) {}
+
 
 
     Listing listing(long id, boolean lock) {
@@ -267,6 +273,50 @@ public class MarketRepository {
         var query = jdbc.sql(sql.toString()).param("seller", sellerId);
         if (approvalStatus != null) query.param("approvalStatus", approvalStatus);
         if (listingStatus != null) query.param("listingStatus", listingStatus);
+        if (keyword != null) query.param("keyword", "%" + keyword + "%");
+        return query.query(Long.class).single();
+    }
+
+    /**
+     * 我的购买（订单列表）：按买家维度聚合订单 + 商品 + 知文标题 + 作者昵称 + 阅读权益，支持按订单状态与标题/订单号筛选。
+     */
+    List<MyOrder> listMyOrders(long buyerId, String status, String keyword, int limit, int offset) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT o.id, o.order_no, o.listing_id, l.post_id, p.title,
+                       o.seller_id, u.nickname AS seller_nickname, o.amount_fen, o.status,
+                       o.purchase_url, o.purchase_qr_code, o.alipay_trade_no,
+                       o.expires_at, o.paid_at, o.created_at,
+                       l.status AS listing_status, e.id AS entitlement_id
+                  FROM market_listing_order_line o
+                  JOIN market_listing l ON l.id = o.listing_id
+                  JOIN know_posts p ON p.id = l.post_id
+                  LEFT JOIN users u ON u.id = o.seller_id
+                  LEFT JOIN post_entitlement e ON e.post_id = l.post_id AND e.user_id = o.buyer_id
+                 WHERE o.buyer_id = :buyer
+                """);
+        if (status != null) sql.append(" AND o.status = :status");
+        if (keyword != null) sql.append(" AND (p.title LIKE :keyword OR o.order_no LIKE :keyword)");
+        sql.append(" ORDER BY o.created_at DESC, o.id DESC LIMIT :limit OFFSET :offset");
+
+        var query = jdbc.sql(sql.toString()).param("buyer", buyerId);
+        if (status != null) query.param("status", status);
+        if (keyword != null) query.param("keyword", "%" + keyword + "%");
+        return query.param("limit", limit).param("offset", offset).query(MyOrder.class).list();
+    }
+
+    long countMyOrders(long buyerId, String status, String keyword) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT COUNT(*)
+                  FROM market_listing_order_line o
+                  JOIN market_listing l ON l.id = o.listing_id
+                  JOIN know_posts p ON p.id = l.post_id
+                 WHERE o.buyer_id = :buyer
+                """);
+        if (status != null) sql.append(" AND o.status = :status");
+        if (keyword != null) sql.append(" AND (p.title LIKE :keyword OR o.order_no LIKE :keyword)");
+
+        var query = jdbc.sql(sql.toString()).param("buyer", buyerId);
+        if (status != null) query.param("status", status);
         if (keyword != null) query.param("keyword", "%" + keyword + "%");
         return query.query(Long.class).single();
     }

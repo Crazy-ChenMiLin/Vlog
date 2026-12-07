@@ -85,3 +85,31 @@ export type MyWork = {
   requestedPriceFen: number | null;
   canApply: boolean;
 };
+
+export type MyOrder = {
+  id: string;
+  orderNo: string;
+  listingId: string;
+  postId: string;
+  title: string;
+  sellerId: string;
+  sellerNickname: string | null;
+  amountFen: number;
+  status: "PENDING_PAYMENT" | "PAID" | "CLOSED";
+  statusLabel: string;
+  purchaseUrl: string | null;
+  purchaseQrCode: string | null;
+  alipayTradeNo: string | null;
+  expiresAt: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  hasEntitlement: boolean;
+  listingStatus: "UNLISTED" | "ON_SALE" | "OFF_SALE" | null;
+};
+
+export type MyOrdersPage = {
+  items: MyOrder[];
+  total: number;
+  page: number;
+  size: number;
+};
