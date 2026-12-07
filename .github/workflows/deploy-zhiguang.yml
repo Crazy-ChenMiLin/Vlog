@@ -165,7 +165,12 @@ jobs:
           python3 zhiguang_be/scripts/deploy/nacos-runtime.py check
           echo "$SUDO_PASSWORD" | sudo -S true
           mkdir -p "$HOME/.m2-cache"
-          sudo docker run --rm \
+          sudo env \
+            NACOS_SERVER_ADDR="$NACOS_SERVER_ADDR" \
+            NACOS_USERNAME="${NACOS_USERNAME:-}" \
+            NACOS_PASSWORD="${NACOS_PASSWORD:-}" \
+            NACOS_NAMESPACE="$NACOS_NAMESPACE" \
+            docker run --rm \
             --network host \
             --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
@@ -407,7 +412,7 @@ jobs:
         run: |
           echo "$SUDO_PASSWORD" | sudo -S true
           mkdir -p "$HOME/.playwright-node"
-          sudo docker run --rm \
+          sudo env CHECK_BASE_URL="$CHECK_BASE_URL" docker run --rm \
             -v "$PWD/zhiguang_be/scripts/ci/post-deploy-ui-check.cjs:/check.cjs:ro" \
             -v "$HOME/.playwright-node:/pw-node" \
             -e CHECK_BASE_URL \
