@@ -328,6 +328,7 @@ jobs:
           NACOS_PASSWORD: ${{ secrets.NACOS_PASSWORD }}
           BASE_SHA: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: node .github/scripts/ai-gate.mjs
 
   cd-backend:

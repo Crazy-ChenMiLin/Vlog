@@ -59,6 +59,12 @@ const loadConfig = async () => {
   fail(`在所有候选命名空间（${candidates.join(", ")}）都读不到 ${group}/${dataId}`);
 };
 
+// 显式跳过：提交信息带 [skip-ai-gate] 时放行（用于紧急修复或门禁自身的改动，留痕可审计）
+if ((process.env.COMMIT_MESSAGE || "").includes("[skip-ai-gate]")) {
+  log("提交信息包含 [skip-ai-gate]，本次跳过 AI 审批。");
+  process.exit(0);
+}
+
 let cfg;
 try {
   cfg = await loadConfig();
