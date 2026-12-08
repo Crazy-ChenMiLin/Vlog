@@ -293,7 +293,7 @@ jobs:
     name: Gate / AI 审批（拒绝则阻止上线）
     needs: [ci-frontend]
     runs-on: self-hosted
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - name: Pick git mirror
         run: |
