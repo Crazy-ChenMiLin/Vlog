@@ -6,6 +6,14 @@ const assert = (cond, msg) => {
   if (!cond) throw new Error(`UI Check Failed: ${msg}`);
 };
 
+// 页面里存在 RAG 流式请求等长连接，networkidle 可能永远不触发；
+// 所以以 domcontentloaded 为准，再尽力等一次 networkidle，超时不算失败。
+const gotoPage = async (page, url) => {
+  await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45_000 });
+  await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+  await page.waitForTimeout(300);
+};
+
 const checkFloatingField = async (page, inputSelector, labelText, sampleValue) => {
   const input = page.locator(inputSelector);
   const label = page.locator("label", { hasText: labelText }).first();
@@ -69,7 +77,7 @@ const run = async () => {
     const pageErrors = [];
     page.on("pageerror", err => pageErrors.push(err.message));
 
-    await page.goto(`${BASE}/login`, { waitUntil: "networkidle", timeout: 30_000 });
+    await gotoPage(page, `${BASE}/login`);
     await page.waitForTimeout(400);
     await checkFloatingField(page, "#loginEmail", "邮箱", "ci-check@example.com");
     await checkFloatingField(page, "#loginPassword", "密码", "CiPass1234");
@@ -80,13 +88,13 @@ const run = async () => {
     await page.locator("#loginPassword").fill("CiPass1234");
     assert(await submitBtn.isEnabled(), "Login submit button should be enabled when filled");
 
-    await page.goto(`${BASE}/register`, { waitUntil: "networkidle", timeout: 30_000 });
+    await gotoPage(page, `${BASE}/register`);
     await page.waitForTimeout(400);
     await checkFloatingField(page, "#registerEmail", "邮箱", "ci-check@example.com");
     await checkFloatingField(page, "#password", "设置密码", "CiPass1234");
 
     for (const route of ["/", "/search"]) {
-      await page.goto(`${BASE}${route}`, { waitUntil: "networkidle", timeout: 30_000 });
+      await gotoPage(page, `${BASE}${route}`);
       const title = await page.title();
       assert(title.includes("知光"), `${route}: unexpected document.title=${title}`);
     }
@@ -105,7 +113,7 @@ const run = async () => {
     mPage.on("pageerror", err => mobileErrors.push(err.message));
 
     for (const route of ["/", "/login", "/register", "/search"]) {
-      await mPage.goto(`${BASE}${route}`, { waitUntil: "networkidle", timeout: 30_000 });
+      await gotoPage(mPage, `${BASE}${route}`);
       await mPage.waitForTimeout(500);
       const overflow = await mPage.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth
