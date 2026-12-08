@@ -98,9 +98,12 @@ jobs:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
         run: |
           echo "$SUDO_PASSWORD" | sudo -S true
+          mkdir -p "$HOME/.playwright-node"
           sudo docker run --rm --pull=never \
             -v "$RUNNER_TEMP/mobile-audit.cjs:/audit.cjs:ro" \
+            -v "$HOME/.playwright-node:/pw-node" \
             -e AUDIT_BASE -e AUDIT_WIDTHS -e AUDIT_ROUTES \
-            -e NODE_PATH=/usr/local/lib/node_modules \
+            -e NODE_PATH=/pw-node/node_modules \
+            -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
             mcr.microsoft.com/playwright:v1.49.1-jammy \
-            node /audit.cjs
+            bash -lc '[ -d /pw-node/node_modules/playwright ] || npm --prefix /pw-node install --no-save --registry=https://registry.npmmirror.com playwright@1.49.1; node /audit.cjs'
