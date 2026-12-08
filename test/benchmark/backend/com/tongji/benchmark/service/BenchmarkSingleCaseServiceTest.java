@@ -8,6 +8,7 @@ import com.tongji.llm.observability.enums.RagTranscriptStatusEnum;
 import com.tongji.llm.observability.model.dto.transcript.RagTranscriptCandidateDTO;
 import com.tongji.llm.observability.model.dto.transcript.RagTranscriptDTO;
 import com.tongji.llm.observability.model.dto.transcript.RagTranscriptStageDTO;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -22,6 +23,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
+@Tag("unit")
 class BenchmarkSingleCaseServiceTest {
 
     @Mock

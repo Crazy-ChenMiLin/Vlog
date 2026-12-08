@@ -81,6 +81,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Tag("pipeline")
+@Tag("integration")
 @ActiveProfiles("pipeline")
 @AutoConfigureMockMvc
 @SpringBootTest(

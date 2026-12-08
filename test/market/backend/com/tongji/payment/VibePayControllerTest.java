@@ -5,6 +5,7 @@ import com.alipay.api.request.AlipayAipayNowpaydirectPurchaseConsultRequest;
 import com.alipay.api.response.AlipayAipayNowpaydirectPurchaseConsultResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tongji.auth.tokenservice.JwtService;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -14,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+@Tag("unit")
 class VibePayControllerTest {
     @Test
     void bindsBuyerToAuthenticatedUserAndOnlyExposesPurchaseLinkWhenRequired() throws Exception {

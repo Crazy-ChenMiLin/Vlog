@@ -4,6 +4,7 @@ import com.tongji.llm.DTO.RagRetrievalResultDTO;
 import com.tongji.llm.agent.state.RagAgentState;
 import com.tongji.llm.observability.enums.RagTranscriptStageEnum;
 import com.tongji.llm.observability.model.dto.transcript.RagTranscriptDTO;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.document.Document;
 
@@ -12,6 +13,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Tag("unit")
 class RagRuntimeTranscriptAssemblerTest {
 
     @Test

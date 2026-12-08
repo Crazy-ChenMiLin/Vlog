@@ -1,6 +1,7 @@
 package com.tongji.llm.searchService;
 
 import com.tongji.llm.enhanceService.RrfFusionService;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.document.Document;
 
@@ -9,6 +10,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Tag("unit")
 class RrfFusionTest {
 
     private final RrfFusionService fusion = new RrfFusionService();

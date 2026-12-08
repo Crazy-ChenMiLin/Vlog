@@ -8,6 +8,7 @@ import com.tongji.auth.pojo.dto.ClientInfo;
 import com.tongji.auth.verification.VerificationService;
 import com.tongji.user.domain.User;
 import com.tongji.user.service.UserService;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -25,6 +26,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+@Tag("unit")
 class AiTestAccountInitializerTest {
 
     private static final String EMAIL = "test-user@example.test";

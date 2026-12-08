@@ -42,7 +42,17 @@ mvn -B -Dtest=MarketServiceTest test         # 单个类
 mvn -B -Dtest='com.tongji.auth.*Test' test   # 单个模块
 ```
 
-- 现有 33 个类 / 94 个用例，全部不依赖数据库（纯单元 + Mock），耗时约 1.5 分钟
+- 现有 36 个类 / 106 个用例，默认只跑 `unit` 层（纯逻辑 + Mock），耗时约 1.5 分钟
+- 分层标签：
+  - `@Tag("unit")` 纯单元，CI 默认跑
+  - `@Tag("integration")` 需要真库，默认跳过
+  - `@Tag("pipeline")` 业务全链路，由专门的 pipeline job 跑
+
+```bash
+mvn test                                   # 只跑 unit（pom 默认排除 pipeline,integration）
+mvn test -Dtest.excludedGroups=            # 全部（含集成，需要测试库）
+mvn test -Dtest.excludedGroups= -Dgroups=pipeline   # 只跑业务全链路
+```
 
 ## E2E 测试（`test/<板块>/e2e/`）
 
@@ -88,3 +98,26 @@ deploy（needs: test）
 ```
 
 后续计划：`zhiguang_test` 独立测试库 + 集成测试（需要真 DB 的用例放在对应板块的 `backend/` 下，用 `@Tag("integration")` 区分）。
+
+## 测试体系决策记录
+
+> 2026-12-08 与项目所有者确认，按「先完善覆盖、再优化速度」的原则排序。
+
+### 已同意，执行中
+
+- **测试分层打 tag**：不同层用 JUnit `@Tag` 区分，CI 按 tag 分 job 跑
+  - `unit`：纯逻辑，Mock 掉 DB/HTTP，秒级
+  - `integration`：需要真库（MySQL/Redis）的用例
+  - `pipeline`：业务全链路（当前 `TradeFullPipelineTest`），同时属于 `integration`
+
+### 待定，暂不做
+
+- **测试库隔离**（每套件一个库 / 每次重建）：属于优化层，不影响主流程；出现脏数据互相干扰时再做
+- **CI 强制集成测试守卫**（`REQUIRE_INTEGRATION`）：现有 pipeline job 已经覆盖，暂不额外加
+
+### 已识别、尚未开始
+
+- **契约测试**：当前没有。已知事故：E2E 里 `/api/v1/comments` 的 mock 形状与后端不一致导致白屏。
+  候选方案：OpenAPI 快照（springdoc 导出 + CI diff）+ 前端 `openapi-typescript` 生成类型。
+- **性能测试**：当前只有 RAG 质量评测（benchmark），没有性能基线。
+  候选：JMH 微基准 + k6 压测关键接口 + Lighthouse CI，先进基线不进 CI 门禁。

@@ -14,6 +14,7 @@ import com.tongji.llm.enhanceService.QueryRewriteService;
 import com.tongji.llm.memoryService.RagConversationMemoryService;
 import com.tongji.llm.memoryService.model.RagConversation;
 import com.tongji.llm.observability.service.RagTranscriptRecorder;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -39,6 +40,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
 
 @ExtendWith(MockitoExtension.class)
+@Tag("unit")
 class RagQueryServiceTest {
 
     @Mock

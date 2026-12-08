@@ -3,6 +3,7 @@ package com.tongji.benchmark.evaluator;
 import com.tongji.llm.observability.enums.RagTranscriptStageEnum;
 import com.tongji.llm.observability.model.dto.transcript.RagTranscriptCandidateDTO;
 import com.tongji.llm.observability.model.dto.transcript.RagTranscriptStageDTO;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -10,6 +11,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Tag("unit")
 class StageHitEvaluatorTest {
 
     @Test

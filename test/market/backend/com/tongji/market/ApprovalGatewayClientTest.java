@@ -1,6 +1,7 @@
 package com.tongji.market;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -13,6 +14,7 @@ import java.util.HexFormat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+@Tag("unit")
 class ApprovalGatewayClientTest {
     @Test
     void verifiesTheRawBodyAndUsesTheApproversProductId() throws Exception {

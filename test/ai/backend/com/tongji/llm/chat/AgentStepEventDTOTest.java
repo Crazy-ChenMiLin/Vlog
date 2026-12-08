@@ -2,10 +2,12 @@ package com.tongji.llm.chat;
 
 import com.tongji.llm.agent.state.RagAgentStepTrace;
 import com.tongji.llm.chat.dto.AgentStepEventDTO;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Tag("unit")
 class AgentStepEventDTOTest {
 
     @Test

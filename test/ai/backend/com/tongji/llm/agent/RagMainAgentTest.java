@@ -27,6 +27,7 @@ import com.tongji.llm.graphService.model.GraphEntity;
 import com.tongji.llm.graphService.model.GraphRelation;
 import com.tongji.llm.searchService.RagRetrievalOptions;
 import com.tongji.llm.searchService.RagRetrievalService;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
@@ -48,6 +49,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
 
 @ExtendWith(MockitoExtension.class)
+@Tag("unit")
 class RagMainAgentTest {
 
     @Mock

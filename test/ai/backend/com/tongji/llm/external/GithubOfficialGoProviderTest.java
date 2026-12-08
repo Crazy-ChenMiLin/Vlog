@@ -1,5 +1,6 @@
 package com.tongji.llm.external;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClient;
 
@@ -7,6 +8,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Tag("unit")
 class GithubOfficialGoProviderTest {
 
     private final GithubOfficialGoProvider provider = new GithubOfficialGoProvider(
