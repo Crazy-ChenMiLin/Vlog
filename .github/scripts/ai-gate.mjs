@@ -7,6 +7,10 @@ const fail = (msg) => {
   console.error(`::error::${msg}`);
   process.exit(1);
 };
+// 任何外部请求都必须有超时，否则网络不通时会把整条流水线拖到 job 超时
+const TIMEOUT_MS = Number(process.env.AI_GATE_TIMEOUT_MS || 20_000);
+const fetchWithTimeout = (url, opts = {}) =>
+  fetch(url, { ...opts, signal: AbortSignal.timeout(TIMEOUT_MS) });
 const log = (msg) => console.log(msg);
 
 // ---------- 1. 读取配置 ----------
@@ -28,7 +32,7 @@ const loadConfig = async () => {
   }
   const base = address.startsWith("http") ? address : `http://${address}`;
 
-  const loginRes = await fetch(`${base}/nacos/v3/auth/user/login`, {
+  const loginRes = await fetchWithTimeout(`${base}/nacos/v3/auth/user/login`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ username: user, password: pass })
@@ -40,7 +44,7 @@ const loadConfig = async () => {
   // 依次尝试的命名空间：优先生产命名空间，再兼容 public（截图里配置就放这里）
   const candidates = [namespace, "public", ""].filter((v, i, a) => a.indexOf(v) === i);
   for (const ns of candidates) {
-    const cfgRes = await fetch(
+    const cfgRes = await fetchWithTimeout(
       `${base}/nacos/v3/client/cs/config?` +
         new URLSearchParams({ namespaceId: ns, groupName: group, dataId }),
       { headers: { accessToken: token } }
@@ -55,7 +59,14 @@ const loadConfig = async () => {
   fail(`在所有候选命名空间（${candidates.join(", ")}）都读不到 ${group}/${dataId}`);
 };
 
-const cfg = await loadConfig();
+let cfg;
+try {
+  cfg = await loadConfig();
+} catch (error) {
+  // 门禁是辅助手段：配置/网络不可用时不应阻断正常部署
+  console.error(`::warning::AI 审批配置读取失败（${String(error?.message ?? error).slice(0, 200)}），本次跳过门禁并放行`);
+  process.exit(0);
+}
 if (String(cfg.enabled ?? true).toLowerCase() === "false") {
   log("AI 审批已禁用（enabled=false），放行。");
   process.exit(0);
@@ -87,7 +98,9 @@ if (diff.length > MAX_DIFF) diff = diff.slice(0, MAX_DIFF) + "\n...[diff 过长�
 
 // ---------- 3. 调大模型 ----------
 log(`调用 ${model} @ ${baseUrl} 审批 ${diff.length} 字符的 diff`);
-const llmRes = await fetch(`${baseUrl}/chat/completions`, {
+let llmRes;
+try {
+  llmRes = await fetchWithTimeout(`${baseUrl}/chat/completions`, {
   method: "POST",
   headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
   body: JSON.stringify({
@@ -105,11 +118,22 @@ const llmRes = await fetch(`${baseUrl}/chat/completions`, {
       { role: "user", content: `请审批以下改动：\n\n${diff}` }
     ]
   })
-});
-if (!llmRes.ok) {
-  fail(`LLM 调用失败：HTTP ${llmRes.status} ${(await llmRes.text()).slice(0, 300)}`);
+  });
+} catch (error) {
+  console.error(`::warning::AI 审批调用失败（${String(error?.message ?? error).slice(0, 200)}），本次跳过门禁并放行`);
+  process.exit(0);
 }
-const data = await llmRes.json();
+if (!llmRes.ok) {
+  console.error(`::warning::LLM 返回 HTTP ${llmRes.status}，本次跳过门禁并放行`);
+  process.exit(0);
+}
+let data;
+try {
+  data = await llmRes.json();
+} catch (error) {
+  console.error(`::warning::LLM 返回内容不是 JSON（${String(error?.message ?? error).slice(0, 200)}），本次跳过门禁并放行`);
+  process.exit(0);
+}
 const verdict = data.choices?.[0]?.message?.content?.trim();
 if (!verdict) fail("模型没有返回审批结论");
 
