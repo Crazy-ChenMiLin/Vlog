@@ -1,0 +1,91 @@
+# Dependabot version updates（版本更新层）。
+# 另两层在仓库设置里打开即可，不需要写文件：
+#   1) Dependabot alerts —— Settings → Code security → Dependabot alerts（漏洞告警）
+#   2) Dependabot security updates —— 同一页面的开关（只对有 CVE 的依赖自动开 PR）
+# 本文件负责第 3 层：对所有过时依赖定期开升级 PR。
+version: 2
+updates:
+  # ---- 后端：Maven ----
+  - package-ecosystem: maven
+    directory: "/zhiguang_be"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 5
+    target-branch: main
+    labels:
+      - dependencies
+      - java
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+
+  # ---- 前端：npm ----
+  - package-ecosystem: npm
+    directory: "/zhiguang_fe/zhiguang_fe-main"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 5
+    target-branch: main
+    labels:
+      - dependencies
+      - frontend
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+    # 同一生态的依赖合并成一个 PR，避免刷屏
+    groups:
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
+      vite:
+        patterns:
+          - "vite"
+          - "@vitejs/*"
+      testing:
+        patterns:
+          - "vitest"
+          - "@testing-library/*"
+          - "jsdom"
+
+  # ---- 根目录：Playwright 测试工具链 ----
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 3
+    target-branch: main
+    labels:
+      - dependencies
+      - e2e
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+
+  # ---- GitHub Actions 自身 ----
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 3
+    target-branch: main
+    labels:
+      - dependencies
+      - ci
+    commit-message:
+      prefix: "chore(ci)"
+      include: "scope"

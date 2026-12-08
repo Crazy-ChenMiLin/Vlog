@@ -289,9 +289,36 @@ jobs:
             mcr.microsoft.com/playwright:v1.49.1-jammy \
             bash -lc '[ -d /repo/node_modules/@playwright/test ] || npm install --no-save --prefix /repo --registry=https://registry.npmmirror.com @playwright/test@1.49.1; /repo/node_modules/.bin/playwright test test/pipeline_test/e2e/trade-pipeline.spec.ts --project=chromium'
 
+  ai-gate:
+    name: Gate / AI 审批（拒绝则阻止上线）
+    needs: [ci-frontend]
+    runs-on: self-hosted
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: AI 审批
+        env:
+          NACOS_SERVER_ADDR: ${{ vars.NACOS_SERVER_ADDR || '100.83.242.114:8848' }}
+          NACOS_NAMESPACE: zhiguang-prod
+          NACOS_GROUP: ZHIGUANG_GROUP
+          NACOS_DATA_ID: zhiguang-ai-review.json
+          NACOS_USERNAME: ${{ secrets.NACOS_USERNAME }}
+          NACOS_PASSWORD: ${{ secrets.NACOS_PASSWORD }}
+          BASE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: node .github/scripts/ai-gate.mjs
+
   cd-backend:
     name: CD / Backend · 容器发布
-    needs: [pipeline-backend, pipeline-e2e]
+    needs: [pipeline-backend, pipeline-e2e, ai-gate]
     runs-on: self-hosted
     timeout-minutes: 20
 
@@ -333,7 +360,7 @@ jobs:
 
   cd-frontend:
     name: CD / Frontend · 静态发布
-    needs: [pipeline-backend, pipeline-e2e]
+    needs: [pipeline-backend, pipeline-e2e, ai-gate]
     runs-on: self-hosted
     timeout-minutes: 15
 

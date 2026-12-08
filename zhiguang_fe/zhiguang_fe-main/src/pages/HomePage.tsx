@@ -380,11 +380,7 @@ const HomePage = () => {
               返回知识广场
             </button>
           </header>
-        ) : (
-          <header className={styles.feedHeader}>
-            {!loading && items.length ? <span>{items.length} 篇</span> : null}
-          </header>
-        )}
+        ) : null}
 
         {searching && showLoginHint && !user ? (
           <div className={styles.loginHint}>
