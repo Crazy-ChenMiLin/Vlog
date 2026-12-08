@@ -1,11 +1,13 @@
 package com.tongji.auth.authservice.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Tag("unit")
 class CampusLoginChannelServiceImplTest {
 
     @Test

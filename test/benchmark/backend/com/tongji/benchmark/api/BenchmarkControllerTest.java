@@ -8,6 +8,7 @@ import com.tongji.llm.observability.enums.RagTranscriptStatusEnum;
 import com.tongji.llm.observability.model.dto.evaluation.RagTranscriptEvaluationDTO;
 import com.tongji.llm.observability.model.dto.transcript.RagTranscriptDTO;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -33,6 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @ExtendWith(MockitoExtension.class)
+@Tag("unit")
 class BenchmarkControllerTest {
 
     @Mock

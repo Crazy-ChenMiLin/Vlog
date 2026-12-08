@@ -6,6 +6,7 @@ import com.tongji.benchmark.service.BenchmarkSingleCaseService;
 import com.tongji.llm.observability.enums.RagTranscriptStatusEnum;
 import com.tongji.llm.observability.model.dto.evaluation.RagTranscriptEvaluationDTO;
 import com.tongji.llm.observability.model.dto.transcript.RagTranscriptDTO;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -35,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = BenchmarkController.class, properties = "BENCHMARK_TOKEN=expected-token")
 @ActiveProfiles("test")
 @Import(SecurityConfig.class)
+@Tag("unit")
 class BenchmarkTokenSecurityIntegrationTest {
 
     @Autowired

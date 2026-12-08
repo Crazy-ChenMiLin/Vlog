@@ -7,12 +7,14 @@ import com.tongji.llm.observability.enums.RagTranscriptStatusEnum;
 import com.tongji.llm.observability.model.dto.transcript.RagTranscriptCandidateDTO;
 import com.tongji.llm.observability.model.dto.transcript.RagTranscriptDTO;
 import com.tongji.llm.observability.model.dto.transcript.RagTranscriptStageDTO;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Tag("unit")
 class FullTranscriptAssemblerTest {
 
     @Test

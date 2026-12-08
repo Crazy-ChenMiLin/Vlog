@@ -4,6 +4,7 @@ import com.tongji.auth.config.AuthConfiguration;
 import com.tongji.auth.config.AuthProperties;
 import com.tongji.user.domain.User;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -12,6 +13,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Tag("unit")
 class JwtServiceTest {
 
     private JwtService jwtService;

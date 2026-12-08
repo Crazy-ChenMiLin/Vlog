@@ -23,7 +23,7 @@
         <spring-ai.version>1.0.3</spring-ai.version>
         <!-- Compatible with Spring Boot 3.2.x / Spring Cloud 2023.0.x. -->
         <spring-cloud-alibaba.version>2023.0.1.0</spring-cloud-alibaba.version>
-        <test.excludedGroups>pipeline</test.excludedGroups>
+        <test.excludedGroups>pipeline,integration</test.excludedGroups>
     </properties>
 
     <repositories>

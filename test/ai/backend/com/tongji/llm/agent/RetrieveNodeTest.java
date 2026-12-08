@@ -9,6 +9,7 @@ import com.tongji.llm.agent.state.RetrievalMode;
 import com.tongji.llm.config.RagConfig;
 import com.tongji.llm.searchService.RagRetrievalOptions;
 import com.tongji.llm.searchService.RagRetrievalService;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -24,6 +25,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
+@Tag("unit")
 class RetrieveNodeTest {
 
     @Mock

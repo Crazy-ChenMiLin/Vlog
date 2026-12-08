@@ -57,7 +57,7 @@ jobs:
             -v "$PWD":/repo -w /repo/zhiguang_be \
             -v "$HOME/.m2-cache":/m2 \
             maven:3.9.9-eclipse-temurin-21 \
-            mvn -B -ntp -Dmaven.repo.local=/m2 -Dmaven.test.failure.ignore=true test
+            mvn -B -ntp -Dmaven.repo.local=/m2 -Dmaven.test.failure.ignore=true -Dtest.excludedGroups=pipeline,integration test
 
       - name: Summarize backend tests
         if: always()

@@ -9,6 +9,7 @@ import com.tongji.relation.outbox.OutboxMapper;
 import com.tongji.storage.OssStorageService;
 import com.tongji.user.mapper.UserMapper;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -21,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+@Tag("unit")
 class MarketServiceTest {
     private final MarketRepository market = mock(MarketRepository.class);
     private final NowpayMarketClient nowpay = mock(NowpayMarketClient.class);

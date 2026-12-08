@@ -7,6 +7,7 @@ import com.tongji.knowpost.service.KnowPostService;
 import com.tongji.relation.outbox.OutboxMapper;
 import com.tongji.storage.OssStorageService;
 import com.tongji.user.mapper.UserMapper;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
@@ -23,6 +24,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+@Tag("unit")
 class MyApplicationsServiceTest {
 
     private final MarketRepository market = mock(MarketRepository.class);

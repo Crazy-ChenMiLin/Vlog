@@ -5,6 +5,7 @@ import com.tongji.llm.DTO.RagRetrievalResultDTO;
 import com.tongji.llm.debugservice.RagDebugService;
 import com.tongji.llm.enhanceService.RerankService;
 import com.tongji.llm.graphService.model.GraphContext;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -20,6 +21,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
+@Tag("unit")
 class RagDebugServiceTest {
 
     @Mock

@@ -11,6 +11,7 @@ import com.tongji.knowpost.service.KnowPostService;
 import com.tongji.market.MarketReadPolicy;
 import com.tongji.storage.OssStorageService;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -29,6 +30,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
+@Tag("unit")
 class GeoServiceTest {
 
     @Mock
