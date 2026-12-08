@@ -97,7 +97,7 @@
         <dependency>
             <groupId>co.elastic.clients</groupId>
             <artifactId>elasticsearch-java</artifactId>
-            <version>9.2.1</version>
+            <version>9.5.7</version>
         </dependency>
 
         <!-- Elasticsearch 低层 REST 客户端（底层通信与兼容性组件） -->
