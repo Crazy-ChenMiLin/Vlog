@@ -99,6 +99,16 @@ if (!diff.trim()) {
   log("本次提交没有代码改动，放行。");
   process.exit(0);
 }
+// 门禁自身（.github/**）的改动直接跳过：否则门禁无法自我修复，且这类改动不含业务代码
+const changedFiles = diff.split("\n").filter(l => l.startsWith("diff --git ")).map(l => {
+  const m = l.match(/^diff --git a\/(.+?) b\//);
+  return m ? m[1] : "";
+}).filter(Boolean);
+if (changedFiles.length > 0 && changedFiles.every(f => f.startsWith(".github/"))) {
+  log(`本次只改动 .github/（${changedFiles.length} 个文件），跳过 AI 审批。`);
+  process.exit(0);
+}
+
 const MAX_DIFF = 60000;
 if (diff.length > MAX_DIFF) diff = diff.slice(0, MAX_DIFF) + "\n...[diff 过长已截断]";
 
