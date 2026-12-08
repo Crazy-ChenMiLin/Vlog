@@ -148,7 +148,7 @@
         <dependency>
             <groupId>com.mysql</groupId>
             <artifactId>mysql-connector-j</artifactId>
-            <version>9.5.0</version>
+            <version>26.10.0</version>
         </dependency>
 
         <!-- Spring Security：认证/鉴权框架基础 -->
