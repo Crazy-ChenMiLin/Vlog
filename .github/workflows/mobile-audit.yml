@@ -20,55 +20,61 @@ jobs:
     steps:
       - name: Write audit script
         run: |
-          cat > "$RUNNER_TEMP/mobile-audit.mjs" <<'JS'
-          import { chromium } from "playwright";
+          cat > "$RUNNER_TEMP/mobile-audit.cjs" <<'JS'
+          // 必须是 CJS：ESM 的 import 不认 NODE_PATH，容器里会 ERR_MODULE_NOT_FOUND
+          const { chromium } = require("playwright");
 
           const BASE = process.env.AUDIT_BASE;
           const WIDTHS = (process.env.AUDIT_WIDTHS || "390").split(",").map(Number);
           const ROUTES = (process.env.AUDIT_ROUTES || "/,/search,/learn,/sites,/login").split(",");
 
-          const browser = await chromium.launch();
+          (async () => {
+            const browser = await chromium.launch();
 
-          for (const w of WIDTHS) {
-            const context = await browser.newContext({ viewport: { width: w, height: 900 }, isMobile: true, hasTouch: true });
-            const page = await context.newPage();
-            for (const route of ROUTES) {
-              await page.goto(BASE + route, { waitUntil: "networkidle", timeout: 30000 }).catch(() => {});
-              await page.waitForTimeout(900);
+            for (const w of WIDTHS) {
+              const context = await browser.newContext({ viewport: { width: w, height: 900 }, isMobile: true, hasTouch: true });
+              const page = await context.newPage();
+              for (const route of ROUTES) {
+                await page.goto(BASE + route, { waitUntil: "networkidle", timeout: 30000 }).catch(() => {});
+                await page.waitForTimeout(900);
 
-              const info = await page.evaluate(() => {
-                const vw = window.innerWidth;
-                const doc = document.documentElement;
-                const overflowX = doc.scrollWidth - vw;
+                const info = await page.evaluate(() => {
+                  const vw = window.innerWidth;
+                  const doc = document.documentElement;
+                  const overflowX = doc.scrollWidth - vw;
 
-                const vertical = [];
-                for (const el of document.querySelectorAll("*")) {
-                  if (el.children.length > 0) continue;
-                  const text = (el.textContent || "").trim();
-                  if ([...text].length < 2) continue;
-                  const cs = getComputedStyle(el);
-                  const fs = parseFloat(cs.fontSize);
-                  const r = el.getBoundingClientRect();
-                  if (!fs || fs < 14 || r.width === 0 || r.height === 0) continue;
-                  if (r.height > fs * 2 && r.width < fs * 2.6) {
-                    vertical.push({ text: text.slice(0, 12), fs: Math.round(fs), w: Math.round(r.width), h: Math.round(r.height), cls: (el.className || "").toString().slice(0, 40) });
+                  const vertical = [];
+                  for (const el of document.querySelectorAll("*")) {
+                    if (el.children.length > 0) continue;
+                    const text = (el.textContent || "").trim();
+                    if ([...text].length < 2) continue;
+                    const cs = getComputedStyle(el);
+                    const fs = parseFloat(cs.fontSize);
+                    const r = el.getBoundingClientRect();
+                    if (!fs || fs < 14 || r.width === 0 || r.height === 0) continue;
+                    if (r.height > fs * 2 && r.width < fs * 2.6) {
+                      vertical.push({ text: text.slice(0, 12), fs: Math.round(fs), w: Math.round(r.width), h: Math.round(r.height), cls: (el.className || "").toString().slice(0, 40) });
+                    }
                   }
-                }
 
-                const nav = document.querySelector('aside[class*="sidebar"]');
-                const navRect = nav ? nav.getBoundingClientRect() : null;
-                return {
-                  overflowX,
-                  nav: navRect ? { top: Math.round(navRect.top), h: Math.round(navRect.height), pos: getComputedStyle(nav).position } : null,
-                  vertical: vertical.slice(0, 8)
-                };
-              });
-              console.log(JSON.stringify({ width: w, route, ...info }));
+                  const nav = document.querySelector('aside[class*="sidebar"]');
+                  const navRect = nav ? nav.getBoundingClientRect() : null;
+                  return {
+                    overflowX,
+                    nav: navRect ? { top: Math.round(navRect.top), h: Math.round(navRect.height), pos: getComputedStyle(nav).position } : null,
+                    vertical: vertical.slice(0, 8)
+                  };
+                });
+                console.log(JSON.stringify({ width: w, route, ...info }));
+              }
+              await context.close();
             }
-            await context.close();
-          }
 
-          await browser.close();
+            await browser.close();
+          })().catch((err) => {
+            console.error(err);
+            process.exit(1);
+          });
           JS
 
       - name: Ensure Playwright image is cached
@@ -93,8 +99,8 @@ jobs:
         run: |
           echo "$SUDO_PASSWORD" | sudo -S true
           sudo docker run --rm --pull=never \
-            -v "$RUNNER_TEMP/mobile-audit.mjs:/audit.mjs:ro" \
+            -v "$RUNNER_TEMP/mobile-audit.cjs:/audit.cjs:ro" \
             -e AUDIT_BASE -e AUDIT_WIDTHS -e AUDIT_ROUTES \
             -e NODE_PATH=/usr/local/lib/node_modules \
             mcr.microsoft.com/playwright:v1.49.1-jammy \
-            node /audit.mjs
+            node /audit.cjs
