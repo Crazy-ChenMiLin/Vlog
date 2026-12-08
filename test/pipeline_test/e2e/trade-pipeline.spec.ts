@@ -702,8 +702,15 @@ test.describe("全链路交易闭环 · 发布 → 审批 → 上架 → 买家�
       await buyerPage.reload();
       await expect(buyerPage.getByText(secretBody)).toBeVisible();
     } finally {
-      await authorCtx.close();
-      await buyerCtx.close();
+      // 页面里还有未结束的流式请求时，context.close() 会一直等下去，把用例拖到超时。
+      // 这里给关闭动作加个上限：关不掉就直接放行，浏览器由 Playwright 在用例结束时回收。
+      const closeWithTimeout = (ctx: BrowserContext) =>
+        Promise.race([
+          ctx.close().catch(() => undefined),
+          new Promise<void>(resolve => setTimeout(resolve, 5_000))
+        ]);
+      await closeWithTimeout(authorCtx);
+      await closeWithTimeout(buyerCtx);
     }
   });
 });
