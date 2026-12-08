@@ -598,6 +598,8 @@ const approvePendingApplication = (state: PipelineState) => {
 
 test.describe("全链路交易闭环 · 发布 → 审批 → 上架 → 买家下单 → 付款解锁", () => {
   test("作者与买家双角色完整走通", async ({ browser }) => {
+    // 这条链路要跨 8 个页面、十几次接口往返，默认 30s 必然不够
+    test.setTimeout(120_000);
     const state: PipelineState = {
       seq: 5000,
       paymentSettled: false,
