@@ -568,7 +568,8 @@ const installPipelineRouter = async (context: BrowserContext, state: PipelineSta
     }
 
     if (method === "GET" && path === "/api/v1/comments") {
-      return jsonResponse(route, { items: [], total: 0, page: 1, size: 20, hasMore: false });
+      // 前端 commentService.list 声明的就是 CommentItem[]，返回分页对象会让详情页 comments.map 直接崩
+      return jsonResponse(route, []);
     }
 
     if (method === "GET" && path === "/api/v1/knowposts/feed") {
@@ -633,10 +634,11 @@ test.describe("全链路交易闭环 · 发布 → 审批 → 上架 → 买家�
       const postPath = postUrl.pathname;
       await expect(authorPage.getByText(secretBody)).toBeVisible({ timeout: 10_000 });
 
-      // 2. 作者进入 /apply 提交上架申请
+      // 2. 作者进入 /apply，勾选作品后用一个汇总表单提交上架申请
       await authorPage.goto("/apply");
       await expect(authorPage.getByText(postTitle)).toBeVisible();
-      await authorPage.getByRole("button", { name: "申请上架" }).click();
+      await authorPage.getByRole("checkbox", { name: `选择《${postTitle}》` }).check();
+      await authorPage.getByRole("button", { name: /发起申请/ }).click();
       await authorPage.getByLabel("售价（元）").fill("19.90");
       await authorPage.getByLabel("限售份数").fill("5");
       await authorPage.getByLabel("申请理由").fill("包含完整原理拆解与压测数据，符合收费标准。");
@@ -645,22 +647,24 @@ test.describe("全链路交易闭环 · 发布 → 审批 → 上架 → 买家�
         mimeType: "text/plain",
         buffer: Buffer.from("approval attachment")
       });
-      await authorPage.getByRole("button", { name: "提交上架申请" }).click();
+      await authorPage.getByRole("button", { name: /提交 1 篇申请/ }).click();
 
-      await expect(authorPage.getByText(`已提交「${postTitle}」的上架申请，等待审批`)).toBeVisible();
+      await expect(authorPage.getByText(/已提交 1 篇上架申请/)).toBeVisible();
       await expect(authorPage.getByText("审核中")).toBeVisible();
 
       // 3. 模拟审批回调通过，作者在 /applications 看到在售并测试停售/重新上架
       approvePendingApplication(state);
       await authorPage.goto("/applications");
       await expect(authorPage.getByText(postTitle)).toBeVisible();
-      await expect(authorPage.getByText("已通过")).toBeVisible();
-      await expect(authorPage.getByText("在售")).toBeVisible();
+      // 筛选项 <option> 里也有「已通过」「在售」字样，必须限定到这一行，否则 strict mode 撞车
+      const applicationRow = authorPage.getByRole("row").filter({ hasText: postTitle });
+      await expect(applicationRow.getByText("已通过")).toBeVisible();
+      await expect(applicationRow.getByText("在售")).toBeVisible();
 
-      await authorPage.getByRole("button", { name: "停售" }).click();
-      await expect(authorPage.getByText("已停售")).toBeVisible();
-      await authorPage.getByRole("button", { name: "重新上架" }).click();
-      await expect(authorPage.getByText("在售")).toBeVisible();
+      await applicationRow.getByRole("button", { name: "停售" }).click();
+      await expect(applicationRow.getByText("已停售")).toBeVisible();
+      await applicationRow.getByRole("button", { name: "重新上架" }).click();
+      await expect(applicationRow.getByText("在售")).toBeVisible();
 
       // 4. 买家打开帖子详情页看到付费锁定状态，点击购买生成待支付订单
       await buyerPage.goto(postPath);
