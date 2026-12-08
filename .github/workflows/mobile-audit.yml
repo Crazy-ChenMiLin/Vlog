@@ -71,6 +71,19 @@ jobs:
           await browser.close();
           JS
 
+      - name: Ensure Playwright image is cached
+        env:
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
+        run: |
+          echo "$SUDO_PASSWORD" | sudo -S true
+          IMG=mcr.microsoft.com/playwright:v1.49.1-jammy
+          if sudo docker image inspect "$IMG" >/dev/null 2>&1; then
+            echo "已缓存：$IMG"
+            exit 0
+          fi
+          echo "::error title=Runner 缺少 Playwright 镜像::$IMG 未缓存。冷拉一次约 11 分钟，会吃光 job 预算；请在 runner 上执行 sudo docker pull $IMG 后重跑。"
+          exit 1
+
       - name: Run audit in Playwright image
         env:
           AUDIT_BASE: ${{ inputs.base_url }}
@@ -79,7 +92,7 @@ jobs:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
         run: |
           echo "$SUDO_PASSWORD" | sudo -S true
-          sudo docker run --rm \
+          sudo docker run --rm --pull=never \
             -v "$RUNNER_TEMP/mobile-audit.mjs:/audit.mjs:ro" \
             -e AUDIT_BASE -e AUDIT_WIDTHS -e AUDIT_ROUTES \
             -e NODE_PATH=/usr/local/lib/node_modules \

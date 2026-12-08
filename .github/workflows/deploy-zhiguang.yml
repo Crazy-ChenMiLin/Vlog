@@ -237,6 +237,19 @@ jobs:
           npm ci
           npm run build
 
+      - name: Ensure Playwright image is cached
+        env:
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
+        run: |
+          echo "$SUDO_PASSWORD" | sudo -S true
+          IMG=mcr.microsoft.com/playwright:v1.49.1-jammy
+          if sudo docker image inspect "$IMG" >/dev/null 2>&1; then
+            echo "已缓存：$IMG"
+            exit 0
+          fi
+          echo "::error title=Runner 缺少 Playwright 镜像::$IMG 未缓存。冷拉一次约 11 分钟，会吃光 job 预算；请在 runner 上执行 sudo docker pull $IMG 后重跑。"
+          exit 1
+
       - name: Run Playwright two-role trade pipeline
         env:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
@@ -265,7 +278,7 @@ jobs:
             exit 1
           fi
 
-          sudo docker run --rm \
+          sudo docker run --rm --pull=never \
             --network host \
             --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
@@ -409,6 +422,19 @@ jobs:
           SITE_URL: https://${{ vars.CLOUD_SITE_DOMAIN || 'web.chenmilin.xyz' }}
         run: bash zhiguang_be/scripts/ci/post-deploy-geo-check.sh
 
+      - name: Ensure Playwright image is cached
+        env:
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
+        run: |
+          echo "$SUDO_PASSWORD" | sudo -S true
+          IMG=mcr.microsoft.com/playwright:v1.49.1-jammy
+          if sudo docker image inspect "$IMG" >/dev/null 2>&1; then
+            echo "已缓存：$IMG"
+            exit 0
+          fi
+          echo "::error title=Runner 缺少 Playwright 镜像::$IMG 未缓存。冷拉一次约 11 分钟，会吃光 job 预算；请在 runner 上执行 sudo docker pull $IMG 后重跑。"
+          exit 1
+
       - name: Post-deploy UI regression check (Playwright)
         env:
           CHECK_BASE_URL: https://${{ vars.CLOUD_SITE_DOMAIN || 'web.chenmilin.xyz' }}
@@ -416,7 +442,7 @@ jobs:
         run: |
           echo "$SUDO_PASSWORD" | sudo -S true
           mkdir -p "$HOME/.playwright-node"
-          sudo env CHECK_BASE_URL="$CHECK_BASE_URL" docker run --rm \
+          sudo env CHECK_BASE_URL="$CHECK_BASE_URL" docker run --rm --pull=never \
             -v "$PWD/zhiguang_be/scripts/ci/post-deploy-ui-check.cjs:/check.cjs:ro" \
             -v "$HOME/.playwright-node:/pw-node" \
             -e CHECK_BASE_URL \
