@@ -327,6 +327,10 @@ public class MarketRepository {
      * 用于「商品申请」页挑选作品提交上架申请，与发布流程解耦。
      */
     List<MyWork> listMyWorks(long creatorId) {
+        return listMyWorks(creatorId, 200, 0);
+    }
+
+    List<MyWork> listMyWorks(long creatorId, int limit, int offset) {
         return jdbc.sql("""
                 SELECT p.id AS post_id, p.title, p.visible, p.publish_time,
                        l.id AS listing_id, l.status AS listing_status, l.price_fen,
@@ -336,9 +340,25 @@ public class MarketRepository {
                   LEFT JOIN market_listing_apply_line a
                          ON a.id = (SELECT MAX(a2.id) FROM market_listing_apply_line a2 WHERE a2.listing_id = l.id)
                  WHERE p.creator_id = :creator AND p.status = 'published'
-                 ORDER BY COALESCE(p.publish_time, p.create_time) DESC
-                 LIMIT 200
-                """).param("creator", creatorId).query(MyWork.class).list();
+                 ORDER BY COALESCE(p.publish_time, p.create_time) DESC, p.id DESC
+                 LIMIT :limit OFFSET :offset
+                """)
+                .param("creator", creatorId)
+                .param("limit", limit)
+                .param("offset", offset)
+                .query(MyWork.class)
+                .list();
+    }
+
+    long countMyWorks(long creatorId) {
+        return jdbc.sql("""
+                SELECT COUNT(*)
+                  FROM know_posts p
+                 WHERE p.creator_id = :creator AND p.status = 'published'
+                """)
+                .param("creator", creatorId)
+                .query(Long.class)
+                .single();
     }
 
     void appendLog(long id, long listingId, String bizType, long bizId, String event, String fromStatus,

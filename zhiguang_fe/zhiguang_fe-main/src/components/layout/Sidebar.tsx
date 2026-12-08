@@ -8,7 +8,6 @@ import {
   HomeIcon,
   ProfileIcon,
   ProposalIcon,
-  SearchIcon,
   ShoppingBagIcon,
   SparkIcon,
   StudyIcon
@@ -17,7 +16,6 @@ import styles from "./Sidebar.module.css";
 
 const navItems = [
   { to: "/", label: "知识广场", Icon: HomeIcon },
-  { to: "/search", label: "知识搜索", Icon: SearchIcon },
   { to: "/create", label: "知识创作", Icon: CreateIcon },
   { to: "/learn", label: "学习中心", Icon: StudyIcon },
   { to: "/sites", label: "站点导航", Icon: GlobeIcon },

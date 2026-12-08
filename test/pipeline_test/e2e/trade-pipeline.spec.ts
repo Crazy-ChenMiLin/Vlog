@@ -623,7 +623,8 @@ test.describe("全链路交易闭环 · 发布 → 审批 → 上架 → 买家�
 
     try {
       const postTitle = "全链路 E2E 测试知文";
-      const secretBody = "这是只有作者和已购用户才能看到的完整知文正文。";
+      const secretBody =
+        "这是只有作者和已购用户才能看到的完整知文正文，包含完整的原理拆解、压测数据与复现步骤，只在购买之后解锁。";
 
       // 1. 作者创作并发布知文
       await authorPage.goto("/create");
@@ -665,7 +666,7 @@ test.describe("全链路交易闭环 · 发布 → 审批 → 上架 → 买家�
 
       await applicationRow.getByRole("button", { name: "停售" }).click();
       await expect(applicationRow.getByText("已停售")).toBeVisible();
-      await applicationRow.getByRole("button", { name: "重新上架" }).click();
+      await applicationRow.getByRole("button", { name: /重新上架|上架/ }).click();
       await expect(applicationRow.getByText("在售")).toBeVisible();
 
       // 4. 买家打开帖子详情页看到付费锁定状态，点击购买生成待支付订单
@@ -681,7 +682,9 @@ test.describe("全链路交易闭环 · 发布 → 审批 → 上架 → 买家�
       // 5. 买家前往 /orders 查看待支付订单，支付完成后点「确认支付」解锁
       await buyerPage.goto("/orders");
       await expect(buyerPage.getByText(postTitle)).toBeVisible();
-      await expect(buyerPage.getByText("待支付").first()).toBeVisible();
+      // 状态筛选 <option> 里也有「待支付」且是隐藏的，必须限定到这一单
+      const orderRow = buyerPage.getByRole("row").filter({ hasText: postTitle });
+      await expect(orderRow.getByText("待支付")).toBeVisible();
 
       state.paymentSettled = true;
       await buyerPage.getByRole("button", { name: "确认支付" }).click();
@@ -696,8 +699,8 @@ test.describe("全链路交易闭环 · 发布 → 审批 → 上架 → 买家�
 
       // 7. 作者随后停售该商品，已购买家依然永久可读
       await authorPage.goto("/applications");
-      await authorPage.getByRole("button", { name: "停售" }).click();
-      await expect(authorPage.getByText("已停售")).toBeVisible();
+      await applicationRow.getByRole("button", { name: "停售" }).click();
+      await expect(applicationRow.getByText("已停售")).toBeVisible();
 
       await buyerPage.reload();
       await expect(buyerPage.getByText(secretBody)).toBeVisible();

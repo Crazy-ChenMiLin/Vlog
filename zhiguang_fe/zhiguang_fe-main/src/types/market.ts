@@ -86,6 +86,13 @@ export type MyWork = {
   canApply: boolean;
 };
 
+export type MyWorkPage = {
+  items: MyWork[];
+  total: number;
+  page: number;
+  size: number;
+};
+
 export type MyOrder = {
   id: string;
   orderNo: string;

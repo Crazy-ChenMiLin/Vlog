@@ -1,6 +1,5 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useSearchParams } from "react-router-dom";
 import HomePage from "./pages/HomePage";
-import SearchPage from "./pages/SearchPage";
 import CreatePage from "./pages/CreatePage";
 import LearningPage from "./pages/LearningPage";
 import SitesPage from "./pages/SitesPage";
@@ -20,12 +19,19 @@ import MarketNotices from "./features/market/MarketNotices";
 
 import VipPage from "./pages/VipPage";
 
+/** 搜索并入知识广场：保留旧链接里的关键词，统一跳到 /?q=... */
+const SearchRedirect = () => {
+  const [params] = useSearchParams();
+  const q = (params.get("q") ?? "").trim();
+  return <Navigate to={q ? `/?q=${encodeURIComponent(q)}` : "/"} replace />;
+};
+
 function App() {
   return (
     <>
     <Routes>
       <Route path="/" element={<HomePage />} />
-      <Route path="/search" element={<SearchPage />} />
+      <Route path="/search" element={<SearchRedirect />} />
       <Route path="/create" element={<RequireAuth><CreatePage /></RequireAuth>} />
       <Route path="/learn" element={<LearningPage />} />
       <Route path="/sites" element={<SitesPage />} />

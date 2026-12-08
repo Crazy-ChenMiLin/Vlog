@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -43,8 +44,15 @@ public class MarketController {
 
 
     @GetMapping("/market/my-works")
-    public List<MarketService.MyWorkItem> myWorks(@AuthenticationPrincipal Jwt jwt) {
-        return service.myWorks(user(jwt));
+    public ResponseEntity<?> myWorks(@AuthenticationPrincipal Jwt jwt,
+                                     @RequestParam(required = false) Integer page,
+                                     @RequestParam(required = false) Integer size) {
+        long userId = user(jwt);
+        // 不传分页参数时保持旧的数组响应，兼容已有调用方与回归测试。
+        if (page == null || size == null) {
+            return ResponseEntity.ok(service.myWorks(userId));
+        }
+        return ResponseEntity.ok(service.myWorks(userId, page, size));
     }
 
     @GetMapping("/market/my-applications/pending-count")

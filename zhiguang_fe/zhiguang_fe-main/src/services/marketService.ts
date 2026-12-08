@@ -8,7 +8,8 @@ import type {
   MarketOrder,
   MyApplicationsPage,
   MyOrdersPage,
-  MyWork
+  MyWork,
+  MyWorkPage
 } from "@/types/market";
 
 const orderPath = (orderNo: string) => "/api/v1/market/order-lines/" + encodeURIComponent(orderNo);
@@ -29,8 +30,19 @@ export const marketService = {
     apiFetch<MarketOrder>(orderPath(orderNo), { signal }),
   refresh: (orderNo: string, signal?: AbortSignal) =>
     apiFetch<MarketOrder>(orderPath(orderNo) + "/refresh", { method: "POST", signal }),
-  myWorks: (signal?: AbortSignal) =>
-    apiFetch<MyWork[]>("/api/v1/market/my-works", { signal }),
+  myWorks: (page = 1, size = 10, signal?: AbortSignal) =>
+    apiFetch<MyWorkPage | MyWork[]>(`/api/v1/market/my-works?page=${page}&size=${size}`, { signal })
+      .then(response => {
+        if (!Array.isArray(response)) return response;
+        // 兼容尚未升级的后端：返回整个数组时在前端按页切片。
+        const offset = (page - 1) * size;
+        return {
+          items: response.slice(offset, offset + size),
+          total: response.length,
+          page,
+          size
+        };
+      }),
 
   pendingApplicationCount: (signal?: AbortSignal) =>
     apiFetch<{ count: number }>("/api/v1/market/my-applications/pending-count", { signal }),

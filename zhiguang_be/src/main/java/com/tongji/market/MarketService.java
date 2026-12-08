@@ -65,6 +65,8 @@ public class MarketService {
                               String approvalStatus, String approvalStatusLabel, String rejectReason,
                               Long requestedPriceFen, boolean canApply) {}
 
+    public record MyWorkPage(List<MyWorkItem> items, long total, int page, int size) {}
+
     public record MyApplicationItem(String id, String listingId, String postId, String title,
                                     long requestedPriceFen, Integer requestedTotalStock,
                                     String approvalStatus, String approvalStatusLabel, String rejectReason,
@@ -187,21 +189,37 @@ public class MarketService {
      * 我的作品列表：发布是发布，申请上架是独立动作，这里给出可申请/已在流程中的状态。
      */
     public List<MyWorkItem> myWorks(long userId) {
-        return repository.listMyWorks(userId).stream()
-                .map(w -> new MyWorkItem(
-                        String.valueOf(w.postId()),
-                        w.title(),
-                        w.visible(),
-                        w.publishTime(),
-                        w.listingStatus(),
-                        w.listingStatus() == null ? null : LISTING_LABELS.getOrDefault(w.listingStatus(), w.listingStatus()),
-                        w.priceFen(),
-                        w.approvalStatus(),
-                        w.approvalStatus() == null ? null : APPROVAL_LABELS.getOrDefault(w.approvalStatus(), w.approvalStatus()),
-                        w.rejectReason(),
-                        w.requestedPriceFen(),
-                        w.approvalStatus() == null || "REJECTED".equals(w.approvalStatus())))
+        return repository.listMyWorks(userId).stream().map(this::toWorkItem).toList();
+    }
+
+    /**
+     * 商品申请页的分页版本；page/size 由前端传入，返回总数与当前页。
+     */
+    public MyWorkPage myWorks(long userId, int page, int size) {
+        int safePage = Math.max(1, Math.min(page, 10_000));
+        int safeSize = Math.max(1, Math.min(size, 100));
+        long total = repository.countMyWorks(userId);
+        List<MyWorkItem> items = repository.listMyWorks(userId, safeSize, (safePage - 1) * safeSize)
+                .stream()
+                .map(this::toWorkItem)
                 .toList();
+        return new MyWorkPage(items, total, safePage, safeSize);
+    }
+
+    private MyWorkItem toWorkItem(MarketRepository.MyWork w) {
+        return new MyWorkItem(
+                String.valueOf(w.postId()),
+                w.title(),
+                w.visible(),
+                w.publishTime(),
+                w.listingStatus(),
+                w.listingStatus() == null ? null : LISTING_LABELS.getOrDefault(w.listingStatus(), w.listingStatus()),
+                w.priceFen(),
+                w.approvalStatus(),
+                w.approvalStatus() == null ? null : APPROVAL_LABELS.getOrDefault(w.approvalStatus(), w.approvalStatus()),
+                w.rejectReason(),
+                w.requestedPriceFen(),
+                w.approvalStatus() == null || "REJECTED".equals(w.approvalStatus()));
     }
 
     /**
@@ -286,7 +304,7 @@ public class MarketService {
                 throw error(HttpStatus.CONFLICT, "知文发布后才能提交收费申请");
             }
             if (!OssStorageService.isPrivatePostContent(postId, post.getContentObjectKey())) {
-                throw error(HttpStatus.CONFLICT, "请在编辑页重新上传并保存正文后再申请");
+                throw error(HttpStatus.CONFLICT, "该知文正文尚未迁移至私有存储，请从知文详情页的“单篇收费”入口重试");
             }
             if ("draft".equals(post.getStatus())) knowPostService.publish(authorId, postId);
             MarketRepository.Listing listing = repository.listingForPost(postId);

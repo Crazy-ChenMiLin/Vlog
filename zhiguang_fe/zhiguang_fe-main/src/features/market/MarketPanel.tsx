@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { computeSha256, knowpostService, uploadToPresigned } from "@/services/knowpostService";
+import { knowpostService } from "@/services/knowpostService";
 import { marketService } from "@/services/marketService";
 import type { KnowpostDetailResponse } from "@/types/knowpost";
 import type { ApplicationRules, MarketOrder } from "@/types/market";
+import { ensurePrivateContent } from "./privateContent";
 import SaleApplicationFields, {
   emptySaleFields, prepareSaleApplication, validateSaleFields
 } from "./SaleApplicationFields";
@@ -135,19 +136,8 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
     try {
       const previousAttachment = application?.attachmentUrl;
       const fields = validateSaleFields(saleFields, saleRules, previousAttachment);
+      await ensurePrivateContent(detail, content);
       const request = await prepareSaleApplication(detail.id, fields, saleFields.attachment, previousAttachment);
-      if (detail.needsPrivateContent) {
-        if (!content) throw new Error("请等正文加载完成后再提交");
-        const file = new File([content], "content.md", { type: "text/markdown" });
-        const presign = await knowpostService.presign({
-          scene: "knowpost_content", postId: detail.id, contentType: file.type, ext: ".md"
-        });
-        if (!presign.objectKey.startsWith("private/posts/")) throw new Error("站点尚未配置私有正文存储");
-        const { etag } = await uploadToPresigned(presign.putUrl, presign.headers, file);
-        await knowpostService.confirmContent(detail.id, {
-          objectKey: presign.objectKey, etag, size: file.size, sha256: await computeSha256(file)
-        });
-      }
       setApplication(await marketService.apply(detail.id, request));
     } catch (err) {
       setError(err instanceof Error ? err.message : "暂时无法提交收费申请");
