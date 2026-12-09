@@ -59,13 +59,11 @@ const FollowButton = ({ targetUserId, compact }: FollowButtonProps) => {
 
   return (
     <button type="button" className={className} onClick={onClick} disabled={loading} aria-pressed={following}>
-      <svg className={styles.icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        {following ? (
-          <path d="M20 6L9 17l-5-5" />
-        ) : (
+      {!following ? (
+        <svg className={styles.icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M12 5v14M5 12h14" />
-        )}
-      </svg>
+        </svg>
+      ) : null}
       {label}
       {mutual ? <span className={styles.mutualBadge}>互关</span> : null}
     </button>
