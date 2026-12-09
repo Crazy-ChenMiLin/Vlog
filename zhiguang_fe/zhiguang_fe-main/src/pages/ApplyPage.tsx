@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import clsx from "clsx";
 import AppLayout from "@/components/layout/AppLayout";
@@ -15,7 +16,8 @@ import { useAuth } from "@/context/AuthContext";
 import type { ApplicationRules, MyWork } from "@/types/market";
 import styles from "./ApplyPage.module.css";
 
-const PAGE_SIZE = 8;
+const DEFAULT_PAGE_SIZE = 10;
+const PAGE_SIZE_OPTIONS = [10, 20, 50];
 
 type BatchFailure = {
   title: string;
@@ -27,6 +29,8 @@ const ApplyPage = () => {
   const [works, setWorks] = useState<MyWork[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [jumpPage, setJumpPage] = useState("1");
   const [rules, setRules] = useState<ApplicationRules | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -47,7 +51,7 @@ const ApplyPage = () => {
     setLoading(true);
     setLoadError(null);
     Promise.all([
-      marketService.myWorks(page, PAGE_SIZE, signal),
+      marketService.myWorks(page, pageSize, signal),
       marketService.applicationRules(signal)
     ])
       .then(([worksPage, rule]) => {
@@ -83,7 +87,7 @@ const ApplyPage = () => {
       .finally(() => {
         if (!signal?.aborted) setLoading(false);
       });
-  }, [page]);
+  }, [page, pageSize]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -91,7 +95,11 @@ const ApplyPage = () => {
     return () => controller.abort();
   }, [load]);
 
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  useEffect(() => {
+    setJumpPage(String(page));
+  }, [page]);
 
   useEffect(() => {
     if (!loading && total > 0 && works.length === 0 && page > 1) {
@@ -99,10 +107,17 @@ const ApplyPage = () => {
     }
   }, [loading, total, works.length, page]);
 
-  const pageItems = useMemo(() => {
-    const start = Math.max(1, Math.min(page - 2, totalPages - 4));
-    const end = Math.min(totalPages, start + 4);
-    return Array.from({ length: end - start + 1 }, (_, index) => start + index);
+  const pageTokens = useMemo<Array<number | "left" | "right">>(() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, index) => index + 1);
+    }
+    if (page <= 4) {
+      return [1, 2, 3, 4, 5, 6, "right", totalPages];
+    }
+    if (page >= totalPages - 3) {
+      return [1, "left", ...Array.from({ length: 6 }, (_, index) => totalPages - 5 + index)];
+    }
+    return [1, "left", page - 1, page, page + 1, "right", totalPages];
   }, [page, totalPages]);
 
   const canSelect = (work: MyWork) => Boolean(rules?.available && work.canApply);
@@ -155,6 +170,21 @@ const ApplyPage = () => {
       return next;
     });
     setFailures([]);
+  };
+
+  const changePageSize = (value: number) => {
+    setPageSize(value);
+    setPage(1);
+  };
+
+  const submitJump = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const target = Number(jumpPage);
+    if (!Number.isFinite(target) || target < 1) {
+      setJumpPage(String(page));
+      return;
+    }
+    setPage(Math.min(totalPages, Math.floor(target)));
   };
 
   const openForm = () => {
@@ -447,38 +477,71 @@ const ApplyPage = () => {
 
           {!loadError && !loading && total > 0 ? (
             <div className={styles.pager}>
-              <span className={styles.total}>
-                共 {total} 篇 · 每页 {PAGE_SIZE} 篇 · 第 {page} / {totalPages} 页
-              </span>
+              <span className={styles.total}>共 {total} 篇</span>
+
+              <label className={styles.pageSize}>
+                <select
+                  value={pageSize}
+                  onChange={event => changePageSize(Number(event.target.value))}
+                  aria-label="每页条数"
+                >
+                  {PAGE_SIZE_OPTIONS.map(size => (
+                    <option key={size} value={size}>
+                      {size}条/页
+                    </option>
+                  ))}
+                </select>
+              </label>
+
               <div className={styles.pagerButtons}>
                 <button
                   type="button"
-                  className={styles.pageButton}
+                  className={styles.pageArrow}
                   disabled={page <= 1}
                   onClick={() => setPage(current => Math.max(1, current - 1))}
+                  aria-label="上一页"
                 >
-                  上一页
+                  ‹
                 </button>
-                {pageItems.map(item => (
-                  <button
-                    key={item}
-                    type="button"
-                    className={clsx(styles.pageButton, item === page && styles.pageActive)}
-                    aria-current={item === page ? "page" : undefined}
-                    onClick={() => setPage(item)}
-                  >
-                    {item}
-                  </button>
-                ))}
+                {pageTokens.map(token =>
+                  typeof token === "number" ? (
+                    <button
+                      key={token}
+                      type="button"
+                      className={clsx(styles.pageButton, token === page && styles.pageActive)}
+                      aria-current={token === page ? "page" : undefined}
+                      onClick={() => setPage(token)}
+                    >
+                      {token}
+                    </button>
+                  ) : (
+                    <span key={token} className={styles.ellipsis} aria-hidden="true">
+                      …
+                    </span>
+                  )
+                )}
                 <button
                   type="button"
-                  className={styles.pageButton}
+                  className={styles.pageArrow}
                   disabled={page >= totalPages}
                   onClick={() => setPage(current => Math.min(totalPages, current + 1))}
+                  aria-label="下一页"
                 >
-                  下一页
+                  ›
                 </button>
               </div>
+
+              <form className={styles.jump} onSubmit={submitJump}>
+                <span>前往</span>
+                <input
+                  value={jumpPage}
+                  onChange={event => setJumpPage(event.target.value.replace(/[^\d]/g, ""))}
+                  inputMode="numeric"
+                  maxLength={4}
+                  aria-label="跳转页码"
+                />
+                <span>页</span>
+              </form>
             </div>
           ) : null}
         </section>
