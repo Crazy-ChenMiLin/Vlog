@@ -76,7 +76,10 @@ describe("MyOrdersPage", () => {
         ],
         total: 2,
         page: 1,
-        size: 20
+        size: 20,
+        paidCount: 1,
+        purchasedCount: 1,
+        paidTotalFen: 1290
       })
       .mockResolvedValueOnce({
         items: [
@@ -103,7 +106,10 @@ describe("MyOrdersPage", () => {
         ],
         total: 1,
         page: 1,
-        size: 20
+        size: 20,
+        paidCount: 1,
+        purchasedCount: 1,
+        paidTotalFen: 1290
       });
 
     mockedMarket.refresh.mockResolvedValueOnce({
@@ -143,7 +149,10 @@ describe("MyOrdersPage", () => {
       items: [],
       total: 0,
       page: 1,
-      size: 20
+      size: 20,
+      paidCount: 0,
+      purchasedCount: 0,
+      paidTotalFen: 0
     });
 
     const user = userEvent.setup();

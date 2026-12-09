@@ -84,6 +84,8 @@ export type MyWork = {
   rejectReason: string | null;
   requestedPriceFen: number | null;
   canApply: boolean;
+  soldCount: number;
+  revenueFen: number;
 };
 
 export type MyWorkPage = {
@@ -119,4 +121,7 @@ export type MyOrdersPage = {
   total: number;
   page: number;
   size: number;
+  paidCount: number;
+  purchasedCount: number;
+  paidTotalFen: number;
 };

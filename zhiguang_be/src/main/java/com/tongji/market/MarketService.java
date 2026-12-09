@@ -82,7 +82,8 @@ public class MarketService {
                               OffsetDateTime expiresAt, OffsetDateTime paidAt, OffsetDateTime createdAt,
                               boolean hasEntitlement, String listingStatus) {}
 
-    public record MyOrderPage(List<MyOrderItem> items, long total, int page, int size) {}
+    public record MyOrderPage(List<MyOrderItem> items, long total, int page, int size,
+                               long paidCount, long purchasedCount, long paidTotalFen) {}
 
     private static final Map<String, String> APPROVAL_LABELS = Map.of(
             "PENDING_NOTIFY", "待提交审核",
@@ -181,7 +182,9 @@ public class MarketService {
                 })
                 .toList();
         long total = repository.countMyOrders(buyerId, normalizedStatus, kw);
-        return new MyOrderPage(items, total, safePage, safeSize);
+        var stats = repository.orderStats(buyerId);
+        return new MyOrderPage(items, total, safePage, safeSize,
+                stats.paidCount(), stats.purchasedCount(), stats.paidTotalFen());
     }
 
 
