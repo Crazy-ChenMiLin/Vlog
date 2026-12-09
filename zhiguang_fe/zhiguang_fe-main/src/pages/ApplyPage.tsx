@@ -285,6 +285,23 @@ const ApplyPage = () => {
           </Link>
         </header>
 
+        <div className={styles.stats}>
+          <div className={styles.statCard}>
+            <span className={styles.statLabel}>已售出</span>
+            <strong className={styles.statValue}>{works.reduce((sum, w) => sum + (w.soldCount ?? 0), 0)} 份</strong>
+          </div>
+          <div className={styles.statCard}>
+            <span className={styles.statLabel}>累计成交</span>
+            <strong className={styles.statValue}>
+              {formatFen(works.reduce((sum, w) => sum + (w.revenueFen ?? 0), 0))}
+            </strong>
+          </div>
+          <div className={styles.statCard}>
+            <span className={styles.statLabel}>作品总数</span>
+            <strong className={styles.statValue}>{works.length} 篇</strong>
+          </div>
+        </div>
+
         {message ? <div className={styles.success}>{message}</div> : null}
         {!formOpen && error ? <div className={styles.error}>{error}</div> : null}
 
@@ -462,6 +479,9 @@ const ApplyPage = () => {
                       ) : null}
                       {work.priceFen != null ? (
                         <span className={styles.price}>{formatFen(work.priceFen)}</span>
+                      ) : null}
+                      {work.soldCount > 0 ? (
+                        <span className={styles.sold}>已售 {work.soldCount} 份</span>
                       ) : null}
                       {work.rejectReason ? (
                         <span className={styles.reject} title={work.rejectReason}>

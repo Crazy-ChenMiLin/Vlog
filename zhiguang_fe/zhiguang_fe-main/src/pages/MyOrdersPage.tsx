@@ -23,6 +23,7 @@ const mergeOrderUpdate = (row: MyOrder, updated: MarketOrder): MyOrder => ({
 const MyOrdersPage = () => {
   const [items, setItems] = useState<MyOrder[]>([]);
   const [total, setTotal] = useState(0);
+  const [summary, setSummary] = useState({ paidCount: 0, purchasedCount: 0, paidTotalFen: 0 });
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("");
   const [keyword, setKeyword] = useState("");
@@ -44,6 +45,11 @@ const MyOrdersPage = () => {
           if (signal?.aborted) return;
           setItems(resp.items ?? []);
           setTotal(resp.total ?? 0);
+          setSummary({
+            paidCount: resp.paidCount ?? 0,
+            purchasedCount: resp.purchasedCount ?? 0,
+            paidTotalFen: resp.paidTotalFen ?? 0
+          });
         })
         .catch(() => {
           if (!signal?.aborted) setError("加载订单列表失败，请稍后重试");
@@ -127,6 +133,21 @@ const MyOrdersPage = () => {
             逛逛知识广场
           </Link>
         </header>
+
+        <div className={styles.stats}>
+          <div className={styles.statCard}>
+            <span className={styles.statLabel}>已支付金额</span>
+            <strong className={styles.statValue}>{formatFen(summary.paidTotalFen)}</strong>
+          </div>
+          <div className={styles.statCard}>
+            <span className={styles.statLabel}>已购买知文</span>
+            <strong className={styles.statValue}>{summary.purchasedCount} 篇</strong>
+          </div>
+          <div className={styles.statCard}>
+            <span className={styles.statLabel}>已支付订单</span>
+            <strong className={styles.statValue}>{summary.paidCount} 笔</strong>
+          </div>
+        </div>
 
         <div className={styles.filters}>
           <label className={styles.field}>

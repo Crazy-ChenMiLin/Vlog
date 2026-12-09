@@ -84,10 +84,10 @@ class MyApplicationsServiceTest {
     @Test
     void myWorksMarksEligibilityAndLabels() {
         when(market.listMyWorks(7L)).thenReturn(List.of(
-                new MarketRepository.MyWork(1L, "调度算法", "public", now, null, null, null, null, null, null),
-                new MarketRepository.MyWork(2L, "RAG", "public", now, 9L, "UNLISTED", null, "PENDING_APPROVAL", null, 990L),
-                new MarketRepository.MyWork(3L, "LRU", "public", now, 10L, "UNLISTED", null, "REJECTED", "价格过高", 1290L),
-                new MarketRepository.MyWork(4L, "JVM", "public", now, 11L, "ON_SALE", 1500L, "APPROVED", null, 1500L)));
+                new MarketRepository.MyWork(1L, "调度算法", "public", now, null, null, null, null, null, null, 0L, 0L),
+                new MarketRepository.MyWork(2L, "RAG", "public", now, 9L, "UNLISTED", null, "PENDING_APPROVAL", null, 990L, 0L, 0L),
+                new MarketRepository.MyWork(3L, "LRU", "public", now, 10L, "UNLISTED", null, "REJECTED", "价格过高", 1290L, 0L, 0L),
+                new MarketRepository.MyWork(4L, "JVM", "public", now, 11L, "ON_SALE", 1500L, "APPROVED", null, 1500L, 3L, 4500L)));
 
         var works = service.myWorks(7L);
 

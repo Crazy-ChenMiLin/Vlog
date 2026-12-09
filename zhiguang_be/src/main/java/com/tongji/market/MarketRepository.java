@@ -33,7 +33,8 @@ public class MarketRepository {
 
     public record MyWork(long postId, String title, String visible, LocalDateTime publishTime,
                          Long listingId, String listingStatus, Long priceFen,
-                         String approvalStatus, String rejectReason, Long requestedPriceFen) {}
+                         String approvalStatus, String rejectReason, Long requestedPriceFen,
+                         long soldCount, long revenueFen) {}
 
     public record Notice(String id, String postId, String title, String event, String remark) {}
 
@@ -280,6 +281,18 @@ public class MarketRepository {
     /**
      * 我的购买（订单列表）：按买家维度聚合订单 + 商品 + 知文标题 + 作者昵称 + 阅读权益，支持按订单状态与标题/订单号筛选。
      */
+    public record OrderStats(long totalCount, long paidCount, long purchasedCount, long paidTotalFen) {}
+
+    OrderStats orderStats(long buyerId) {
+        return jdbc.sql("""
+                SELECT COUNT(*) AS total_count,
+                       COALESCE(SUM(CASE WHEN status = 'PAID' THEN 1 ELSE 0 END), 0) AS paid_count,
+                       COUNT(DISTINCT CASE WHEN status = 'PAID' THEN listing_id END) AS purchased_count,
+                       COALESCE(SUM(CASE WHEN status = 'PAID' THEN amount_fen ELSE 0 END), 0) AS paid_total_fen
+                  FROM market_listing_order_line WHERE buyer_id = ?
+                """).param(buyerId).query(OrderStats.class).single();
+    }
+
     List<MyOrder> listMyOrders(long buyerId, String status, String keyword, int limit, int offset) {
         StringBuilder sql = new StringBuilder("""
                 SELECT o.id, o.order_no, o.listing_id, l.post_id, p.title,
@@ -334,11 +347,16 @@ public class MarketRepository {
         return jdbc.sql("""
                 SELECT p.id AS post_id, p.title, p.visible, p.publish_time,
                        l.id AS listing_id, l.status AS listing_status, l.price_fen,
-                       a.status AS approval_status, a.reject_reason, a.requested_price_fen
+                       a.status AS approval_status, a.reject_reason, a.requested_price_fen,
+                       COALESCE(s.sold_count, 0) AS sold_count,
+                       COALESCE(s.revenue_fen, 0) AS revenue_fen
                   FROM know_posts p
                   LEFT JOIN market_listing l ON l.post_id = p.id
                   LEFT JOIN market_listing_apply_line a
                          ON a.id = (SELECT MAX(a2.id) FROM market_listing_apply_line a2 WHERE a2.listing_id = l.id)
+                  LEFT JOIN (SELECT listing_id, COUNT(*) AS sold_count, COALESCE(SUM(amount_fen), 0) AS revenue_fen
+                               FROM market_listing_order_line WHERE status = 'PAID' GROUP BY listing_id) s
+                         ON s.listing_id = l.id
                  WHERE p.creator_id = :creator AND p.status = 'published'
                  ORDER BY COALESCE(p.publish_time, p.create_time) DESC, p.id DESC
                  LIMIT :limit OFFSET :offset
