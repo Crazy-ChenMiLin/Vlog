@@ -3,7 +3,24 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 
-const fail = (msg) => {
+const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+let summaryWritten = false;
+const fence = (text) =>
+  "```text\n" + String(text).replace(/```/g, "` ` `") + "\n```";
+const writeSummary = (markdown) => {
+  if (!markdown || summaryWritten) return;
+  summaryWritten = true;
+  if (!summaryPath) return;
+  try {
+    appendFileSync(summaryPath, markdown.endsWith("\n") ? markdown : `${markdown}\n`);
+  } catch {
+    // 摘要写失败不应掩盖真正的审批结果
+  }
+};
+const defaultErrorSummary = (msg) =>
+  `## AI 审批：失败（阻止部署）\n\n${fence(msg)}\n`;
+const fail = (msg, summaryMarkdown) => {
+  writeSummary(summaryMarkdown ?? defaultErrorSummary(msg));
   console.error(`::error::${msg}`);
   process.exit(1);
 };
@@ -67,7 +84,11 @@ let cfg;
 try {
   cfg = await loadConfig();
 } catch (error) {
-  fail(`AI 审批配置读取失败（${String(error?.message ?? error).slice(0, 200)}），强制门禁阻止部署`);
+  const message = String(error?.message ?? error).slice(0, 300);
+  fail(
+    `AI 审批配置读取失败（${message}），强制门禁阻止部署`,
+    `## AI 审批：配置读取失败（阻止部署）\n\n${fence(message)}\n`
+  );
 }
 const baseUrl = String(cfg["base-url"] || cfg.baseUrl || "").replace(/\/+$/, "");
 const apiKey = cfg["api-key"] || cfg.apiKey;
@@ -88,6 +109,7 @@ try {
   fail(`git diff 失败：${String(e.message).slice(0, 300)}`);
 }
 if (!diff.trim()) {
+  writeSummary("## AI 审批：跳过（无代码改动）\n\n本次提交没有代码改动。\n");
   log("本次提交没有代码改动，放行。");
   process.exit(0);
 }
@@ -96,6 +118,7 @@ const MAX_DIFF = 60000;
 if (diff.length > MAX_DIFF) diff = diff.slice(0, MAX_DIFF) + "\n...[diff 过长已截断]";
 
 // ---------- 3. 调大模型 ----------
+const startedAt = Date.now();
 log(`调用 ${model} @ ${baseUrl} 审批 ${diff.length} 字符的 diff（超时 ${Math.round(LLM_TIMEOUT_MS / 1000)}s）`);
 let llmRes;
 try {
@@ -119,21 +142,77 @@ try {
   })
   }, LLM_TIMEOUT_MS);
 } catch (error) {
-  fail(`AI 审批调用失败（${String(error?.message ?? error).slice(0, 200)}），强制门禁阻止部署`);
+  const messageText = String(error?.message ?? error).slice(0, 300);
+  const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
+  fail(
+    `AI 审批调用失败（${messageText}），强制门禁阻止部署`,
+    [
+      "## AI 审批：调用失败（阻止部署）",
+      "",
+      `- 模型：\`${model}\``,
+      `- 接口：\`${baseUrl}\``,
+      `- diff：${diff.length} 字符`,
+      `- 耗时：${elapsed}s`,
+      "",
+      fence(messageText),
+      ""
+    ].join("\n")
+  );
 }
 if (!llmRes.ok) {
-  fail(`LLM 返回 HTTP ${llmRes.status}，强制门禁阻止部署`);
+  const errorBody = await llmRes.text().catch(() => "");
+  fail(
+    `LLM 返回 HTTP ${llmRes.status}，强制门禁阻止部署`,
+    [
+      `## AI 审批：HTTP ${llmRes.status}（阻止部署）`,
+      "",
+      `- 模型：\`${model}\``,
+      `- 接口：\`${baseUrl}\``,
+      `- diff：${diff.length} 字符`,
+      "",
+      "### 响应体",
+      "",
+      fence(errorBody.slice(0, 2000)),
+      ""
+    ].join("\n")
+  );
 }
+const rawBody = await llmRes.text().catch(() => "");
 let data;
 try {
-  data = await llmRes.json();
+  data = JSON.parse(rawBody);
 } catch (error) {
-  fail(`LLM 返回内容不是 JSON（${String(error?.message ?? error).slice(0, 200)}），强制门禁阻止部署`);
+  const messageText = String(error?.message ?? error).slice(0, 300);
+  fail(
+    `LLM 返回内容不是 JSON（${messageText}），强制门禁阻止部署`,
+    [
+      "## AI 审批：响应不是 JSON（阻止部署）",
+      "",
+      `- 模型：\`${model}\``,
+      `- 接口：\`${baseUrl}\``,
+      "",
+      "### 原始响应",
+      "",
+      fence(rawBody.slice(0, 2000)),
+      ""
+    ].join("\n")
+  );
 }
+const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
 const choice = data.choices?.[0];
 const message = choice?.message;
 const rawContent = message?.content;
 const verdict = typeof rawContent === "string" ? rawContent.trim() : "";
+const metaLines = [
+  `- 模型：\`${model}\``,
+  `- 接口：\`${baseUrl}\``,
+  `- diff：${diff.length} 字符`,
+  `- 耗时：${elapsed}s`,
+  `- 超时：${Math.round(LLM_TIMEOUT_MS / 1000)}s`,
+  `- finish_reason：${choice?.finish_reason ?? "—"}`,
+  `- usage：\`${JSON.stringify(data.usage ?? {})}\``
+].join("\n");
+
 if (!verdict) {
   const diagnostic = {
     finish_reason: choice?.finish_reason ?? null,
@@ -142,22 +221,75 @@ if (!verdict) {
     content_length: typeof rawContent === "string" ? rawContent.length : null,
     reasoning_length:
       typeof message?.reasoning_content === "string" ? message.reasoning_content.length : null,
-    usage: data.usage ?? null,
-    response_preview: JSON.stringify(data).slice(0, 400)
+    usage: data.usage ?? null
   };
-  fail(`模型没有返回审批结论；诊断：${JSON.stringify(diagnostic)}`);
+  log("AI 响应诊断：");
+  log(JSON.stringify(diagnostic, null, 2));
+  fail(
+    `模型没有返回审批结论；诊断：${JSON.stringify(diagnostic)}`,
+    [
+      "## AI 审批：未获得结论（阻止部署）",
+      "",
+      metaLines,
+      "",
+      "### 响应诊断",
+      "",
+      fence(JSON.stringify(diagnostic, null, 2)),
+      "",
+      "### 响应预览",
+      "",
+      fence(JSON.stringify(data).slice(0, 2000)),
+      ""
+    ].join("\n")
+  );
 }
 
-// ---------- 4. 判定并写摘要 ----------
-const summary = process.env.GITHUB_STEP_SUMMARY;
-if (summary) {
-  appendFileSync(summary, `## AI 审批结果\n\n\`\`\`\n${verdict}\n\`\`\`\n\n`);
-}
+log("AI 原始回复：");
+log(verdict);
+
 const headLines = verdict.split("\n").slice(0, 8).join("\n").toUpperCase();
 if (/\bREJECT\b/.test(headLines)) {
-  fail("AI 审批结论为 REJECT，阻止部署。详见 Job Summary。");
+  fail(
+    "AI 审批结论为 REJECT，阻止部署。详见 Job Summary。",
+    [
+      "## AI 审批：REJECT（阻止部署）",
+      "",
+      metaLines,
+      "",
+      "### AI 回复",
+      "",
+      fence(verdict),
+      ""
+    ].join("\n")
+  );
 }
 if (!/\bAPPROVE\b/.test(headLines)) {
-  fail("无法从模型输出中识别 APPROVE/REJECT，保守起见阻止部署。");
+  fail(
+    "无法从模型输出中识别 APPROVE/REJECT，保守起见阻止部署。",
+    [
+      "## AI 审批：未识别结论（阻止部署）",
+      "",
+      metaLines,
+      "",
+      "### AI 回复",
+      "",
+      fence(verdict),
+      ""
+    ].join("\n")
+  );
 }
+
+writeSummary(
+  [
+    "## AI 审批：APPROVE ✅",
+    "",
+    metaLines,
+    "",
+    "### AI 回复",
+    "",
+    fence(verdict),
+    ""
+  ].join("\n")
+);
+log(`::notice::AI 审批结论：APPROVE（模型 ${model}，耗时 ${elapsed}s）`);
 log("AI 审批结论为 APPROVE，放行部署。");
