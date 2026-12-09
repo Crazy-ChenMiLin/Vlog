@@ -992,15 +992,23 @@
 .ragClose {
   display: inline-flex;
   align-items: center;
-  margin-left: auto;
-  min-height: 32px;
-  padding: 4px 10px;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  margin-left: 2px;
+  padding: 0;
   border: 0;
-  border-radius: 999px;
-  background: rgba(195, 95, 47, 0.1);
-  color: #8a4a24;
-  font-size: 12px;
+  border-radius: 8px;
+  background: transparent;
+  color: #6f3a1b;
   cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ragClose:hover {
+  background: rgba(195, 95, 47, 0.1);
+  color: #6f3a1b;
 }
 
 .ragFab {

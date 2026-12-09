@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import AppLayout from "@/components/layout/AppLayout";
 import Tag from "@/components/common/Tag";
-import { ArrowRightIcon, SparkIcon } from "@/components/icons/Icon";
+import { ArrowRightIcon, MinimizeIcon, SparkIcon } from "@/components/icons/Icon";
 import AuthStatus from "@/features/auth/AuthStatus";
 import styles from "./CourseDetailPage.module.css";
 import { knowpostService } from "@/services/knowpostService";
@@ -605,8 +605,9 @@ const CourseDetailPage = () => {
                     className={styles.ragClose}
                     onClick={() => setRagOpen(false)}
                     aria-label="收起问答面板"
+                    title="收起"
                   >
-                    收起
+                    <MinimizeIcon width={18} height={18} strokeWidth={2} />
                   </button>
                 </div>
 
