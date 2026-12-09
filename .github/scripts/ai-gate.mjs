@@ -142,7 +142,8 @@ try {
   body: JSON.stringify({
     model,
     temperature: 0.1,
-    max_tokens: 4096,
+    // 推理模型会先输出 reasoning_content；4096 可能全被推理占用，content 为空
+    max_tokens: 8192,
     messages: [
       {
         role: "system",
