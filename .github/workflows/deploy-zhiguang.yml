@@ -326,9 +326,9 @@ jobs:
           NACOS_DATA_ID: zhiguang-ai-review.json
           NACOS_USERNAME: ${{ secrets.NACOS_USERNAME }}
           NACOS_PASSWORD: ${{ secrets.NACOS_PASSWORD }}
+          AI_GATE_TIMEOUT_MS: "120000"
           BASE_SHA: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: node .github/scripts/ai-gate.mjs
 
   cd-backend:

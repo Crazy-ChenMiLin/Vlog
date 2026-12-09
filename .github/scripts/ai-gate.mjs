@@ -8,9 +8,13 @@ const fail = (msg) => {
   process.exit(1);
 };
 // 任何外部请求都必须有超时，否则网络不通时会把整条流水线拖到 job 超时
-const TIMEOUT_MS = Number(process.env.AI_GATE_TIMEOUT_MS || 20_000);
-const fetchWithTimeout = (url, opts = {}) =>
-  fetch(url, { ...opts, signal: AbortSignal.timeout(TIMEOUT_MS) });
+// 配置读取走内网 Nacos，15s 足够；模型生成给更长的预算，free 模型排队/长 diff 时 20s 很容易超时
+const CONFIG_TIMEOUT_MS = 15_000;
+const configuredTimeout = Number(process.env.AI_GATE_TIMEOUT_MS);
+const LLM_TIMEOUT_MS =
+  Number.isFinite(configuredTimeout) && configuredTimeout > 0 ? configuredTimeout : 120_000;
+const fetchWithTimeout = (url, opts = {}, timeoutMs = CONFIG_TIMEOUT_MS) =>
+  fetch(url, { ...opts, signal: AbortSignal.timeout(timeoutMs) });
 const log = (msg) => console.log(msg);
 
 // ---------- 1. 读取配置 ----------
@@ -59,23 +63,11 @@ const loadConfig = async () => {
   fail(`在所有候选命名空间（${candidates.join(", ")}）都读不到 ${group}/${dataId}`);
 };
 
-// 显式跳过：提交信息带 [skip-ai-gate] 时放行（用于紧急修复或门禁自身的改动，留痕可审计）
-if ((process.env.COMMIT_MESSAGE || "").includes("[skip-ai-gate]")) {
-  log("提交信息包含 [skip-ai-gate]，本次跳过 AI 审批。");
-  process.exit(0);
-}
-
 let cfg;
 try {
   cfg = await loadConfig();
 } catch (error) {
-  // 门禁是辅助手段：配置/网络不可用时不应阻断正常部署
-  console.error(`::warning::AI 审批配置读取失败（${String(error?.message ?? error).slice(0, 200)}），本次跳过门禁并放行`);
-  process.exit(0);
-}
-if (String(cfg.enabled ?? true).toLowerCase() === "false") {
-  log("AI 审批已禁用（enabled=false），放行。");
-  process.exit(0);
+  fail(`AI 审批配置读取失败（${String(error?.message ?? error).slice(0, 200)}），强制门禁阻止部署`);
 }
 const baseUrl = String(cfg["base-url"] || cfg.baseUrl || "").replace(/\/+$/, "");
 const apiKey = cfg["api-key"] || cfg.apiKey;
@@ -99,21 +91,12 @@ if (!diff.trim()) {
   log("本次提交没有代码改动，放行。");
   process.exit(0);
 }
-// 门禁自身（.github/**）的改动直接跳过：否则门禁无法自我修复，且这类改动不含业务代码
-const changedFiles = diff.split("\n").filter(l => l.startsWith("diff --git ")).map(l => {
-  const m = l.match(/^diff --git a\/(.+?) b\//);
-  return m ? m[1] : "";
-}).filter(Boolean);
-if (changedFiles.length > 0 && changedFiles.every(f => f.startsWith(".github/"))) {
-  log(`本次只改动 .github/（${changedFiles.length} 个文件），跳过 AI 审批。`);
-  process.exit(0);
-}
 
 const MAX_DIFF = 60000;
 if (diff.length > MAX_DIFF) diff = diff.slice(0, MAX_DIFF) + "\n...[diff 过长已截断]";
 
 // ---------- 3. 调大模型 ----------
-log(`调用 ${model} @ ${baseUrl} 审批 ${diff.length} 字符的 diff`);
+log(`调用 ${model} @ ${baseUrl} 审批 ${diff.length} 字符的 diff（超时 ${Math.round(LLM_TIMEOUT_MS / 1000)}s）`);
 let llmRes;
 try {
   llmRes = await fetchWithTimeout(`${baseUrl}/chat/completions`, {
@@ -122,7 +105,7 @@ try {
   body: JSON.stringify({
     model,
     temperature: 0.1,
-    max_tokens: 4096,
+    max_tokens: 1024,
     messages: [
       {
         role: "system",
@@ -134,21 +117,18 @@ try {
       { role: "user", content: `请审批以下改动：\n\n${diff}` }
     ]
   })
-  });
+  }, LLM_TIMEOUT_MS);
 } catch (error) {
-  console.error(`::warning::AI 审批调用失败（${String(error?.message ?? error).slice(0, 200)}），本次跳过门禁并放行`);
-  process.exit(0);
+  fail(`AI 审批调用失败（${String(error?.message ?? error).slice(0, 200)}），强制门禁阻止部署`);
 }
 if (!llmRes.ok) {
-  console.error(`::warning::LLM 返回 HTTP ${llmRes.status}，本次跳过门禁并放行`);
-  process.exit(0);
+  fail(`LLM 返回 HTTP ${llmRes.status}，强制门禁阻止部署`);
 }
 let data;
 try {
   data = await llmRes.json();
 } catch (error) {
-  console.error(`::warning::LLM 返回内容不是 JSON（${String(error?.message ?? error).slice(0, 200)}），本次跳过门禁并放行`);
-  process.exit(0);
+  fail(`LLM 返回内容不是 JSON（${String(error?.message ?? error).slice(0, 200)}），强制门禁阻止部署`);
 }
 const verdict = data.choices?.[0]?.message?.content?.trim();
 if (!verdict) fail("模型没有返回审批结论");
