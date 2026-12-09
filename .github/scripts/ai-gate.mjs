@@ -99,6 +99,20 @@ if (!baseUrl || !apiKey || !model) fail("配置缺少 base-url / api-key / model
 let before = process.env.BASE_SHA || "";
 const head = process.env.HEAD_SHA || "HEAD";
 if (!before || /^0+$/.test(before)) before = "HEAD~1";
+// checkout 只拉最近两个提交；多提交推送时基准提交可能不在本地，单独拉一次，避免 fetch-depth: 0 全量拉取拖死 job。
+try {
+  execFileSync("git", ["cat-file", "-e", `${before}^{commit}`], { stdio: "ignore" });
+} catch {
+  if (!/^[0-9a-f]{7,40}$/i.test(before)) {
+    fail(`找不到基准提交 ${before}，无法生成审批 diff`);
+  }
+  log(`本地缺少基准提交 ${before}，单独拉取该提交`);
+  try {
+    execFileSync("git", ["fetch", "--no-tags", "--depth=1", "origin", before], { stdio: "inherit" });
+  } catch (error) {
+    fail(`拉取基准提交 ${before} 失败：${String(error?.message ?? error).slice(0, 300)}`);
+  }
+}
 let diff;
 try {
   diff = execFileSync("git", ["diff", `${before}..${head}`], {
