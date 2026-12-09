@@ -447,38 +447,38 @@ const ApplyPage = () => {
 
           {!loadError && !loading && total > 0 ? (
             <div className={styles.pager}>
-              <span className={styles.total}>共 {total} 篇</span>
-              {totalPages > 1 ? (
-                <div className={styles.pagerButtons}>
+              <span className={styles.total}>
+                共 {total} 篇 · 每页 {PAGE_SIZE} 篇 · 第 {page} / {totalPages} 页
+              </span>
+              <div className={styles.pagerButtons}>
+                <button
+                  type="button"
+                  className={styles.pageButton}
+                  disabled={page <= 1}
+                  onClick={() => setPage(current => Math.max(1, current - 1))}
+                >
+                  上一页
+                </button>
+                {pageItems.map(item => (
                   <button
+                    key={item}
                     type="button"
-                    className={styles.pageButton}
-                    disabled={page <= 1}
-                    onClick={() => setPage(current => Math.max(1, current - 1))}
+                    className={clsx(styles.pageButton, item === page && styles.pageActive)}
+                    aria-current={item === page ? "page" : undefined}
+                    onClick={() => setPage(item)}
                   >
-                    上一页
+                    {item}
                   </button>
-                  {pageItems.map(item => (
-                    <button
-                      key={item}
-                      type="button"
-                      className={clsx(styles.pageButton, item === page && styles.pageActive)}
-                      aria-current={item === page ? "page" : undefined}
-                      onClick={() => setPage(item)}
-                    >
-                      {item}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className={styles.pageButton}
-                    disabled={page >= totalPages}
-                    onClick={() => setPage(current => Math.min(totalPages, current + 1))}
-                  >
-                    下一页
-                  </button>
-                </div>
-              ) : null}
+                ))}
+                <button
+                  type="button"
+                  className={styles.pageButton}
+                  disabled={page >= totalPages}
+                  onClick={() => setPage(current => Math.min(totalPages, current + 1))}
+                >
+                  下一页
+                </button>
+              </div>
             </div>
           ) : null}
         </section>
