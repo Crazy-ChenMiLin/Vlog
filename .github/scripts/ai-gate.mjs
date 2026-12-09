@@ -105,7 +105,7 @@ try {
   body: JSON.stringify({
     model,
     temperature: 0.1,
-    max_tokens: 1024,
+    max_tokens: 4096,
     messages: [
       {
         role: "system",
@@ -130,8 +130,23 @@ try {
 } catch (error) {
   fail(`LLM 返回内容不是 JSON（${String(error?.message ?? error).slice(0, 200)}），强制门禁阻止部署`);
 }
-const verdict = data.choices?.[0]?.message?.content?.trim();
-if (!verdict) fail("模型没有返回审批结论");
+const choice = data.choices?.[0];
+const message = choice?.message;
+const rawContent = message?.content;
+const verdict = typeof rawContent === "string" ? rawContent.trim() : "";
+if (!verdict) {
+  const diagnostic = {
+    finish_reason: choice?.finish_reason ?? null,
+    message_keys: message && typeof message === "object" ? Object.keys(message) : null,
+    content_type: typeof rawContent,
+    content_length: typeof rawContent === "string" ? rawContent.length : null,
+    reasoning_length:
+      typeof message?.reasoning_content === "string" ? message.reasoning_content.length : null,
+    usage: data.usage ?? null,
+    response_preview: JSON.stringify(data).slice(0, 400)
+  };
+  fail(`模型没有返回审批结论；诊断：${JSON.stringify(diagnostic)}`);
+}
 
 // ---------- 4. 判定并写摘要 ----------
 const summary = process.env.GITHUB_STEP_SUMMARY;
