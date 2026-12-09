@@ -61,7 +61,7 @@
 }
 
 .title {
-  max-width: 26em;
+  max-width: 700px;
   font-family: var(--font-display);
   font-size: clamp(28px, 2.6vw, 38px);
   line-height: 1.28;
@@ -79,6 +79,7 @@
 }
 
 .byline {
+  max-width: 700px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -157,6 +158,7 @@
 }
 
 .tagList {
+  max-width: 700px;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -166,6 +168,7 @@
 
 .imageRow {
   display: flex;
+  max-width: 700px;
   gap: 12px;
   align-items: stretch;
 }
@@ -234,19 +237,15 @@
 /* ===== 正文 + 问答两栏 ===== */
 
 .contentRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  grid-template-areas:
-    "article rag"
-    "comments rag";
-  column-gap: 40px;
-  row-gap: 26px;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
 }
 
 .contentMain {
   grid-area: article;
   min-width: 0;
+  max-width: 700px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -423,25 +422,52 @@
 /* ===== AI 问答面板 ===== */
 
 .ragPanel {
-  grid-area: rag;
-  position: sticky;
-  top: 20px;
-  align-self: start;
+  position: fixed;
+  top: 96px;
+  right: max(20px, calc((100vw - 1480px) / 2 + 34px));
+  z-index: 60;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  width: 360px;
+  max-height: calc(100vh - 120px);
   padding: 18px;
   border-radius: 22px;
   border: 1px solid rgba(195, 95, 47, 0.14);
   background:
     radial-gradient(120% 80% at 100% 0%, rgba(213, 109, 58, 0.09) 0%, transparent 60%),
     linear-gradient(180deg, #fffaf2 0%, #f8f0e4 100%);
+  box-shadow: 0 24px 60px rgba(44, 39, 33, 0.18);
+  overflow: hidden;
+  animation: ragPanelIn 0.18s ease-out;
+}
+
+@keyframes ragPanelIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .ragHeader {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
+}
+
+.ragBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
 .ragIcon {
@@ -738,6 +764,7 @@
 .commentsSection {
   grid-area: comments;
   min-width: 0;
+  max-width: 700px;
   padding-top: 24px;
   border-top: 1px solid var(--color-border-soft);
 }
@@ -961,7 +988,7 @@
 }
 
 .ragClose {
-  display: none;
+  display: inline-flex;
   align-items: center;
   margin-left: auto;
   min-height: 32px;
@@ -975,10 +1002,11 @@
 }
 
 .ragFab {
-  display: none;
+  display: inline-flex;
   position: fixed;
-  right: 14px;
-  bottom: 78px;
+  top: 96px;
+  right: max(20px, calc((100vw - 1480px) / 2 + 34px));
+  bottom: auto;
   z-index: 61;
   align-items: center;
   gap: 6px;
@@ -993,14 +1021,14 @@
   cursor: pointer;
 }
 
+.ragPanel.ragHidden,
+.ragFab.ragHidden {
+  display: none;
+}
+
 /* ===== 响应式 ===== */
 
 @media (max-width: 1180px) {
-  .contentRow {
-    grid-template-columns: minmax(0, 1fr) 320px;
-    column-gap: 28px;
-  }
-
   .detailCard {
     padding: 34px 34px 30px;
   }
@@ -1008,36 +1036,26 @@
 
 @media (max-width: 980px) {
   .contentRow {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      "article"
-      "comments";
-    row-gap: 22px;
+    gap: 22px;
   }
 
-  /* 移动端：问答面板脱离文档流，固定在右下角悬浮，不占正文高度 */
+  /* 窄屏：问答面板固定在右下角，不占正文高度 */
   .ragPanel {
-    position: fixed;
+    top: auto;
     right: 12px;
     bottom: 86px;
     width: min(92vw, 380px);
     max-height: 62vh;
-    overflow-y: auto;
+    overflow: hidden;
     z-index: 60;
     box-shadow: 0 18px 48px rgba(44, 39, 33, 0.22);
     -webkit-overflow-scrolling: touch;
   }
 
-  .ragHidden {
-    display: none;
-  }
-
-  .ragClose {
-    display: inline-flex;
-  }
-
   .ragFab {
-    display: inline-flex;
+    top: auto;
+    right: 12px;
+    bottom: 86px;
   }
 
   .ragAnswer {
@@ -1142,7 +1160,8 @@
   .skeletonAvatar,
   .skeletonLine,
   .typing span,
-  .caret {
+  .caret,
+  .ragPanel {
     animation: none;
   }
 }

@@ -112,7 +112,9 @@ const CourseDetailPage = () => {
 
   const [ragQuestion, setRagQuestion] = useState("");
   const [ragValidationError, setRagValidationError] = useState<string | null>(null);
-  const [ragOpen, setRagOpen] = useState(true);
+  const [ragOpen, setRagOpen] = useState(() =>
+    typeof window === "undefined" ? true : !window.matchMedia("(max-width: 1400px)").matches
+  );
   const ragTopK = 5;
   const {
     answer: ragAnswer,
@@ -608,6 +610,7 @@ const CourseDetailPage = () => {
                   </button>
                 </div>
 
+                <div className={styles.ragBody}>
                 {!canAsk ? (
                   <div className={styles.ragLocked}>
                     <p>
@@ -700,6 +703,7 @@ const CourseDetailPage = () => {
                     ) : null}
                   </>
                 )}
+                </div>
               </aside>}
 
               {!locked && <button
