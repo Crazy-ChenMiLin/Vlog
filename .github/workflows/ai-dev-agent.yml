@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: ai-dev-issue-${{ github.event.issue.number }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   develop:
@@ -64,3 +64,4 @@ jobs:
           NACOS_DATA_ID: zhiguang-ai-review.json
           AI_DEV_TIMEOUT_MS: "120000"
         run: node .github/scripts/ai-dev-agent.mjs
+
