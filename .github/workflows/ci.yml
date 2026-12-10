@@ -20,6 +20,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 自托管 runner 复用 node_modules / 浏览器 / 缓存，避免每次清理后重新下载
+          clean: false
 
       - name: Run backend tests (Maven in Docker)
         env:
@@ -27,7 +30,8 @@ jobs:
         run: |
           echo "$SUDO_PASSWORD" | sudo -S true
           mkdir -p "$HOME/.m2-cache"
-          sudo docker run --rm \
+          # 复用 runner 上已有的镜像，不重新拉取
+          sudo docker run --rm --pull=never \
             --user "$(id -u):$(id -g)" \
             -e HOME=/tmp \
             -v "$PWD":/repo -w /repo/zhiguang_be \
@@ -41,11 +45,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 自托管 runner 复用 node_modules / 浏览器 / 缓存，避免每次清理后重新下载
+          clean: false
 
       # 自托管 runner 已缓存 Node 20；直接用本地缓存，避免 codeload 下载超时
       - name: Set up Node
         run: |
-          NODE_BIN=$(find "$RUNNER_WORKSPACE/../_tool/node" -maxdepth 3 -type d -path '*/x64/bin' 2>/dev/null | head -1)
+          NODE_BIN=$(find "$RUNNER_WORKSPACE/_tool/node" -maxdepth 3 -type d -path '*/x64/bin' 2>/dev/null | head -1)
           if [ -z "$NODE_BIN" ] && command -v node >/dev/null 2>&1; then
             NODE_BIN=$(dirname "$(command -v node)")
           fi
@@ -55,7 +62,7 @@ jobs:
 
       - name: Install dependencies
         working-directory: zhiguang_fe/zhiguang_fe-main
-        run: npm ci
+        run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: Typecheck
         working-directory: zhiguang_fe/zhiguang_fe-main
@@ -78,10 +85,13 @@ jobs:
     needs: ci-frontend
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 自托管 runner 复用 node_modules / 浏览器 / 缓存，避免每次清理后重新下载
+          clean: false
 
       - name: Set up Node
         run: |
-          NODE_BIN=$(find "$RUNNER_WORKSPACE/../_tool/node" -maxdepth 3 -type d -path '*/x64/bin' 2>/dev/null | head -1)
+          NODE_BIN=$(find "$RUNNER_WORKSPACE/_tool/node" -maxdepth 3 -type d -path '*/x64/bin' 2>/dev/null | head -1)
           if [ -z "$NODE_BIN" ] && command -v node >/dev/null 2>&1; then
             NODE_BIN=$(dirname "$(command -v node)")
           fi
@@ -91,7 +101,7 @@ jobs:
 
       - name: Install app dependencies
         working-directory: zhiguang_fe/zhiguang_fe-main
-        run: npm ci
+        run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: Start dev server (proxy to local backend)
         working-directory: zhiguang_fe/zhiguang_fe-main

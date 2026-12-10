@@ -47,7 +47,7 @@ jobs:
       - name: Set up Node
         # 自托管 runner 已缓存 Node 20；直接用本地缓存，避免 codeload 下载超时
         run: |
-          NODE_BIN=$(find "$RUNNER_WORKSPACE/../_tool/node" -maxdepth 3 -type d -path '*/x64/bin' 2>/dev/null | head -1)
+          NODE_BIN=$(find "$RUNNER_WORKSPACE/_tool/node" -maxdepth 3 -type d -path '*/x64/bin' 2>/dev/null | head -1)
           if [ -z "$NODE_BIN" ] && command -v node >/dev/null 2>&1; then
             NODE_BIN=$(dirname "$(command -v node)")
           fi
