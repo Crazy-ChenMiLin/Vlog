@@ -147,16 +147,22 @@ const loadAiConfig = async () => {
 
 const parseJsonObject = (text) => {
   if (!text) return null;
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) return null;
-  try {
-    return JSON.parse(match[0]);
-  } catch {
-    return null;
+  const start = text.indexOf("{");
+  if (start < 0) return null;
+  let end = text.lastIndexOf("}");
+  while (end > start) {
+    try {
+      const parsed = JSON.parse(text.slice(start, end + 1));
+      if (parsed && typeof parsed === "object") return parsed;
+    } catch {
+      // try a shorter candidate
+    }
+    end = text.lastIndexOf("}", end - 1);
   }
+  return null;
 };
 
-const callAi = async (aiConfig, messages, timeoutMs = Number(process.env.AI_DEV_TIMEOUT_MS || 120000)) => {
+const callAi = async (aiConfig, messages, timeoutMs = Number(process.env.AI_DEV_TIMEOUT_MS || 180000)) => {
   const response = await fetch(`${aiConfig.baseUrl}/chat/completions`, {
     method: "POST",
     headers: {
@@ -166,14 +172,16 @@ const callAi = async (aiConfig, messages, timeoutMs = Number(process.env.AI_DEV_
     body: JSON.stringify({
       model: aiConfig.model,
       temperature: 0.1,
-      max_tokens: 8192,
+      max_tokens: 16384,
       messages
     }),
     signal: AbortSignal.timeout(timeoutMs)
   });
   if (!response.ok) throw new Error(`AI HTTP ${response.status}`);
   const data = await response.json();
-  return data.choices?.[0]?.message?.content?.trim() ?? "";
+  const content = data.choices?.[0]?.message?.content?.trim() ?? "";
+  console.log(`ai response length=${content.length} finish=${data.choices?.[0]?.finish_reason ?? "?"}`);
+  return content;
 };
 
 const selectFiles = async (aiConfig, issueText, fileList) => {
@@ -195,9 +203,9 @@ const selectFiles = async (aiConfig, issueText, fileList) => {
 };
 
 const proposeEdits = async (aiConfig, issueText, selectedFiles) => {
-  const fileBlocks = selectedFiles.map((file) => {
+  const fileBlocks = selectedFiles.slice(0, 2).map((file) => {
     const exists = existsSync(file.path);
-    const body = exists ? readFileSync(file.path, "utf8").slice(0, 16000) : "[新文件，当前不存在]";
+    const body = exists ? readFileSync(file.path, "utf8").slice(0, 24000) : "[新文件，当前不存在]";
     return `===== ${file.path} =====\n${body}`;
   });
   const content = await callAi(aiConfig, [
@@ -208,35 +216,49 @@ const proposeEdits = async (aiConfig, issueText, selectedFiles) => {
         "只输出 JSON：{\"summary\":\"简短说明\",\"edits\":[...]}。" +
         "每个 edit 二选一：{\"path\":\"...\",\"find\":\"精确且唯一的旧文本\",\"replace\":\"新文本\"} 或 " +
         "{\"path\":\"新文件路径\",\"content\":\"完整内容\"}。" +
-        "最多 6 个 edit；find 必须在文件中恰好出现一次；不要改 .github、依赖、配置、锁文件。"
+        "最多 3 个 edit；find 必须在文件中恰好出现一次；不要改 .github、依赖、配置、锁文件。"
     },
     {
       role: "user",
       content: `Issue:\n${issueText}\n\n待修改文件：\n\n${fileBlocks.join("\n\n")}`
     }
   ]);
-  return parseJsonObject(content);
+  const parsed = parseJsonObject(content);
+  if (!parsed) {
+    console.warn(`AI edits 解析失败，content preview=${sanitize(content, 500)}`);
+  } else {
+    console.log(`AI edits preview=${sanitize(JSON.stringify(parsed), 800)}`);
+  }
+  return parsed;
 };
 
 const applyEdits = (edits) => {
+  if (Array.isArray(edits) && edits.length > 6) throw new Error(`edits 过多：${edits.length}`);
   if (!Array.isArray(edits) || edits.length === 0) throw new Error("AI 没有返回 edits");
-  if (edits.length > 6) throw new Error(`edits 过多：${edits.length}`);
-  const touched = new Set();
 
   for (const edit of edits) {
     if (!edit || typeof edit !== "object") throw new Error("edit 格式错误");
     const path = String(edit.path ?? "").replaceAll("\\", "/").replace(/^\.\//, "");
     if (!isAllowedPath(path)) throw new Error(`路径不允许：${path}`);
-    if (touched.has(path)) throw new Error(`重复修改同一文件：${path}`);
-    touched.add(path);
 
     if (typeof edit.find === "string" && edit.find.length > 0) {
       if (!existsSync(path)) throw new Error(`find 模式的文件不存在：${path}`);
       const source = readFileSync(path, "utf8");
-      const matches = source.split(edit.find).length - 1;
+      const findText = edit.find;
+      const replaceText = String(edit.replace ?? "");
+      let matches = source.split(findText).length - 1;
+      if (matches === 1) {
+        writeFileSync(path, source.replace(findText, replaceText), "utf8");
+        continue;
+      }
+
+      // Windows checkout 可能是 CRLF，AI 返回的是 LF；用统一换行再试一次。
+      const normalizedSource = source.replace(/\r\n/g, "\n");
+      const normalizedFind = findText.replace(/\r\n/g, "\n");
+      const normalizedReplace = replaceText.replace(/\r\n/g, "\n");
+      matches = normalizedSource.split(normalizedFind).length - 1;
       if (matches !== 1) throw new Error(`${path} 的 find 命中 ${matches} 次，必须唯一`);
-      const next = source.replace(edit.find, String(edit.replace ?? ""));
-      writeFileSync(path, next, "utf8");
+      writeFileSync(path, normalizedSource.replace(normalizedFind, normalizedReplace), "utf8");
       continue;
     }
 
@@ -303,11 +325,19 @@ const main = async () => {
     .filter(isAllowedPath);
   const uniqueSelected = [...new Set(selectedPaths)].slice(0, 6);
   if (uniqueSelected.length === 0) throw new Error("AI 没有选出合法文件");
+  console.log("selected files:", uniqueSelected.join(", "));
   const selectedFiles = uniqueSelected.map((path) => ({ path }));
 
-  const proposal = await proposeEdits(aiConfig, issueText, selectedFiles);
-  const summary = sanitize(proposal?.summary ?? "AI 修改", 1000);
-  applyEdits(proposal?.edits);
+  let proposal = await proposeEdits(aiConfig, issueText, selectedFiles);
+  if (!Array.isArray(proposal?.edits) || proposal.edits.length === 0) {
+    console.warn("first edit attempt empty; retry with fewer files");
+    proposal = await proposeEdits(aiConfig, issueText, selectedFiles.slice(0, 2));
+  }
+  if (!Array.isArray(proposal?.edits) || proposal.edits.length === 0) {
+    throw new Error("AI 没有返回 edits（已重试；模型可能返回空内容或格式不符合 JSON）");
+  }
+  const summary = sanitize(proposal.summary ?? "AI 修改", 1000);
+  applyEdits(proposal.edits);
   run("git", ["add", "-A"]);
 
   const numstat = run("git", ["diff", "--cached", "--numstat"]).trim();

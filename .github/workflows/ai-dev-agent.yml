@@ -62,6 +62,6 @@ jobs:
           NACOS_NAMESPACE: zhiguang-prod
           NACOS_GROUP: ZHIGUANG_GROUP
           NACOS_DATA_ID: zhiguang-ai-review.json
-          AI_DEV_TIMEOUT_MS: "120000"
+          AI_DEV_TIMEOUT_MS: "180000"
         run: node .github/scripts/ai-dev-agent.mjs
 
