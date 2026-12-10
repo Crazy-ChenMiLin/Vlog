@@ -277,7 +277,7 @@ const ApplyPage = () => {
           <div>
             <h1 className={styles.title}>商品申请</h1>
             <p className={styles.subtitle}>
-              勾选作品后统一发起；一个表单会为每篇作品分别创建上架申请。
+              勾选作品后统一发起；一个表单会为每篇作品分别创建上架申请。提交申请后需要等待审批，请留意申请记录。
             </p>
           </div>
           <Link className={styles.linkButton} to="/applications">
