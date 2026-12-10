@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,8 +24,11 @@ public class UserServiceImpl implements UserService {
 
     private final UserMapper userMapper;
 
-    /** role 列是否可用；旧库没迁移时首次查询失败后就降级，避免每次请求重复报错。 */
+    /** 缺 role 列时短暂降级，60 秒后重试，便于迁移后无需重启即可恢复。 */
+    private static final long ROLE_COLUMN_RETRY_MS = 60_000L;
+
     private volatile boolean roleColumnAvailable = true;
+    private volatile long roleColumnRetryAt = 0L;
 
     /**
      * 根据手机号查询用户。
@@ -62,21 +66,41 @@ public class UserServiceImpl implements UserService {
     /**
      * 查询持久化角色。
      * <p>
-     * 兼容尚未执行 role 列迁移的旧库：列不存在时查询会抛 DataAccessException，
-     * 此处降级为空，让配置白名单仍可作为管理员来源。
+     * 兼容旧库：只有确认是“缺 role 列”错误时才降级为配置白名单，并且 60 秒后重试；
+     * 其他数据库异常继续抛出，避免瞬时故障被误判成“没有管理员角色”。
      */
     @Transactional(readOnly = true)
     public Optional<String> findRole(long id) {
-        if (!roleColumnAvailable) {
+        long now = System.currentTimeMillis();
+        if (!roleColumnAvailable && now < roleColumnRetryAt) {
             return Optional.empty();
         }
         try {
-            return Optional.ofNullable(userMapper.findRoleById(id));
-        } catch (DataAccessException missingRoleColumn) {
+            Optional<String> role = Optional.ofNullable(userMapper.findRoleById(id));
+            roleColumnAvailable = true;
+            return role;
+        } catch (DataAccessException error) {
+            if (!isMissingRoleColumn(error)) {
+                throw error;
+            }
             roleColumnAvailable = false;
-            log.warn("users.role 列不存在，管理员角色查询降级为配置白名单；如需数据库角色请执行 docs/sql/add_admin_role.sql");
+            roleColumnRetryAt = now + ROLE_COLUMN_RETRY_MS;
+            log.warn("users.role 列不存在，管理员角色查询暂时降级为配置白名单，60 秒后重试；如需数据库角色请执行 docs/sql/add_admin_role.sql");
             return Optional.empty();
         }
+    }
+
+    private boolean isMissingRoleColumn(DataAccessException error) {
+        String message = error.getMessage();
+        if (message == null) {
+            return false;
+        }
+        String lower = message.toLowerCase(Locale.ROOT);
+        return lower.contains("role")
+                && (lower.contains("unknown column")
+                || lower.contains("doesn't exist")
+                || lower.contains("no such column")
+                || lower.contains("42s22"));
     }
 
     /**
