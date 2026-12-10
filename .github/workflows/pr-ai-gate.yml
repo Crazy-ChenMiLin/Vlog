@@ -45,9 +45,15 @@ jobs:
           fetch-depth: 2
 
       - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
+        # 自托管 runner 已缓存 Node 20；直接用本地缓存，避免 codeload 下载超时
+        run: |
+          NODE_BIN=$(find "$RUNNER_WORKSPACE/../_tool/node" -maxdepth 3 -type d -path '*/x64/bin' 2>/dev/null | head -1)
+          if [ -z "$NODE_BIN" ] && command -v node >/dev/null 2>&1; then
+            NODE_BIN=$(dirname "$(command -v node)")
+          fi
+          [ -n "$NODE_BIN" ] || { echo "node not found"; exit 1; }
+          echo "$NODE_BIN" >> "$GITHUB_PATH"
+          node --version
 
       - name: AI gate PR diff
         env:
