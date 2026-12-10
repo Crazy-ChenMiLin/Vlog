@@ -1,0 +1,66 @@
+name: CI Failure Triage
+
+# 部署流水线失败后：读取失败 job 日志 → AI 诊断 → 自动建/更新 issue。
+# 只写 issue，不修改代码、不自动部署。
+on:
+  workflow_run:
+    workflows: ["CI/CD · Zhiguang"]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+concurrency:
+  group: ci-triage-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    name: Diagnose failed CI run
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: self-hosted
+    timeout-minutes: 10
+
+    steps:
+      - name: Pick git mirror
+        run: |
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          for m in https://ghfast.top/https://github.com/ \
+                   https://github.moeyy.xyz/https://github.com/ \
+                   https://v4.gh-proxy.org/https://github.com/ \
+                   https://gh-proxy.com/https://github.com/ ; do
+            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
+              git config --global url."$m".insteadOf https://github.com/
+              echo "使用镜像：$m"
+              exit 0
+            fi
+            echo "镜像不可用：$m"
+          done
+          echo "所有镜像都不可用，尝试直连"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Diagnose failed run
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NACOS_SERVER_ADDR: ${{ vars.NACOS_SERVER_ADDR || '100.83.242.114:8848' }}
+          NACOS_USERNAME: ${{ secrets.NACOS_USERNAME }}
+          NACOS_PASSWORD: ${{ secrets.NACOS_PASSWORD }}
+          NACOS_NAMESPACE: zhiguang-prod
+          NACOS_GROUP: ZHIGUANG_GROUP
+          NACOS_DATA_ID: zhiguang-ai-review.json
+          AI_TRIAGE_TIMEOUT_MS: "120000"
+        run: node .github/scripts/ci-triage.mjs
