@@ -15,7 +15,9 @@ import RequireAuth from "./components/RequireAuth";
 import ApplyPage from "./pages/ApplyPage";
 import MyApplicationsPage from "./pages/MyApplicationsPage";
 import MyOrdersPage from "./pages/MyOrdersPage";
+import AdminProductsPage from "./pages/AdminProductsPage";
 import MarketNotices from "./features/market/MarketNotices";
+import RequireAdmin from "./components/RequireAdmin";
 
 import VipPage from "./pages/VipPage";
 
@@ -41,6 +43,7 @@ function App() {
       <Route path="/apply" element={<RequireAuth><ApplyPage /></RequireAuth>} />
       <Route path="/applications" element={<RequireAuth><MyApplicationsPage /></RequireAuth>} />
       <Route path="/orders" element={<RequireAuth><MyOrdersPage /></RequireAuth>} />
+      <Route path="/admin/products" element={<RequireAdmin><AdminProductsPage /></RequireAdmin>} />
       <Route path="/vip" element={<VipPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />

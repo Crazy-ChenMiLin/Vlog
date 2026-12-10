@@ -11,6 +11,8 @@ import com.tongji.auth.pojo.request.TokenRefreshRequest;
 import com.tongji.auth.pojo.response.TokenResponse;
 import com.tongji.auth.audit.LoginLogService;
 import com.tongji.auth.config.AuthProperties;
+import com.tongji.admin.config.AdminPermissions;
+import com.tongji.admin.config.AdminProperties;
 import com.tongji.common.exception.BusinessException;
 import com.tongji.common.exception.ErrorCode;
 import com.tongji.auth.pojo.dto.ClientInfo;
@@ -68,6 +70,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final RefreshTokenStore refreshTokenStore;
     private final LoginLogService loginLogService;
+    private final AdminProperties adminProperties;
     private final AuthProperties authProperties;
     /** Spring 自动收集代码里实现的登录渠道（密码、校园等）；配置化渠道从 OAuthChannelRegistry 补齐。 */
     private final List<LoginChannelService> loginChannels;
@@ -403,6 +406,7 @@ public class AuthService {
      * @return 用户响应。
      */
     private AuthUserResponse mapUser(User user) {
+        boolean admin = adminProperties.isAdmin(user);
         return new AuthUserResponse(
                 user.getId(),
                 user.getNickname(),
@@ -413,7 +417,9 @@ public class AuthService {
                 user.getSchool(),
                 user.getBio(),
                 user.getGender(),
-                user.getTagsJson()
+                user.getTagsJson(),
+                admin ? "ADMIN" : "USER",
+                admin ? AdminPermissions.ALL : List.of()
         );
     }
 

@@ -177,4 +177,48 @@
         SELECT id FROM know_posts WHERE creator_id = #{creatorId} AND status = 'published'
     </select>
 
+    <!-- 管理员商品管理：全站知文分页查询（含作者信息） -->
+    <select id="listAdminProducts" resultType="com.tongji.admin.pojo.AdminProductRow">
+        SELECT
+            p.id,
+            p.title,
+            p.creator_id AS creatorId,
+            u.nickname AS authorNickname,
+            p.status,
+            p.visible,
+            p.publish_time AS publishTime,
+            p.create_time AS createTime
+        FROM know_posts p
+        JOIN users u ON p.creator_id = u.id
+        WHERE p.status != 'deleted'
+        <if test="keyword != null and keyword != ''">
+            AND (
+                p.title LIKE CONCAT('%', #{keyword}, '%')
+                OR u.nickname LIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+        ORDER BY p.create_time DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countAdminProducts" resultType="long">
+        SELECT COUNT(1)
+        FROM know_posts p
+        JOIN users u ON p.creator_id = u.id
+        WHERE p.status != 'deleted'
+        <if test="keyword != null and keyword != ''">
+            AND (
+                p.title LIKE CONCAT('%', #{keyword}, '%')
+                OR u.nickname LIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+    </select>
+
+    <!-- 管理员软删除任意知文 -->
+    <update id="softDeleteByAdmin">
+        UPDATE know_posts
+        SET status = 'deleted', update_time = NOW()
+        WHERE id = #{id} AND status != 'deleted'
+    </update>
+
 </mapper>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
+import { isAdmin } from "@/utils/permission";
 import { marketService } from "@/services/marketService";
 import {
   CreateIcon,
@@ -25,8 +26,11 @@ const navItems = [
 ] as const;
 
 const Sidebar = () => {
-  const { tokens } = useAuth();
+  const { tokens, user } = useAuth();
   const [pendingCount, setPendingCount] = useState(0);
+  const items = isAdmin(user)
+    ? [...navItems, { to: "/admin/products", label: "商品管理", Icon: ProposalIcon }]
+    : navItems;
 
   useEffect(() => {
     if (!tokens?.accessToken) {
@@ -47,7 +51,7 @@ const Sidebar = () => {
         <SparkIcon width={30} height={30} stroke="none" fill="#fff" />
       </div>
       <nav className={styles.nav}>
-        {navItems.map(({ to, label, Icon }) => (
+        {items.map(({ to, label, Icon }) => (
           <NavLink
             key={to}
             to={to}

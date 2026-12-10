@@ -42,6 +42,10 @@ export type AuthUserResponse = {
   skills?: string[];
   // 后端可能返回的 JSON 字符串形式的标签
   tagJson?: string;
+  /** 用户角色：ADMIN / USER */
+  role?: "ADMIN" | "USER" | string;
+  /** 按钮级权限码，如 market:product:delete */
+  permissions?: string[];
 };
 
 export type TokenResponse = {

@@ -2,6 +2,7 @@ package com.tongji.knowpost.mapper;
 
 import com.tongji.knowpost.pojo.entity.KnowPost;
 import com.tongji.knowpost.pojo.dto.KnowPostDetailRow;
+import com.tongji.admin.pojo.AdminProductRow;
 
 import com.tongji.knowpost.pojo.dto.KnowPostFeedRow;
 import org.apache.ibatis.annotations.Mapper;
@@ -49,4 +50,14 @@ public interface KnowPostMapper {
 
     // 列出我的已发布知文ID列表
     List<Long> listMyPublishedIds(@Param("creatorId") long creatorId);
+
+    // 管理员商品管理：全站知文分页查询（含作者信息）
+    List<AdminProductRow> listAdminProducts(@Param("keyword") String keyword,
+                                            @Param("limit") int limit,
+                                            @Param("offset") int offset);
+
+    long countAdminProducts(@Param("keyword") String keyword);
+
+    // 管理员软删除任意知文
+    int softDeleteByAdmin(@Param("id") Long id);
 }

@@ -218,3 +218,9 @@ oss:
   access-key-secret: "${MINIO_SECRET_KEY:}"
   public-domain: "${MINIO_PUBLIC_DOMAIN:}"
   bucket: "${MINIO_BUCKET:}"
+
+# 管理员引导：首次部署可直接用用户 ID 白名单；数据库 users.role='ADMIN' 优先。
+zhiguang:
+  admin:
+    user-ids: "${ZHIGUANG_ADMIN_USER_IDS:1000000001}"
+    emails: "${ZHIGUANG_ADMIN_EMAILS:}"
