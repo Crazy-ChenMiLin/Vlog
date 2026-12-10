@@ -68,10 +68,6 @@ const Sidebar = () => {
       </nav>
       <div className={styles.divider} />
       <div className={styles.footer}>
-        <NavLink to="/sites" className={styles.matrixBadge}>
-          <span className={styles.dot} />
-          chenmilin.xyz 矩阵
-        </NavLink>
         <span>知光</span>
       </div>
     </aside>
