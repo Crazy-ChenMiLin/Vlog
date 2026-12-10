@@ -1,0 +1,38 @@
+name: TG Collect
+
+# 手动触发：用账号 session 读取已加入的群/频道，验证链路（不写库）
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "最多列出多少个会话"
+        required: false
+        default: "100"
+      preview:
+        description: "每个会话带几条最近消息（0 表示不带）"
+        required: false
+        default: "1"
+
+jobs:
+  collect:
+    # 用 GitHub 托管 runner（在境外，能连 Telegram）；不要用 self-hosted（国内网络不通）
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install "telethon==1.36.0"
+
+      - name: List dialogs
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TG_SESSION: ${{ secrets.TG_SESSION }}
+          TG_LIMIT: ${{ inputs.limit }}
+          TG_PREVIEW: ${{ inputs.preview }}
+        run: python tools/tg_collect.py
