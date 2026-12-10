@@ -366,7 +366,13 @@ const main = async () => {
   run("git", ["checkout", "-b", branch]);
   run("git", ["add", "-A"]);
   run("git", ["commit", "-m", `ai-dev(#${issue.number}): ${issue.title}`.slice(0, 200)]);
-  run("git", ["push", "origin", `HEAD:${branch}`], { stdio: "inherit" });
+  // 镜像改写（insteadOf）会让 push 落到代理域名，checkout 写入的
+  // http.https://github.com/.extraheader 只对 github.com 生效，镜像没有凭证。
+  // 用全局 http.extraHeader 把 PAT 带给任意目标主机，并禁止交互式凭据输入。
+  run("git", ["-c", `http.extraHeader=AUTHORIZATION: bearer ${pushToken}`, "push", "origin", `HEAD:${branch}`], {
+    stdio: "inherit",
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }
+  });
 
   const openPrs = await api(`/repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${repo.split("/")[0]}:${branch}`)}&per_page=10`);
   if (openPrs.length > 0) {

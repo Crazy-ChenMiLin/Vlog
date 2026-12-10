@@ -27,7 +27,11 @@ jobs:
     steps:
       - name: Pick git mirror
         run: |
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          # 清理以往 run 遗留的镜像改写（键名形如 url.<mirror>.insteadof），
+          # 否则上次选的代理会残留，导致 push 打到无凭证的旧代理域名。
+          git config --global --get-regexp '^url\..*\.insteadof$' 2>/dev/null | while read -r key _; do
+            git config --global --unset-all "$key" || true
+          done
           for m in https://ghfast.top/https://github.com/ \
                    https://github.moeyy.xyz/https://github.com/ \
                    https://v4.gh-proxy.org/https://github.com/ \
