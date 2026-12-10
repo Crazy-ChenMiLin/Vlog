@@ -47,9 +47,14 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
+        run: |
+          NODE_BIN=$(find "$RUNNER_WORKSPACE/../_tool/node" -maxdepth 3 -type d -path '*/x64/bin' 2>/dev/null | head -1)
+          if [ -z "$NODE_BIN" ] && command -v node >/dev/null 2>&1; then
+            NODE_BIN=$(dirname "$(command -v node)")
+          fi
+          [ -n "$NODE_BIN" ] || { echo "node not found"; exit 1; }
+          echo "$NODE_BIN" >> "$GITHUB_PATH"
+          "$NODE_BIN/node" --version
 
       - name: Auto merge
         env:
