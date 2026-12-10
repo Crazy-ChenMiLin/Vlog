@@ -97,7 +97,9 @@ const readAiReviewVerdict = (comments, headSha) => {
         item.body.includes(marker)
     );
   if (!comment) return null;
-  if (comment.body.includes("**结论**：✅ 通过")) return "APPROVE";
+  // 「✅ 通过」与「💬 有建议」都允许自动合并；只有明确「❌ 不通过」才转人工。
+  if (comment.body.includes("**结论**：❌ 不通过")) return "NOT_APPROVE";
+  if (comment.body.includes("**结论**：✅ 通过") || comment.body.includes("**结论**：💬 有建议")) return "APPROVE";
   return "NOT_APPROVE";
 };
 
@@ -157,7 +159,7 @@ const main = async () => {
       const comments = await api(`/repos/${repo}/issues/${pr.number}/comments?per_page=100`);
       const verdict = readAiReviewVerdict(comments, pr.head.sha);
       if (verdict !== "APPROVE") {
-        await comment(pr.number, "自动合并等待：PR AI Review 尚未给出「✅ 通过」。");
+        await comment(pr.number, "自动合并等待：PR AI Review 给出「❌ 不通过」，转人工处理。");
         continue;
       }
 
