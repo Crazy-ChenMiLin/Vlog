@@ -1,0 +1,66 @@
+name: AI Dev Agent
+
+# Issue 打 ai-dev 标签后：读 issue + 代码 → AI 生成 patch → 建分支/开 PR。
+# 默认只生成 PR，不自动合并；自动合并由 auto-merge 控制器按 ai-auto-merge 标签执行。
+on:
+  issues:
+    types: [opened, labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: ai-dev-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  develop:
+    name: AI dev issue to PR
+    if: >-
+      contains(github.event.issue.labels.*.name, 'ai-dev') &&
+      !contains(github.event.issue.labels.*.name, 'ai-stop')
+    runs-on: self-hosted
+    timeout-minutes: 20
+
+    steps:
+      - name: Pick git mirror
+        run: |
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          for m in https://ghfast.top/https://github.com/ \
+                   https://github.moeyy.xyz/https://github.com/ \
+                   https://v4.gh-proxy.org/https://github.com/ \
+                   https://gh-proxy.com/https://github.com/ ; do
+            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
+              git config --global url."$m".insteadOf https://github.com/
+              echo "使用镜像：$m"
+              exit 0
+            fi
+            echo "镜像不可用：$m"
+          done
+          echo "所有镜像都不可用，尝试直连"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.AUTO_DEV_TOKEN || github.token }}
+          fetch-depth: 1
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Develop from issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PUSH_TOKEN: ${{ secrets.AUTO_DEV_TOKEN || github.token }}
+          NACOS_SERVER_ADDR: ${{ vars.NACOS_SERVER_ADDR || '100.83.242.114:8848' }}
+          NACOS_USERNAME: ${{ secrets.NACOS_USERNAME }}
+          NACOS_PASSWORD: ${{ secrets.NACOS_PASSWORD }}
+          NACOS_NAMESPACE: zhiguang-prod
+          NACOS_GROUP: ZHIGUANG_GROUP
+          NACOS_DATA_ID: zhiguang-ai-review.json
+          AI_DEV_TIMEOUT_MS: "120000"
+        run: node .github/scripts/ai-dev-agent.mjs

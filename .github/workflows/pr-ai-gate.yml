@@ -1,0 +1,63 @@
+name: PR AI Gate
+
+# 把 main 部署前的阻断式 AI 门禁前移到 PR，失败则 PR 不可自动合并。
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-ai-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: PR AI Gate
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: self-hosted
+    timeout-minutes: 10
+
+    steps:
+      - name: Pick git mirror
+        run: |
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          for m in https://ghfast.top/https://github.com/ \
+                   https://github.moeyy.xyz/https://github.com/ \
+                   https://v4.gh-proxy.org/https://github.com/ \
+                   https://gh-proxy.com/https://github.com/ ; do
+            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
+              git config --global url."$m".insteadOf https://github.com/
+              echo "使用镜像：$m"
+              exit 0
+            fi
+            echo "镜像不可用：$m"
+          done
+          echo "所有镜像都不可用，尝试直连"
+
+      - name: Checkout PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: AI gate PR diff
+        env:
+          NACOS_SERVER_ADDR: ${{ vars.NACOS_SERVER_ADDR || '100.83.242.114:8848' }}
+          NACOS_USERNAME: ${{ secrets.NACOS_USERNAME }}
+          NACOS_PASSWORD: ${{ secrets.NACOS_PASSWORD }}
+          NACOS_NAMESPACE: zhiguang-prod
+          NACOS_GROUP: ZHIGUANG_GROUP
+          NACOS_DATA_ID: zhiguang-ai-review.json
+          AI_GATE_TIMEOUT_MS: "120000"
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/scripts/ai-gate.mjs

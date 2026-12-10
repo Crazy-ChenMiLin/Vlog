@@ -1,0 +1,54 @@
+name: AI 开发任务
+description: 给 AI 开发 agent 的结构化 issue；加 ai-dev 标签后自动生成 PR
+title: "[AI Dev] "
+labels: ["ai-dev"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这个模板用于把 issue 交给 AI 开发 agent。提交后给 issue 加 `ai-dev` 标签才会触发。
+        期望小范围、可验收的改动；不要放大规模重构。
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目标
+      description: 要解决什么问题 / 要加什么功能
+      placeholder: 例如：ApplyPage 的统计卡片在移动端换行溢出，需要修复。
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收标准
+      description: 怎么判断完成（尽量可测试）
+      placeholder: |
+        - 390px 下无横向溢出
+        - 桌面端布局不变
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 允许改动的范围
+      description: 文件/目录/模块；留空表示默认只允许前端/后端 src 和测试
+      placeholder: 例如：只改 zhiguang_fe/.../src/pages/ApplyPage.*
+  - type: textarea
+    id: tests
+    attributes:
+      label: 期望的测试
+      description: 需要新增/更新哪些测试；没有就写“依赖现有 CI”
+  - type: dropdown
+    id: automation
+    attributes:
+      label: 自动化级别
+      options:
+        - 生成 PR，人工合并（默认）
+        - 生成 PR，低风险自动合并
+      default: 0
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认
+      options:
+        - label: 我确认这个 issue 可以交给 AI 生成代码，失败会转人工
+          required: true

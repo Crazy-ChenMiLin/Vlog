@@ -1,0 +1,59 @@
+name: AI Auto Merge
+
+# 定时扫描带 ai-auto-merge 的 AI PR；全部检查 + AI Review + PR AI Gate 通过后自动 squash merge。
+# 使用 AUTO_DEV_TOKEN 合并，确保 merge 能触发 main 的部署 workflow。
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  actions: read
+
+concurrency:
+  group: ai-auto-merge
+  cancel-in-progress: false
+
+jobs:
+  auto-merge:
+    name: Auto merge eligible AI PRs
+    runs-on: self-hosted
+    timeout-minutes: 10
+
+    steps:
+      - name: Pick git mirror
+        run: |
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          for m in https://ghfast.top/https://github.com/ \
+                   https://github.moeyy.xyz/https://github.com/ \
+                   https://v4.gh-proxy.org/https://github.com/ \
+                   https://gh-proxy.com/https://github.com/ ; do
+            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
+              git config --global url."$m".insteadOf https://github.com/
+              echo "使用镜像：$m"
+              exit 0
+            fi
+            echo "镜像不可用：$m"
+          done
+          echo "所有镜像都不可用，尝试直连"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Auto merge
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MERGE_TOKEN: ${{ secrets.AUTO_DEV_TOKEN }}
+          AUTO_MERGE_DRY_RUN: ${{ vars.AUTO_MERGE_DRY_RUN || '0' }}
+        run: node .github/scripts/auto-merge.mjs
