@@ -54,7 +54,7 @@ public interface KnowPostMapper {
     // 管理员商品管理：全站知文分页查询（含作者信息）
     List<AdminProductRow> listAdminProducts(@Param("keyword") String keyword,
                                             @Param("limit") int limit,
-                                            @Param("offset") int offset);
+                                            @Param("offset") long offset);
 
     long countAdminProducts(@Param("keyword") String keyword);
 

@@ -14,6 +14,9 @@ public interface UserService {
 
     Optional<User> findById(long id);
 
+    /** 查询持久化角色；旧库没有 role 列时返回空。 */
+    Optional<String> findRole(long id);
+
     boolean existsByPhone(String phone);
 
     boolean existsByEmail(String email);

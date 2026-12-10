@@ -1,6 +1,7 @@
 package com.tongji.admin.service;
 
 import com.tongji.admin.config.AdminProperties;
+import com.tongji.user.domain.User;
 import com.tongji.user.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -17,11 +18,23 @@ public class AdminAccessService {
     private final UserService userService;
     private final AdminProperties adminProperties;
 
+    public boolean isAdmin(User user) {
+        if (user == null) {
+            return false;
+        }
+        if (adminProperties.isAdmin(user)) {
+            return true;
+        }
+        return userService.findRole(user.getId())
+                .filter(role -> "ADMIN".equalsIgnoreCase(role))
+                .isPresent();
+    }
+
     public boolean isAdmin(Long userId) {
         if (userId == null) {
             return false;
         }
-        return userService.findById(userId).map(adminProperties::isAdmin).orElse(false);
+        return userService.findById(userId).map(this::isAdmin).orElse(false);
     }
 
     public void requireAdmin(Long userId) {

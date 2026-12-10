@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { ADMIN_PERMISSIONS, checkButtonPermission, isAdmin } from "@/utils/permission";
 import type { AuthenticatedUser } from "@/types/auth";
 
 const admin = {
-  id: 1000000001,
+  id: 1,
   nickname: "admin",
   phone: null,
   role: "ADMIN",
@@ -34,3 +34,4 @@ describe("permission", () => {
     expect(checkButtonPermission(null, ADMIN_PERMISSIONS.PRODUCT_DELETE)).toBe(false);
   });
 });
+

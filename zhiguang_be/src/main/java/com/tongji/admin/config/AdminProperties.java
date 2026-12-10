@@ -11,13 +11,14 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 管理员配置。
+ * 管理员白名单配置。
  * <p>
  * 管理员身份有两种来源：
  * <ul>
- *   <li>users.role = 'ADMIN'（持久化角色）；</li>
- *   <li>配置的 user-ids / emails 白名单（用于首次部署时引导管理员）。</li>
+ *   <li>本配置的 user-ids / emails 白名单（首次部署引导用）；</li>
+ *   <li>users.role = 'ADMIN'（由 {@link com.tongji.admin.service.AdminAccessService} 查询）。</li>
  * </ul>
+ * 生产环境应显式配置白名单或把账号 role 设为 ADMIN，不要依赖代码里的固定用户 ID。
  */
 @Data
 @Component

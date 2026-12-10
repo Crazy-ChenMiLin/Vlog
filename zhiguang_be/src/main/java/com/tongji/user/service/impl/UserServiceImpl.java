@@ -1,6 +1,9 @@
 package com.tongji.user.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,7 +19,12 @@ import com.tongji.user.domain.User;
 @RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
 
+    private static final Logger log = LoggerFactory.getLogger(UserServiceImpl.class);
+
     private final UserMapper userMapper;
+
+    /** role 列是否可用；旧库没迁移时首次查询失败后就降级，避免每次请求重复报错。 */
+    private volatile boolean roleColumnAvailable = true;
 
     /**
      * 根据手机号查询用户。
@@ -49,6 +57,26 @@ public class UserServiceImpl implements UserService {
     @Transactional(readOnly = true)
     public Optional<User> findById(long id) {
         return Optional.ofNullable(userMapper.findById(id));
+    }
+
+    /**
+     * 查询持久化角色。
+     * <p>
+     * 兼容尚未执行 role 列迁移的旧库：列不存在时查询会抛 DataAccessException，
+     * 此处降级为空，让配置白名单仍可作为管理员来源。
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> findRole(long id) {
+        if (!roleColumnAvailable) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.ofNullable(userMapper.findRoleById(id));
+        } catch (DataAccessException missingRoleColumn) {
+            roleColumnAvailable = false;
+            log.warn("users.role 列不存在，管理员角色查询降级为配置白名单；如需数据库角色请执行 docs/sql/add_admin_role.sql");
+            return Optional.empty();
+        }
     }
 
     /**

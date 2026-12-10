@@ -29,6 +29,9 @@ public interface UserMapper {
 
     User findById(@Param("id") Long id);
 
+    /** 查询持久化角色（旧库可能还没有 role 列，调用方需容错）。 */
+    String findRoleById(@Param("id") Long id);
+
     void updatePassword(@Param("id") Long id, @Param("passwordHash") String passwordHash);
 
     void updateProfile(User user);

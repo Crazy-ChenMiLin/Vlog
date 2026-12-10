@@ -110,6 +110,12 @@
         WHERE id = #{id}
     </select>
 
+    <select id="findRoleById" resultType="string">
+        SELECT role
+        FROM users
+        WHERE id = #{id}
+    </select>
+
     <update id="updatePassword">
         UPDATE users
         SET password_hash = #{passwordHash},

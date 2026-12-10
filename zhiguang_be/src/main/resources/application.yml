@@ -219,8 +219,8 @@ oss:
   public-domain: "${MINIO_PUBLIC_DOMAIN:}"
   bucket: "${MINIO_BUCKET:}"
 
-# 管理员引导：首次部署可直接用用户 ID 白名单；数据库 users.role='ADMIN' 优先。
+# 管理员引导：生产环境显式配置白名单；也可把 users.role 设为 ADMIN。
 zhiguang:
   admin:
-    user-ids: "${ZHIGUANG_ADMIN_USER_IDS:1000000001}"
+    user-ids: "${ZHIGUANG_ADMIN_USER_IDS:}"
     emails: "${ZHIGUANG_ADMIN_EMAILS:}"

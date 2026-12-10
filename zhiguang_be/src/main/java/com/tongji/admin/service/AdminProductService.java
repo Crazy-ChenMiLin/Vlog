@@ -33,8 +33,9 @@ public class AdminProductService {
         }
 
         long total = knowPostMapper.countAdminProducts(normalizedKeyword);
+        long offset = (long) (safePage - 1) * safeSize;
         List<AdminProductItem> items = knowPostMapper
-                .listAdminProducts(normalizedKeyword, safeSize, (safePage - 1) * safeSize)
+                .listAdminProducts(normalizedKeyword, safeSize, offset)
                 .stream()
                 .map(this::toItem)
                 .toList();
