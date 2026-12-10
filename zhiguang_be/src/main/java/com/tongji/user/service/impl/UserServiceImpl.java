@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.sql.SQLException;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,8 +28,11 @@ public class UserServiceImpl implements UserService {
     /** 缺 role 列时短暂降级，60 秒后重试，便于迁移后无需重启即可恢复。 */
     private static final long ROLE_COLUMN_RETRY_MS = 60_000L;
 
-    private volatile boolean roleColumnAvailable = true;
-    private volatile long roleColumnRetryAt = 0L;
+    /** available + retryAt 必须一起更新，避免并发线程看到半更新状态。 */
+    private record RoleColumnState(boolean available, long retryAt) {
+    }
+
+    private volatile RoleColumnState roleColumnState = new RoleColumnState(true, 0L);
 
     /**
      * 根据手机号查询用户。
@@ -72,35 +76,76 @@ public class UserServiceImpl implements UserService {
     @Transactional(readOnly = true)
     public Optional<String> findRole(long id) {
         long now = System.currentTimeMillis();
-        if (!roleColumnAvailable && now < roleColumnRetryAt) {
+        RoleColumnState state = roleColumnState;
+        if (!state.available() && now < state.retryAt()) {
             return Optional.empty();
         }
         try {
             Optional<String> role = Optional.ofNullable(userMapper.findRoleById(id));
-            roleColumnAvailable = true;
+            if (!state.available()) {
+                roleColumnState = new RoleColumnState(true, 0L);
+            }
             return role;
         } catch (DataAccessException error) {
             if (!isMissingRoleColumn(error)) {
                 throw error;
             }
-            roleColumnAvailable = false;
-            roleColumnRetryAt = now + ROLE_COLUMN_RETRY_MS;
-            log.warn("users.role 列不存在，管理员角色查询暂时降级为配置白名单，60 秒后重试；如需数据库角色请执行 docs/sql/add_admin_role.sql");
+            roleColumnState = new RoleColumnState(false, now + ROLE_COLUMN_RETRY_MS);
+            if (state.available()) {
+                log.warn("users.role 列不存在，管理员角色查询暂时降级为配置白名单，60 秒后重试；如需数据库角色请执行 docs/sql/add_admin_role.sql");
+            }
             return Optional.empty();
         }
     }
 
+    /**
+     * 精确识别“缺 role 列”错误：
+     * 优先看 JDBC SQLState / vendor error code，其次才看异常链文本，避免把瞬态数据库故障误判。
+     */
     private boolean isMissingRoleColumn(DataAccessException error) {
-        String message = error.getMessage();
+        Throwable current = error;
+        while (current != null) {
+            if (current instanceof SQLException sqlException) {
+                if (mentionsRoleColumn(sqlException.getMessage())
+                        && isMissingColumnState(sqlException.getSQLState(), sqlException.getErrorCode(), sqlException.getMessage())) {
+                    return true;
+                }
+            }
+            if (mentionsRoleColumn(current.getMessage())
+                    && isMissingColumnMessage(current.getMessage())) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    private boolean mentionsRoleColumn(String message) {
         if (message == null) {
             return false;
         }
         String lower = message.toLowerCase(Locale.ROOT);
-        return lower.contains("role")
-                && (lower.contains("unknown column")
+        return lower.contains("role") || lower.contains("\"role\"") || lower.contains("`role`");
+    }
+
+    private boolean isMissingColumnState(String sqlState, int errorCode, String message) {
+        if ("42S22".equals(sqlState) || "42703".equals(sqlState) || errorCode == 1054) {
+            return true;
+        }
+        return isMissingColumnMessage(message);
+    }
+
+    private boolean isMissingColumnMessage(String message) {
+        if (message == null) {
+            return false;
+        }
+        String lower = message.toLowerCase(Locale.ROOT);
+        return lower.contains("unknown column")
+                || lower.contains("does not exist")
                 || lower.contains("doesn't exist")
                 || lower.contains("no such column")
-                || lower.contains("42s22"));
+                || lower.contains("undefined column")
+                || lower.contains("invalid column name");
     }
 
     /**
