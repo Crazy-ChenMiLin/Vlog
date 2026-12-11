@@ -75,7 +75,7 @@ BASE_URL=http://127.0.0.1:4173 npx playwright test
 ## push 前的本地门禁
 
 ```bash
-bash scripts/setup-hooks.sh     # 启用 .githooks（一次性）
+git config core.hooksPath .githooks   # 启用 .githooks（一次性）
 ```
 
 启用后每次 `git push` 依次执行：
