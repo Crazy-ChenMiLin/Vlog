@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Map;
 
@@ -48,10 +49,16 @@ public class FeedbackController {
         }
         long userId = Long.parseLong(jwt.getSubject());
 
-        String key = "feedback:issue:" + userId + ":" + LocalDateTime.now().getHour();
+        // key 带日期+小时：即使 TTL 设置失败，第二天也会自然换桶，不会永久限流
+        String bucket = LocalDate.now() + "T" + LocalDateTime.now().getHour();
+        String key = "feedback:issue:" + userId + ":" + bucket;
         Long used = redis.opsForValue().increment(key);
-        if (used != null && used == 1L) {
-            redis.expire(key, Duration.ofHours(2));
+        if (used != null && used >= 1) {
+            // expire 可能失败（连接抖动），所以每次都检查 TTL，缺失就补设
+            Long ttl = redis.getExpire(key);
+            if (used == 1L || ttl == null || ttl < 0) {
+                redis.expire(key, Duration.ofHours(3));
+            }
         }
         if (used != null && used > properties.getPerHour()) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "反馈提交过于频繁，请稍后再试");

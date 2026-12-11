@@ -32,6 +32,7 @@ class FeedbackControllerTest {
         when(redis.opsForValue()).thenReturn(ops);
         when(ops.increment(anyString())).thenReturn(value);
         when(redis.expire(anyString(), any(Duration.class))).thenReturn(true);
+        when(redis.getExpire(anyString())).thenReturn(3600L);
     }
 
     private Jwt jwt() {
