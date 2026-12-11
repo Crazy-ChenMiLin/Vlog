@@ -13,6 +13,7 @@ import CampusCallbackPage from "./pages/CampusCallbackPage";
 import OAuthCallbackPage from "./pages/OAuthCallbackPage";
 import RequireAuth from "./components/RequireAuth";
 import ApplyPage from "./pages/ApplyPage";
+import FeedbackPage from "./pages/FeedbackPage";
 import MyApplicationsPage from "./pages/MyApplicationsPage";
 import MyOrdersPage from "./pages/MyOrdersPage";
 import AdminProductsPage from "./pages/AdminProductsPage";
@@ -40,6 +41,7 @@ function App() {
       <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
       <Route path="/profile/edit" element={<RequireAuth><EditProfilePage /></RequireAuth>} />
       <Route path="/post/:id" element={<CourseDetailPage />} />
+      <Route path="/feedback" element={<RequireAuth><FeedbackPage /></RequireAuth>} />
       <Route path="/apply" element={<RequireAuth><ApplyPage /></RequireAuth>} />
       <Route path="/applications" element={<RequireAuth><MyApplicationsPage /></RequireAuth>} />
       <Route path="/orders" element={<RequireAuth><MyOrdersPage /></RequireAuth>} />
