@@ -266,6 +266,7 @@ const LoginPage = () => {
               value={email}
               onChange={event => {
                 setEmail(event.target.value);
+                if (emailAutofilled) setEmailAutofilled(false);
                 setEmailAutofilled(false);
               }}
               onAnimationStart={event => handleAutofillAnimation(event, setEmailAutofilled)}
@@ -288,6 +289,7 @@ const LoginPage = () => {
               value={password}
               onChange={event => {
                 setPassword(event.target.value);
+                if (passwordAutofilled) setPasswordAutofilled(false);
                 setPasswordAutofilled(false);
               }}
               onAnimationStart={event => handleAutofillAnimation(event, setPasswordAutofilled)}
