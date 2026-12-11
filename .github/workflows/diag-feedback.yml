@@ -1,6 +1,6 @@
 name: Diag · Feedback
 
-# 只读诊断：查看后端容器是否真的拿到了 FEEDBACK_* 环境变量
+# 只读诊断：容器环境变量、启动日志、Nacos 配置键
 on:
   workflow_dispatch:
 
@@ -9,26 +9,42 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 5
     steps:
-      - name: Inspect container env (masked)
+      - name: Inspect
         env:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
+          NACOS_PASSWORD: ${{ secrets.NACOS_PASSWORD }}
         run: |
           echo "$SUDO_PASSWORD" | sudo -S true
-          sudo docker exec zhiguang-be sh -lc 'printenv | grep -E "^FEEDBACK_" | while IFS="=" read -r k v; do echo "$k len=${#v}"; done' || echo "exec failed"
-          echo '--- app files ---'
-          sudo docker exec zhiguang-be sh -lc 'ls -1 /app 2>/dev/null | head' || true
-          echo '--- jar application.yml ---'
-          sudo docker exec zhiguang-be sh -lc 'for f in /app/*.jar; do unzip -p "$f" BOOT-INF/classes/application.yml 2>/dev/null | grep -A6 "^feedback:" | head -8; done' || true
+
+          echo '--- container FEEDBACK/NACOS env ---'
+          sudo docker exec zhiguang-be sh -lc 'printenv | grep -E "^(FEEDBACK|NACOS)_" | while IFS="=" read -r k v; do echo "$k len=${#v}"; done' || echo "exec failed"
+
           echo '--- startup config log ---'
           sudo docker logs zhiguang-be 2>&1 | grep -E "feedback config|Started ZhiGuangApplication" | tail -5 || true
 
-          echo '--- nacos reachable from host ---'
+          echo '--- nacos reachable ---'
           curl -sS -m 5 -o /dev/null -w "nacos %{http_code}\n" http://127.0.0.1:8848/nacos/ || true
 
-          echo '--- nacos runtime config keys (masked) ---'
-          TOKEN=$(curl -sS -m 8 -X POST http://127.0.0.1:8848/nacos/v1/auth/login -d 'username=nacos&password=nacos' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
-          curl -sS -m 8 "http://127.0.0.1:8848/nacos/v3/client/cs/config?namespaceId=zhiguang-prod&groupName=ZHIGUANG_GROUP&dataId=zhiguang-runtime.yaml" \
-            -H "accessToken: $TOKEN" | sed -E 's/(TOKEN|SECRET|PASSWORD|PRIVATE_KEY)([^:]*): .*/\1\2: <masked>/' | grep -E "market\.|feedback\.|approval" | head -20 || true
+          echo '--- nacos login ---'
+          curl -sS -m 8 -X POST http://127.0.0.1:8848/nacos/v1/auth/login \
+            --data-urlencode "username=nacos" --data-urlencode "password=${NACOS_PASSWORD:-}" \
+            -o /tmp/nacos-login.json || true
+          python3 -c "import json;d=json.load(open('/tmp/nacos-login.json'));print('login:', d.get('username'), 'ok' if d.get('accessToken') else 'fail')" || true
+
+          echo '--- nacos runtime config keys ---'
+          curl -sS -m 8 -H "accessToken: $(python3 -c "import json;print(json.load(open('/tmp/nacos-login.json')).get('accessToken',''))" 2>/dev/null)" \
+            "http://127.0.0.1:8848/nacos/v3/client/cs/config?namespaceId=zhiguang-prod&groupName=ZHIGUANG_GROUP&dataId=zhiguang-runtime.yaml" \
+            -o /tmp/nacos-cfg.json || true
+          python3 -c "
+import json
+d = json.load(open('/tmp/nacos-cfg.json'))
+c = d.get('data', {}).get('content') or ''
+print('config lines:', len(c.splitlines()))
+for line in c.splitlines():
+    k = line.split(':', 1)[0]
+    if k.startswith(('market.', 'feedback.', 'oss.')):
+        print('key:', k)
+" || true
 
           echo '--- container nacos/approval logs ---'
-          sudo docker logs zhiguang-be 2>&1 | grep -iE "nacos|approval" | tail -10 || true
+          sudo docker logs zhiguang-be 2>&1 | grep -iE "nacos|approval|feedback" | tail -10 || true
