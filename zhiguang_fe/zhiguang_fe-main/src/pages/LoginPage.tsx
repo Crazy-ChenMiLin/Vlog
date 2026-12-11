@@ -106,8 +106,9 @@ const LoginPage = () => {
       const passwordEl = passwordInputRef.current;
       if (emailEl?.value) setEmail(emailEl.value);
       if (passwordEl?.value) setPassword(passwordEl.value);
-      if (isInputAutofilled(emailEl)) setEmailAutofilled(true);
-      if (isInputAutofilled(passwordEl)) setPasswordAutofilled(true);
+      // 只有真有值时才认为是 autofill：空输入被匹配到会让标签永久浮起
+      if (emailEl?.value.trim() && isInputAutofilled(emailEl)) setEmailAutofilled(true);
+      if (passwordEl?.value && isInputAutofilled(passwordEl)) setPasswordAutofilled(true);
     };
     const rafId = window.requestAnimationFrame(syncAutofillState);
     return () => window.cancelAnimationFrame(rafId);
