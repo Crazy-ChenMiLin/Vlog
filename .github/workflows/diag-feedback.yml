@@ -21,3 +21,14 @@ jobs:
           sudo docker exec zhiguang-be sh -lc 'for f in /app/*.jar; do unzip -p "$f" BOOT-INF/classes/application.yml 2>/dev/null | grep -A6 "^feedback:" | head -8; done' || true
           echo '--- startup config log ---'
           sudo docker logs zhiguang-be 2>&1 | grep -E "feedback config|Started ZhiGuangApplication" | tail -5 || true
+
+          echo '--- nacos reachable from host ---'
+          curl -sS -m 5 -o /dev/null -w "nacos %{http_code}\n" http://127.0.0.1:8848/nacos/ || true
+
+          echo '--- nacos runtime config keys (masked) ---'
+          TOKEN=$(curl -sS -m 8 -X POST http://127.0.0.1:8848/nacos/v1/auth/login -d 'username=nacos&password=nacos' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
+          curl -sS -m 8 "http://127.0.0.1:8848/nacos/v3/client/cs/config?namespaceId=zhiguang-prod&groupName=ZHIGUANG_GROUP&dataId=zhiguang-runtime.yaml" \
+            -H "accessToken: $TOKEN" | sed -E 's/(TOKEN|SECRET|PASSWORD|PRIVATE_KEY)([^:]*): .*/\1\2: <masked>/' | grep -E "market\.|feedback\.|approval" | head -20 || true
+
+          echo '--- container nacos/approval logs ---'
+          sudo docker logs zhiguang-be 2>&1 | grep -iE "nacos|approval" | tail -10 || true
