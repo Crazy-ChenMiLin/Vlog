@@ -49,10 +49,27 @@ jobs:
           ])
           new = "\n".join(kept).rstrip("\n") + "\n\n" + block + "\n"
 
-          resp = call("/nacos/v3/client/cs/config", {
-              "dataId": DATA_ID, "groupName": GROUP, "namespaceId": NS, "type": "yaml", "content": new,
-          }, auth)
-          print("publish response:", resp)
+          attempts = [
+              ("/nacos/v2/cs/config", {"dataId": DATA_ID, "group": GROUP, "namespaceId": NS, "type": "yaml", "content": new}, False),
+              ("/nacos/v3/admin/cs/config", {"dataId": DATA_ID, "groupName": GROUP, "namespaceId": NS, "type": "yaml", "content": new}, True),
+              ("/nacos/v1/cs/configs", {"dataId": DATA_ID, "group": GROUP, "tenant": NS, "type": "yaml", "content": new}, True),
+              ("/nacos/v3/client/cs/config", {"dataId": DATA_ID, "groupName": GROUP, "namespaceId": NS, "type": "yaml", "content": new}, True),
+          ]
+          published = None
+          for path, fields, use_auth in attempts:
+              try:
+                  body = urllib.parse.urlencode(fields).encode()
+                  req = urllib.request.Request(BASE + path, data=body, headers=auth if use_auth else {})
+                  raw = urllib.request.urlopen(req, timeout=15).read().decode()
+                  print(path, "->", raw[:120])
+                  if '"code":200' in raw or '"success":true' in raw:
+                      published = path
+                      break
+              except Exception as exc:
+                  print(path, "failed:", exc)
+          if not published:
+              raise SystemExit("所有发布端点都失败")
+          print("published via", published)
           print("published, lines:", len(new.splitlines()))
 
           again = json.loads(urllib.request.urlopen(urllib.request.Request(BASE + "/nacos/v3/client/cs/config?" + query, headers=auth), timeout=15).read())["data"]["content"]
