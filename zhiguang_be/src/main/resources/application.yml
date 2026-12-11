@@ -167,6 +167,14 @@ rag:
     password: "${NACOS_PASSWORD:}"
     cache-ttl-seconds: 60
 
+# 站内反馈 → GitHub Issue（token 走环境变量/Nacos，不进代码）
+feedback:
+  enabled: ${FEEDBACK_ENABLED:false}
+  repo: ${FEEDBACK_REPO:Crazy-ChenMiLin/Vlog}
+  token: ${FEEDBACK_GITHUB_TOKEN:}
+  labels: ${FEEDBACK_LABELS:feedback}
+  per-hour: ${FEEDBACK_PER_HOUR:5}
+
 ---
 spring:
   config:
@@ -225,10 +233,3 @@ zhiguang:
     user-ids: "${ZHIGUANG_ADMIN_USER_IDS:}"
     emails: "${ZHIGUANG_ADMIN_EMAILS:}"
 
-# 站内反馈 → GitHub Issue（token 走环境变量/Nacos，不进代码）
-feedback:
-  enabled: ${FEEDBACK_ENABLED:false}
-  repo: ${FEEDBACK_REPO:Crazy-ChenMiLin/Vlog}
-  token: ${FEEDBACK_GITHUB_TOKEN:}
-  labels: ${FEEDBACK_LABELS:feedback}
-  per-hour: ${FEEDBACK_PER_HOUR:5}

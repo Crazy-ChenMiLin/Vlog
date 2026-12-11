@@ -21,26 +21,9 @@ public class FeedbackProperties {
     private String labels = "feedback";
     private int perHour = 5;
 
-    /**
-     * 兜底：容器环境变量存在但 Spring 未绑定成功时，直接从进程环境读取，避免静默失效。
-     */
+    /** 启动时打印生效配置（不含 token 本身），便于排查「通道未配置」。 */
     @PostConstruct
-    void normalize() {
-        String envEnabled = System.getenv("FEEDBACK_ENABLED");
-        if (!enabled && "true".equalsIgnoreCase(envEnabled)) {
-            enabled = true;
-        }
-        if (token == null || token.isBlank()) {
-            token = System.getenv("FEEDBACK_GITHUB_TOKEN");
-        }
-        String envRepo = System.getenv("FEEDBACK_REPO");
-        if (envRepo != null && !envRepo.isBlank()) {
-            repo = envRepo;
-        }
-        String envLabels = System.getenv("FEEDBACK_LABELS");
-        if (envLabels != null && !envLabels.isBlank()) {
-            labels = envLabels;
-        }
+    void logConfig() {
         log.info("feedback config: enabled={} repo={} tokenSet={} labels={} perHour={}",
                 enabled, repo, token != null && !token.isBlank(), labels, perHour);
     }
