@@ -26,25 +26,13 @@ jobs:
           curl -sS -m 5 -o /dev/null -w "nacos %{http_code}\n" http://127.0.0.1:8848/nacos/ || true
 
           echo '--- nacos login ---'
-          curl -sS -m 8 -X POST http://127.0.0.1:8848/nacos/v1/auth/login \
-            --data-urlencode "username=nacos" --data-urlencode "password=${NACOS_PASSWORD:-}" \
-            -o /tmp/nacos-login.json || true
-          python3 -c "import json;d=json.load(open('/tmp/nacos-login.json'));print('login:', d.get('username'), 'ok' if d.get('accessToken') else 'fail')" || true
+          curl -sS -m 8 -X POST http://127.0.0.1:8848/nacos/v1/auth/login --data-urlencode "username=nacos" --data-urlencode "password=${NACOS_PASSWORD:-}" -o /tmp/nacos-login.json || true
+          python3 -c "import json;d=json.load(open('/tmp/nacos-login.json'));print('login username:', d.get('username'), 'token:', 'yes' if d.get('accessToken') else 'no')" || true
 
           echo '--- nacos runtime config keys ---'
-          curl -sS -m 8 -H "accessToken: $(python3 -c "import json;print(json.load(open('/tmp/nacos-login.json')).get('accessToken',''))" 2>/dev/null)" \
-            "http://127.0.0.1:8848/nacos/v3/client/cs/config?namespaceId=zhiguang-prod&groupName=ZHIGUANG_GROUP&dataId=zhiguang-runtime.yaml" \
-            -o /tmp/nacos-cfg.json || true
-          python3 -c "
-import json
-d = json.load(open('/tmp/nacos-cfg.json'))
-c = d.get('data', {}).get('content') or ''
-print('config lines:', len(c.splitlines()))
-for line in c.splitlines():
-    k = line.split(':', 1)[0]
-    if k.startswith(('market.', 'feedback.', 'oss.')):
-        print('key:', k)
-" || true
+          TOKEN=$(python3 -c "import json;print(json.load(open('/tmp/nacos-login.json')).get('accessToken',''))" 2>/dev/null) || TOKEN=""
+          curl -sS -m 8 -H "accessToken: $TOKEN" "http://127.0.0.1:8848/nacos/v3/client/cs/config?namespaceId=zhiguang-prod&groupName=ZHIGUANG_GROUP&dataId=zhiguang-runtime.yaml" -o /tmp/nacos-cfg.json || true
+          python3 -c "import json;d=json.load(open('/tmp/nacos-cfg.json'));c=(d.get('data') or {}).get('content') or '';print('config lines:', len(c.splitlines()));print('\n'.join('key: '+l.split(':',1)[0] for l in c.splitlines() if l.split(':',1)[0].startswith(('market.','feedback.','oss.'))))" || true
 
           echo '--- container nacos/approval logs ---'
           sudo docker logs zhiguang-be 2>&1 | grep -iE "nacos|approval|feedback" | tail -10 || true
