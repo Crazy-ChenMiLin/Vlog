@@ -49,8 +49,9 @@ public class FeedbackController {
         }
         long userId = Long.parseLong(jwt.getSubject());
 
-        // key 带日期+小时：即使 TTL 设置失败，第二天也会自然换桶，不会永久限流
-        String bucket = LocalDate.now() + "T" + LocalDateTime.now().getHour();
+        // key 带日期+小时：即使 TTL 设置失败，第二天也会自然换桶，不会永久限流。
+        // 必须用同一个时间快照，否则跨午夜会拼出前一日的桶。
+        String bucket = bucketOf(LocalDateTime.now());
         String key = "feedback:issue:" + userId + ":" + bucket;
         Long used = redis.opsForValue().increment(key);
         if (used != null && used >= 1) {
@@ -84,6 +85,10 @@ public class FeedbackController {
 
         var created = client.create("[" + label + "] " + request.title().trim(), body.toString());
         return new CreateResponse(created.number(), created.url());
+    }
+
+    static String bucketOf(LocalDateTime at) {
+        return at.toLocalDate() + "T" + at.getHour();
     }
 
     @GetMapping("/status")
