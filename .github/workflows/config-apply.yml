@@ -1,0 +1,63 @@
+name: Config · Apply Feedback
+
+# 手动触发：把反馈配置写入 Nacos 并重启后端（配置唯一来源 = Nacos）
+on:
+  workflow_dispatch:
+
+jobs:
+  apply:
+    runs-on: self-hosted
+    timeout-minutes: 10
+    steps:
+      - name: Write Nacos config and restart backend
+        env:
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
+          NACOS_PASSWORD: ${{ secrets.NACOS_PASSWORD }}
+          FEEDBACK_TOKEN: ${{ secrets.FEEDBACK_GITHUB_TOKEN }}
+        run: |
+          echo "$SUDO_PASSWORD" | sudo -S true
+          python3 - <<'PYEOF'
+          import json, os, urllib.parse, urllib.request
+
+          BASE = "http://127.0.0.1:8848"
+          NS = "zhiguang-prod"
+          GROUP = "ZHIGUANG_GROUP"
+          DATA_ID = "zhiguang-runtime.yaml"
+
+          def call(path, fields, headers=None):
+              body = urllib.parse.urlencode(fields).encode()
+              req = urllib.request.Request(BASE + path, data=body, headers=headers or {})
+              return json.loads(urllib.request.urlopen(req, timeout=15).read())
+
+          token = call("/nacos/v1/auth/login", {"username": "nacos", "password": os.environ["NACOS_PASSWORD"]})["accessToken"]
+          auth = {"accessToken": token}
+          query = urllib.parse.urlencode({"namespaceId": NS, "groupName": GROUP, "dataId": DATA_ID})
+          current = json.loads(urllib.request.urlopen(urllib.request.Request(BASE + "/nacos/v3/client/cs/config?" + query, headers=auth), timeout=15).read())["data"]["content"]
+
+          lines = current.splitlines()
+          if len(lines) < 100:
+              raise SystemExit(f"配置行数异常({len(lines)})，中止以免覆盖")
+
+          kept = [l for l in lines if not l.startswith(("feedback.", "# 站内反馈"))]
+          block = "\n".join([
+              "# 站内反馈 -> GitHub Issue（token 只在这里，不进代码/环境变量）",
+              "feedback.enabled: true",
+              "feedback.repo: Crazy-ChenMiLin/Vlog",
+              "feedback.token: " + os.environ["FEEDBACK_TOKEN"],
+              "feedback.labels: feedback",
+              "feedback.per-hour: 5",
+          ])
+          new = "\n".join(kept).rstrip("\n") + "\n\n" + block + "\n"
+
+          call("/nacos/v1/cs/configs", {
+              "dataId": DATA_ID, "group": GROUP, "tenant": NS, "type": "yaml", "content": new,
+          }, auth)
+          print("published, lines:", len(new.splitlines()))
+
+          again = json.loads(urllib.request.urlopen(urllib.request.Request(BASE + "/nacos/v3/client/cs/config?" + query, headers=auth), timeout=15).read())["data"]["content"]
+          keys = [l.split(":", 1)[0] for l in again.splitlines() if l.startswith("feedback.")]
+          print("verify keys:", keys)
+          PYEOF
+          sudo docker restart zhiguang-be
+          sleep 30
+          sudo docker logs zhiguang-be 2>&1 | grep -E "feedback config|Started ZhiGuangApplication" | tail -3
