@@ -10,7 +10,7 @@
 ## 功能概览
 
 - 用户认证：基于 Spring Security 的 JWT 认证，支持访问令牌和刷新令牌；支持密码登录、GitHub OAuth 与校园 CQUT-Auth OIDC 三种登录方式。
-- 第三方登录：登录渠道为策略模式，标准 OAuth2 / OIDC 渠道由配置驱动（`auth.oauth.providers`），新增一家登录方式只需加配置、不用改代码；已接入 GitHub 与 Cloudflare Access，详见 [第三方登录说明](zhiguang_be/docs/oauth-providers.md)。
+- 第三方登录：登录渠道为策略模式，标准 OAuth2 / OIDC 渠道由配置驱动（`auth.oauth.providers`），新增一家登录方式只需加配置、不用改代码；已接入 GitHub 与 Cloudflare Access，详见 [第三方登录说明](<zhiguang_be/docs/architecture design/oauth-providers.md>)。
 - 知识发布：支持草稿创建、内容上传确认、元数据编辑、发布、置顶、可见性控制和删除。
 - 评论互动：支持对知识内容发表评论、回复、点赞以及分页加载。
 - 对象存储：通过后端生成预签名信息，前端直传内容、图片等资源到对象存储。
@@ -57,10 +57,9 @@
 .
 ├── .github/workflows      # 部署与评测 Workflow（main 触发部署）
 ├── anki-visualizer        # Anki 卡片数据可视化小工具（Python + 静态页）
-├── docs                   # Agent 方案调研与设计文档
 ├── scripts/acceptance     # 验收脚本（PowerShell）
 ├── zhiguang_be
-│   ├── docs               # 后端接口文档与 SQL
+│   ├── docs               # 后端接口文档、架构设计与 SQL
 │   ├── scripts
 │   │   ├── deploy         # 内网后端、公网前端与 Nacos 部署脚本
 │   │   ├── AUTO_Benchwork # RAG Benchmark 数据集、流水线与测试
@@ -159,7 +158,7 @@ $env:VITE_API_BASE_URL="http://localhost:8080"
 
 开发环境下，如果不配置 `VITE_API_BASE_URL`，Vite 会把 `/api` 代理到 `http://localhost:8080`。
 
-后端环境配置在 Nacos 维护。首次启动需要准备 Nacos 命名空间和本机密钥文件，见 [配置与迁移说明](zhiguang_be/nacos-config/README.md)。
+后端环境配置在 Nacos 维护。首次启动需要准备 Nacos 命名空间和本机密钥文件。
 
 ## 数据库初始化
 
@@ -234,7 +233,7 @@ npm run build
 后端接口文档集中在：
 
 ```text
-zhiguang_be/docs
+zhiguang_be/docs/API interface
 ```
 
 重点接口文档：
@@ -244,14 +243,13 @@ zhiguang_be/docs
 - `API接口文档_用户关系.md`：关注、粉丝、关系状态等接口。
 - `API接口文档_计数.md`：点赞、收藏、计数查询接口。
 
-另有面向具体专题的设计文档：
+另有面向具体专题的设计文档，位于 `zhiguang_be/docs/architecture design/`：
 
 - `计数系统设计方案.md`、`用户关系设计方案.md`：对应模块的设计说明。
-- `ARMS监控无数据排查纪实.md`：生产可观测性排查记录。
-- `deployment-automation.md`：自动化部署说明。
-- `RAG-Prompt-Nacos迁移手册.md`、`RAG多轮记忆改造方案.md`、`RAG-rerank测试报告.md`、`知光知识社区_RAG扩展方案报告.md`、`知光知识社区_全库RAG问答改造计划.md`：RAG 检索链路的设计与测试文档。
+- `RAG多轮记忆改造方案.md`、`知光知识社区_全库RAG问答改造计划.md`：RAG 检索链路的设计文档。
+- `oauth-providers.md`、`vibe-pay设计方案.md`：登录与支付方案。
 
-前端接口契约另维护在 `zhiguang_fe/zhiguang_fe-main/docs`（认证 / 搜索 / 知文 / 用户关系 / 计数）。
+前端接口契约另维护在 `zhiguang_fe/zhiguang_fe-main/docs/API interface`（认证 / 搜索 / 知文 / 用户关系 / 计数）。
 
 典型接口前缀：
 
@@ -352,7 +350,7 @@ T2Retrieval 专题、真实 qrels Gold、检索漏斗报告和答案裁判。传
 
 ## Docker 与自动部署
 
-本地 Docker 运行后端需要 [已配置的 Nacos 和本机密钥文件](zhiguang_be/nacos-config/README.md)。
+本地 Docker 运行后端需要已配置的 Nacos 和本机密钥文件。
 
 ```powershell
 cd zhiguang_be
