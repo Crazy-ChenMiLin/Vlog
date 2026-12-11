@@ -1,0 +1,19 @@
+name: Diag · Feedback
+
+# 只读诊断：查看后端容器是否真的拿到了 FEEDBACK_* 环境变量
+on:
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: self-hosted
+    timeout-minutes: 5
+    steps:
+      - name: Inspect container env (masked)
+        env:
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
+        run: |
+          echo "$SUDO_PASSWORD" | sudo -S true
+          sudo docker exec zhiguang-be sh -lc 'printenv | grep -E "^FEEDBACK_" | while IFS="=" read -r k v; do echo "$k len=${#v}"; done' || echo "exec failed"
+          echo '--- health ---'
+          curl -sS --noproxy '*' -m 5 http://127.0.0.1:18080/actuator/health || true
