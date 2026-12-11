@@ -49,9 +49,10 @@ jobs:
           ])
           new = "\n".join(kept).rstrip("\n") + "\n\n" + block + "\n"
 
-          call("/nacos/v1/cs/configs", {
-              "dataId": DATA_ID, "group": GROUP, "tenant": NS, "type": "yaml", "content": new,
+          resp = call("/nacos/v3/client/cs/config", {
+              "dataId": DATA_ID, "groupName": GROUP, "namespaceId": NS, "type": "yaml", "content": new,
           }, auth)
+          print("publish response:", resp)
           print("published, lines:", len(new.splitlines()))
 
           again = json.loads(urllib.request.urlopen(urllib.request.Request(BASE + "/nacos/v3/client/cs/config?" + query, headers=auth), timeout=15).read())["data"]["content"]
