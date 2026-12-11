@@ -15,5 +15,9 @@ jobs:
         run: |
           echo "$SUDO_PASSWORD" | sudo -S true
           sudo docker exec zhiguang-be sh -lc 'printenv | grep -E "^FEEDBACK_" | while IFS="=" read -r k v; do echo "$k len=${#v}"; done' || echo "exec failed"
-          echo '--- health ---'
-          curl -sS --noproxy '*' -m 5 http://127.0.0.1:18080/actuator/health || true
+          echo '--- app files ---'
+          sudo docker exec zhiguang-be sh -lc 'ls -1 /app 2>/dev/null | head' || true
+          echo '--- jar application.yml ---'
+          sudo docker exec zhiguang-be sh -lc 'for f in /app/*.jar; do unzip -p "$f" BOOT-INF/classes/application.yml 2>/dev/null | grep -A6 "^feedback:" | head -8; done' || true
+          echo '--- startup log (tail) ---'
+          sudo docker logs --tail 30 zhiguang-be 2>&1 | tail -20 || true
