@@ -16,10 +16,6 @@ services:
       NACOS_NAMESPACE: ${NACOS_NAMESPACE:-zhiguang-prod}
       ZHIGUANG_SECRETS_IMPORT: file:/run/secrets/zhiguang-backend.yml
       JAVA_OPTS: "@/run/secrets/zhiguang-java.options"
-      FEEDBACK_ENABLED: ${FEEDBACK_ENABLED:-false}
-      FEEDBACK_GITHUB_TOKEN: ${FEEDBACK_GITHUB_TOKEN:-}
-      FEEDBACK_REPO: ${FEEDBACK_REPO:-Crazy-ChenMiLin/Vlog}
-      FEEDBACK_LABELS: ${FEEDBACK_LABELS:-feedback}
     volumes:
       - ./keys:/app/keys:ro
       - ./arms/AliyunJavaAgent:/opt/arms/AliyunJavaAgent
