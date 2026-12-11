@@ -8,13 +8,15 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.Map;
 
 /**
  * 站内反馈：直接创建 GitHub issue。
@@ -89,10 +91,5 @@ public class FeedbackController {
 
     static String bucketOf(LocalDateTime at) {
         return at.toLocalDate() + "T" + at.getHour();
-    }
-
-    @GetMapping("/status")
-    public Map<String, Boolean> status() {
-        return Map.of("available", client.isConfigured());
     }
 }

@@ -94,7 +94,6 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/webhooks/approval-gateway").permitAll()
                         // 公开内容：首页 Feed 不需要登录
                         .requestMatchers("/api/v1/knowposts/feed").permitAll()
-                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/feedback/status").permitAll()
                         // 知文详情（公开已发布内容，非公开由服务层校验）
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/knowposts/detail/*").permitAll()
                         // 评论列表（公开读取，发评论需鉴权由 POST 路径默认 authenticated 覆盖）
