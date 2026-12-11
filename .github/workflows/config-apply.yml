@@ -62,7 +62,7 @@ jobs:
                   req = urllib.request.Request(BASE + path, data=body, headers=auth if use_auth else {})
                   raw = urllib.request.urlopen(req, timeout=15).read().decode()
                   print(path, "->", raw[:120])
-                  if '"code":200' in raw or '"success":true' in raw:
+                  if '"code":0' in raw or '"code":200' in raw or '"success":true' in raw:
                       published = path
                       break
               except Exception as exc:
