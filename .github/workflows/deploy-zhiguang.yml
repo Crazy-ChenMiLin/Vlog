@@ -372,6 +372,8 @@ jobs:
           NACOS_USERNAME: ${{ secrets.NACOS_USERNAME }}
           NACOS_PASSWORD: ${{ secrets.NACOS_PASSWORD }}
           NACOS_NAMESPACE: zhiguang-prod
+          FEEDBACK_ENABLED: "true"
+          FEEDBACK_GITHUB_TOKEN: ${{ secrets.FEEDBACK_GITHUB_TOKEN }}
         run: bash zhiguang_be/scripts/deploy/internal-backend.sh
 
   cd-frontend:
