@@ -330,6 +330,7 @@ jobs:
           AI_GATE_TIMEOUT_MS: "120000"
           BASE_SHA: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: node .github/scripts/ai-gate.mjs
 
   cd-backend:
