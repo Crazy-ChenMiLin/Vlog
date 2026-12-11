@@ -19,5 +19,5 @@ jobs:
           sudo docker exec zhiguang-be sh -lc 'ls -1 /app 2>/dev/null | head' || true
           echo '--- jar application.yml ---'
           sudo docker exec zhiguang-be sh -lc 'for f in /app/*.jar; do unzip -p "$f" BOOT-INF/classes/application.yml 2>/dev/null | grep -A6 "^feedback:" | head -8; done' || true
-          echo '--- startup log (tail) ---'
-          sudo docker logs --tail 30 zhiguang-be 2>&1 | tail -20 || true
+          echo '--- startup config log ---'
+          sudo docker logs zhiguang-be 2>&1 | grep -E "feedback config|Started ZhiGuangApplication" | tail -5 || true
