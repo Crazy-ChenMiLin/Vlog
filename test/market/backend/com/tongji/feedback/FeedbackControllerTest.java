@@ -40,6 +40,14 @@ class FeedbackControllerTest {
     }
 
     @Test
+    void bucketUsesSingleTimestampAcrossMidnight() {
+        var beforeMidnight = java.time.LocalDateTime.of(2026, 12, 11, 23, 59, 59);
+        var afterMidnight = java.time.LocalDateTime.of(2026, 12, 12, 0, 0, 1);
+        org.assertj.core.api.Assertions.assertThat(FeedbackController.bucketOf(beforeMidnight)).isEqualTo("2026-12-11T23");
+        org.assertj.core.api.Assertions.assertThat(FeedbackController.bucketOf(afterMidnight)).isEqualTo("2026-12-12T0");
+    }
+
+    @Test
     void rejectsWhenNotConfigured() {
         when(client.isConfigured()).thenReturn(false);
         var req = new FeedbackController.CreateRequest("标题至少四字", "这里是一段足够长的描述内容", "bug", null);
