@@ -3,11 +3,12 @@ import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import clsx from "clsx";
 import AppLayout from "@/components/layout/AppLayout";
-import SaleApplicationFields, {
+import {
   emptySaleFields,
   prepareSaleApplication,
   validateSaleFields
 } from "@/features/market/SaleApplicationFields";
+import SaleApplicationModal from "@/features/market/SaleApplicationModal";
 import { ensurePrivateContent } from "@/features/market/privateContent";
 import { approvalTone, formatFen, formatTime } from "@/features/market/applicationStatus";
 import { marketService } from "@/services/marketService";
@@ -44,7 +45,6 @@ const ApplyPage = () => {
   const [submitting, setSubmitting] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0, title: "" });
 
-  const formRef = useRef<HTMLElement | null>(null);
   const selectAllRef = useRef<HTMLInputElement | null>(null);
 
   const load = useCallback((signal?: AbortSignal) => {
@@ -187,6 +187,8 @@ const ApplyPage = () => {
     setPage(Math.min(totalPages, Math.floor(target)));
   };
 
+  const closeForm = useCallback(() => setFormOpen(false), []);
+
   const openForm = () => {
     if (!selectedWorks.length) return;
     setFields(emptySaleFields);
@@ -194,9 +196,6 @@ const ApplyPage = () => {
     setMessage(null);
     setFailures([]);
     setFormOpen(true);
-    window.requestAnimationFrame(() => {
-      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
   };
 
   const submitBatch = async () => {
@@ -320,62 +319,18 @@ const ApplyPage = () => {
           </div>
         ) : null}
 
-        {formOpen ? (
-          <section ref={formRef} className={styles.formCard} aria-label="汇总上架申请">
-            <div className={styles.formHead}>
-              <div>
-                <h2>汇总申请 · {selectedWorks.length} 篇</h2>
-                <p className={styles.formSubtitle}>
-                  {selectedWorks.slice(0, 4).map(work => `《${work.title}》`).join("、")}
-                  {selectedWorks.length > 4 ? ` 等 ${selectedWorks.length} 篇` : ""}
-                </p>
-              </div>
-              <button
-                type="button"
-                className={styles.cancel}
-                onClick={() => setFormOpen(false)}
-                disabled={submitting}
-              >
-                取消
-              </button>
-            </div>
-
-            {error ? <div className={styles.error}>{error}</div> : null}
-
-            {rules && !rules.available ? (
-              <p className={styles.error}>当前暂未开放上架申请。</p>
-            ) : (
-              <>
-                <fieldset className={styles.fieldset} disabled={submitting}>
-                  <SaleApplicationFields values={fields} onChange={setFields} rules={rules ?? undefined} />
-                </fieldset>
-
-                {submitting ? (
-                  <p className={styles.progress} role="status">
-                    正在提交 {Math.min(progress.done + 1, progress.total)}/{progress.total}
-                    {progress.title ? `：《${progress.title}》` : ""}
-                  </p>
-                ) : null}
-
-                <div className={styles.formActions}>
-                  <button
-                    type="button"
-                    className={styles.submit}
-                    disabled={submitting || selectedWorks.length === 0}
-                    onClick={() => void submitBatch()}
-                  >
-                    {submitting
-                      ? `提交中 ${Math.min(progress.done + 1, progress.total)}/${progress.total}…`
-                      : `提交 ${selectedWorks.length} 篇申请`}
-                  </button>
-                  <span className={styles.formHint}>
-                    售价、限售份数、申请理由和附件会应用到全部选中作品
-                  </span>
-                </div>
-              </>
-            )}
-          </section>
-        ) : null}
+        <SaleApplicationModal
+          open={formOpen}
+          works={selectedWorks}
+          values={fields}
+          onChange={setFields}
+          rules={rules}
+          error={error}
+          submitting={submitting}
+          progress={progress}
+          onSubmit={() => void submitBatch()}
+          onClose={closeForm}
+        />
 
         <section className={styles.worksCard} aria-label="我的作品">
           <div className={styles.toolbar}>
