@@ -4,9 +4,9 @@
 
 - 版本：`v0`
 - 服务地址：http://127.0.0.1:18080
-- 生成时间：2026-12-12 17:07:42 UTC
+- 生成时间：2026-12-12 17:32:11 UTC
 
-共 **71** 个路径，**64** 个数据模型。
+共 **74** 个路径，**71** 个数据模型。
 
 ## admin-product-controller
 
@@ -154,6 +154,53 @@
 ### POST /api/internal/rag-benchmark/single-case
 
 **请求体**：`BenchmarkSingleCaseRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## bot-post-controller
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/v1/botposts/channels` | — |
+| `GET` | `/api/v1/botposts/feed` | — |
+
+### GET /api/v1/botposts/channels
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/botposts/feed
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `page` | query | 否 |  |
+| `size` | query | 否 |  |
+| `channel` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## bot-post-ingest-controller
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `POST` | `/api/internal/botpost/ingest` | — |
+
+### POST /api/internal/botpost/ingest
+
+**请求体**：`BotPostIngestRequest`
 
 **响应**
 
@@ -1199,6 +1246,65 @@
 | `datasetVersion` | string | 否 |  |
 | `topK` | integer | 否 |  |
 
+### BotPostChannelResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `channel` | string | 否 |  |
+| `count` | integer | 否 |  |
+
+### BotPostChannelsResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `channels` | array | 否 |  |
+
+### BotPostIngestItem
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `channel` | string | 是 |  |
+| `messageId` | string | 是 |  |
+| `title` | string | 是 |  |
+| `description` | string | 否 |  |
+| `content` | string | 否 |  |
+| `sourceUrl` | string | 否 |  |
+| `publishedAt` | string | 否 |  |
+
+### BotPostIngestRequest
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `items` | array | 是 |  |
+
+### BotPostIngestResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `received` | integer | 否 |  |
+| `inserted` | integer | 否 |  |
+| `skipped` | integer | 否 |  |
+
+### BotPostItemResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | string | 否 |  |
+| `channel` | string | 否 |  |
+| `title` | string | 否 |  |
+| `description` | string | 否 |  |
+| `sourceUrl` | string | 否 |  |
+| `publishedAt` | string | 否 |  |
+
+### BotPostPageResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `items` | array | 否 |  |
+| `page` | integer | 否 |  |
+| `size` | integer | 否 |  |
+| `hasMore` | boolean | 否 |  |
+
 ### CampusLoginUrlResponse
 
 | 字段 | 类型 | 必填 | 说明 |
@@ -1343,6 +1449,7 @@
 | `description` | string | 否 |  |
 | `contentUrl` | string | 否 |  |
 | `images` | array | 否 |  |
+| `videoUrl` | string | 否 |  |
 | `tags` | array | 否 |  |
 | `authorId` | string | 否 |  |
 | `authorAvatar` | string | 否 |  |
@@ -1377,6 +1484,7 @@
 | `tagId` | integer | 否 |  |
 | `tags` | array | 否 |  |
 | `imgUrls` | array | 否 |  |
+| `videoUrl` | string | 否 |  |
 | `visible` | string | 否 |  |
 | `isTop` | boolean | 否 |  |
 | `description` | string | 否 |  |
