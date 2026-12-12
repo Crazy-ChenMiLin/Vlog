@@ -21,7 +21,9 @@ echo "▶ pre-push: 后端 编译 + 打包(mvn package) + 全量测试（跑完�
 mvn -B -q -ntp -Dmaven.test.failure.ignore=true package
 status=$?
 
-python3 scripts/ci/summarize_tests.py target/surefire-reports
+# Windows 上通常只有 python，Linux/macOS 是 python3，做一次回退
+if command -v python3 >/dev/null 2>&1; then PY=python3; else PY=python; fi
+"$PY" scripts/ci/summarize_tests.py target/surefire-reports
 summary=$?
 
 if [ $frontend_status -ne 0 ] || [ $status -ne 0 ] || [ $summary -ne 0 ]; then
