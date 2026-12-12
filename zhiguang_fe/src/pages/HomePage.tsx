@@ -8,8 +8,11 @@ import WaterfallLayout from "@/components/common/WaterfallLayout";
 import SearchBar from "@/components/common/SearchBar";
 import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
 import { knowpostService } from "@/services/knowpostService";
+import { botpostService } from "@/services/botpostService";
 import { searchService } from "@/services/searchService";
 import type { FeedItem } from "@/types/knowpost";
+import type { BotPostChannelItem, BotPostItem } from "@/types/botpost";
+import NewsEditorialFeed from "@/components/cards/NewsEditorialFeed";
 import AuthStatus from "@/features/auth/AuthStatus";
 import GlobalRagChat from "@/features/rag/components/GlobalRagChat";
 import HomeSplash from "@/components/common/HomeSplash";
@@ -25,6 +28,7 @@ import styles from "./HomePage.module.css";
 
 const PAGE_SIZE = 20;
 const SHUFFLE_INTERVAL_MS = 30_000;
+const COMPACT_CHANNEL_LIMIT = 6;
 
 const shuffleItems = (items: FeedItem[]) => {
   const shuffled = [...items];
@@ -62,10 +66,26 @@ const parseAuthorTags = (item: FeedItem): string[] => {
   }
 };
 
+// 资讯卡无封面/标签/互动，高度估算单独一套
+export const estimateNewsItemHeight = (item: BotPostItem): number => {
+  let h = 24; // meta row
+  const titleLen = item.title ? item.title.length : 0;
+  h += titleLen > 22 ? 66 : 44;
+  const descLen = item.description ? item.description.trim().length : 0;
+  if (descLen > 0) {
+    h += descLen > 60 ? 84 : descLen > 30 ? 64 : 44;
+  }
+  h += 30; // footer
+  h += 46; // padding and gaps
+  return h;
+};
+
 const HomePage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const query = (searchParams.get("q") ?? "").trim();
   const searching = query.length > 0;
+  const tab: "posts" | "news" = searchParams.get("tab") === "news" ? "news" : "posts";
+  const activeChannel = tab === "news" ? (searchParams.get("channel") ?? "").trim() : "";
   const { user } = useAuth();
 
   // ---------- 搜索框与联想 ----------
@@ -93,6 +113,22 @@ const HomePage = () => {
   const loadingMoreRef = useRef(false);
   const pageRef = useRef(1);
   const hasMoreRef = useRef(false);
+
+  // ---------- 来源 tab：精选知文 / 科技资讯 ----------
+  const [newsItems, setNewsItems] = useState<BotPostItem[]>([]);
+  const [newsHasMore, setNewsHasMore] = useState(false);
+  const [newsLoading, setNewsLoading] = useState<boolean>(false);
+  const [newsLoadingMore, setNewsLoadingMore] = useState<boolean>(false);
+  const [newsError, setNewsError] = useState<string | null>(null);
+  const [newsChannels, setNewsChannels] = useState<BotPostChannelItem[]>([]);
+
+
+  const newsLoadingMoreRef = useRef(false);
+  const newsPageRef = useRef(1);
+  const newsHasMoreRef = useRef(false);
+  const loadedNewsChannelRef = useRef<string | null>(null);
+  const newsReqSeqRef = useRef(0);
+  const channelsLoadedRef = useRef(false);
 
   // ---------- 搜索结果 ----------
   const [searchItems, setSearchItems] = useState<FeedItem[]>([]);
@@ -190,6 +226,112 @@ const HomePage = () => {
     void loadPage(1);
   }, [loadPage]);
 
+  const loadNewsPage = useCallback(async (nextPage: number, append = false, channel = "") => {
+    if (append) {
+      if (newsLoadingMoreRef.current) return;
+      newsLoadingMoreRef.current = true;
+      setNewsLoadingMore(true);
+    } else {
+      newsLoadingMoreRef.current = false;
+      setNewsLoadingMore(false);
+      setNewsLoading(true);
+    }
+    setNewsError(null);
+    const reqSeq = ++newsReqSeqRef.current;
+
+    try {
+      const resp = await botpostService.feed(nextPage, PAGE_SIZE, channel || undefined);
+      if (reqSeq !== newsReqSeqRef.current) return;
+      const incoming = resp.items ?? [];
+      const resolvedPage = resp.page ?? nextPage;
+      const resolvedHasMore = append && incoming.length === 0 ? false : Boolean(resp.hasMore);
+
+      setNewsItems(prev => {
+        if (!append) return incoming;
+        const seen = new Set(prev.map(x => x.id));
+        return [...prev, ...incoming.filter(x => !seen.has(x.id))];
+      });
+      newsPageRef.current = resolvedPage;
+      newsHasMoreRef.current = resolvedHasMore;
+      setNewsHasMore(resolvedHasMore);
+      loadedNewsChannelRef.current = channel;
+    } catch (err) {
+      if (reqSeq !== newsReqSeqRef.current) return;
+      setNewsError(err instanceof Error ? err.message : "加载失败");
+    } finally {
+      if (reqSeq === newsReqSeqRef.current) {
+        if (append) {
+          newsLoadingMoreRef.current = false;
+          setNewsLoadingMore(false);
+        } else {
+          setNewsLoading(false);
+        }
+      }
+    }
+  }, []);
+
+  const loadNewsChannels = useCallback(async () => {
+    if (channelsLoadedRef.current) return;
+    channelsLoadedRef.current = true;
+    try {
+      const resp = await botpostService.channels();
+      setNewsChannels(resp.channels ?? []);
+    } catch {
+      channelsLoadedRef.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (searching || tab !== "news") return;
+    void loadNewsChannels();
+    if (loadedNewsChannelRef.current !== activeChannel) {
+      void loadNewsPage(1, false, activeChannel);
+    }
+  }, [searching, tab, activeChannel, loadNewsChannels, loadNewsPage]);
+
+  const switchTab = useCallback((nextTab: "posts" | "news") => {
+    if (nextTab === tab) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("q");
+    if (nextTab === "news") {
+      next.set("tab", "news");
+    } else {
+      next.delete("tab");
+      next.delete("channel");
+    }
+    setSearchParams(next);
+  }, [tab, searchParams, setSearchParams]);
+
+  const selectNewsChannel = useCallback((nextChannel: string) => {
+    const normalized = nextChannel.trim();
+    if (tab === "news" && normalized === activeChannel) return;
+    const next = new URLSearchParams(searchParams);
+    next.set("tab", "news");
+    next.delete("q");
+    if (normalized) {
+      next.set("channel", normalized);
+    } else {
+      next.delete("channel");
+    }
+    setSearchParams(next);
+  }, [tab, activeChannel, searchParams, setSearchParams]);
+
+  const handleCardChannelClick = useCallback((clickedChannel: string) => {
+    const next = activeChannel === clickedChannel ? "" : clickedChannel;
+    selectNewsChannel(next);
+  }, [activeChannel, selectNewsChannel]);
+
+  const effectiveChannels = useMemo<BotPostChannelItem[]>(() => {
+    const base: BotPostChannelItem[] = newsChannels.length > 0
+      ? [...newsChannels]
+      : Array.from(new Set(newsItems.map(item => item.channel).filter(Boolean)))
+          .map(ch => ({ channel: ch, count: 0 }));
+    if (activeChannel && !base.some(c => c.channel === activeChannel)) {
+      base.unshift({ channel: activeChannel, count: 0 });
+    }
+    return base;
+  }, [newsChannels, newsItems, activeChannel]);
+
   useEffect(() => {
     const timer = window.setInterval(() => {
       setItems(prev => (prev.length > 1 ? shuffleItems(prev) : prev));
@@ -263,22 +405,27 @@ const HomePage = () => {
 
   const submitSearch = useCallback((raw?: string) => {
     const text = (raw ?? input).trim();
+    const next = new URLSearchParams(searchParams);
     if (!text) {
-      setSearchParams({});
+      next.delete("q");
+      setSearchParams(next);
       return;
     }
     if (text === query) {
       void executeSearch(text);
       return;
     }
-    setSearchParams({ q: text });
-  }, [input, query, executeSearch, setSearchParams]);
+    next.set("q", text);
+    setSearchParams(next);
+  }, [input, query, executeSearch, searchParams, setSearchParams]);
 
   const clearSearch = useCallback(() => {
     setInput("");
     setSuggestions([]);
-    setSearchParams({});
-  }, [setSearchParams]);
+    const next = new URLSearchParams(searchParams);
+    next.delete("q");
+    setSearchParams(next);
+  }, [searchParams, setSearchParams]);
 
   const handleInputChange = useCallback((val: string) => {
     setInput(val);
@@ -306,15 +453,24 @@ const HomePage = () => {
       void loadSearchMore();
       return;
     }
+    if (tab === "news") {
+      if (newsLoadingMoreRef.current || !newsHasMoreRef.current) return;
+      void loadNewsPage(newsPageRef.current + 1, true, activeChannel);
+      return;
+    }
     if (loadingMoreRef.current || !hasMoreRef.current) return;
     void loadPage(pageRef.current + 1, true);
-  }, [searching, loadSearchMore, loadPage]);
+  }, [searching, loadSearchMore, loadPage, tab, activeChannel, loadNewsPage]);
 
   const sentinelRef = useInfiniteScroll({
-    hasMore: searching ? searchHasMore : hasMore,
-    loading: searching ? searchLoading || searchLoadingMore : loading || loadingMore,
-    error: searching ? searchError : error,
-    itemCount: searching ? searchItems.length : items.length,
+    hasMore: searching ? searchHasMore : tab === "news" ? newsHasMore : hasMore,
+    loading: searching
+      ? searchLoading || searchLoadingMore
+      : tab === "news"
+        ? newsLoading || newsLoadingMore
+        : loading || loadingMore,
+    error: searching ? searchError : tab === "news" ? newsError : error,
+    itemCount: searching ? searchItems.length : tab === "news" ? newsItems.length : items.length,
     onLoadMore: handleLoadMore
   });
 
@@ -340,6 +496,12 @@ const HomePage = () => {
     />
   );
 
+  const visibleChipChannels =
+    effectiveChannels.length <= COMPACT_CHANNEL_LIMIT
+      ? effectiveChannels
+      : effectiveChannels.slice(0, COMPACT_CHANNEL_LIMIT - 1);
+  const useChannelDropdown = effectiveChannels.length > COMPACT_CHANNEL_LIMIT;
+
   return (
     <AppLayout
       header={
@@ -360,10 +522,92 @@ const HomePage = () => {
       }
       variant="cardless"
     >
-      {searching ? null : <HomeSplash />}
+      {searching || tab === "news" ? null : <HomeSplash />}
       <GlobalRagChat />
 
       <section className={styles.feedSection} aria-labelledby="latest-knowposts-title">
+        {!searching ? (
+          <div className={styles.switcherArea}>
+            <div className={styles.tabBar} role="tablist" aria-label="知识广场内容来源">
+              <div className={styles.tabList}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === "posts"}
+                  className={`${styles.tabButton} ${tab === "posts" ? styles.tabButtonActive : ""}`}
+                  onClick={() => switchTab("posts")}
+                >
+                  精选知文
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === "news"}
+                  className={`${styles.tabButton} ${tab === "news" ? styles.tabButtonActive : ""}`}
+                  onClick={() => switchTab("news")}
+                >
+                  <span>科技资讯</span>
+                  <span className={styles.tabBadge}>实时</span>
+                </button>
+              </div>
+              <span className={styles.tabHint}>
+                {tab === "posts" ? "站内原创专栏与深度教程" : "技术频道实时聚合 · 点击卡片直达原文"}
+              </span>
+            </div>
+
+            {tab === "news" ? (
+              <div className={styles.newsFilterBar} aria-label="资讯频道筛选">
+                <div className={styles.channelChips}>
+                  <button
+                    type="button"
+                    className={`${styles.channelChip} ${!activeChannel ? styles.channelChipActive : ""}`}
+                    onClick={() => selectNewsChannel("")}
+                  >
+                    全部频道
+                  </button>
+                  {visibleChipChannels.map(({ channel, count }) => (
+                    <button
+                      key={channel}
+                      type="button"
+                      className={`${styles.channelChip} ${activeChannel === channel ? styles.channelChipActive : ""}`}
+                      onClick={() => selectNewsChannel(channel)}
+                    >
+                      <span>{channel}</span>
+                      {count > 0 ? <span className={styles.channelCount}>{count}</span> : null}
+                    </button>
+                  ))}
+                  {useChannelDropdown ? (
+                    <label className={styles.channelSelectWrap}>
+                      <span className={styles.channelSelectLabel}>更多频道</span>
+                      <select
+                        className={styles.channelSelect}
+                        aria-label="选择资讯来源频道"
+                        value={activeChannel}
+                        onChange={(e) => selectNewsChannel(e.target.value)}
+                      >
+                        <option value="">全部频道</option>
+                        {effectiveChannels.map(({ channel, count }) => (
+                          <option key={channel} value={channel}>
+                            {count > 0 ? `${channel} (${count})` : channel}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+                </div>
+                {activeChannel ? (
+                  <button
+                    type="button"
+                    className={styles.resetFilterButton}
+                    onClick={() => selectNewsChannel("")}
+                  >
+                    恢复全部
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {searching ? (
           <header className={`${styles.feedHeader} ${styles.searchHeader}`}>
             <div className={styles.searchTitle}>
@@ -377,7 +621,7 @@ const HomePage = () => {
               </span>
             </div>
             <button type="button" className={styles.clearButton} onClick={clearSearch}>
-              返回知识广场
+              {tab === "news" ? "返回科技资讯" : "返回知识广场"}
             </button>
           </header>
         ) : null}
@@ -391,7 +635,10 @@ const HomePage = () => {
         {searching && searchError && searchItems.length === 0 ? (
           <div className={styles.feedError}>{searchError}</div>
         ) : null}
-        {!searching && error && items.length === 0 ? <div className={styles.feedError}>{error}</div> : null}
+        {!searching && tab === "news" && newsError && newsItems.length === 0 ? (
+          <div className={styles.feedError}>{newsError}</div>
+        ) : null}
+        {!searching && tab === "posts" && error && items.length === 0 ? <div className={styles.feedError}>{error}</div> : null}
 
         {searching ? (
           <WaterfallLayout
@@ -400,6 +647,12 @@ const HomePage = () => {
             estimateHeight={estimateFeedItemHeight}
             gap={18}
             renderItem={renderCard}
+          />
+        ) : tab === "news" ? (
+          <NewsEditorialFeed
+            items={newsItems}
+            activeChannel={activeChannel}
+            onChannelClick={handleCardChannelClick}
           />
         ) : (
           <WaterfallLayout
@@ -416,6 +669,27 @@ const HomePage = () => {
             <div className={styles.feedState}>搜索中...</div>
           ) : searchItems.length === 0 ? (
             <div className={styles.feedState}>换一个关键词试试，或返回知识广场浏览全部知文。</div>
+          ) : null
+        ) : tab === "news" ? (
+          newsLoading ? (
+            <div className={styles.feedState}>加载中...</div>
+          ) : newsItems.length === 0 ? (
+            <div className={styles.feedState}>
+              {activeChannel ? (
+                <div className={styles.emptyWithAction}>
+                  <span>频道「{activeChannel}」暂无资讯</span>
+                  <button
+                    type="button"
+                    className={styles.retryButton}
+                    onClick={() => selectNewsChannel("")}
+                  >
+                    查看全部频道
+                  </button>
+                </div>
+              ) : (
+                "资讯暂未收录，稍后再来看看"
+              )}
+            </div>
           ) : null
         ) : loading ? (
           <div className={styles.feedState}>加载中...</div>
@@ -443,6 +717,25 @@ const HomePage = () => {
                     ? <span className={styles.feedEnd}>已经到底了</span>
                     : null
               : null
+            : tab === "news"
+              ? newsItems.length > 0
+                ? newsLoadingMore
+                  ? (
+                    <div className={styles.feedLoadingMore}>
+                      <span className={styles.loadingSpinner} aria-hidden="true" />
+                      <span>正在加载更多...</span>
+                    </div>
+                  )
+                  : newsError
+                    ? (
+                      <button type="button" className={styles.retryButton} onClick={handleLoadMore}>
+                        加载失败，下滑或点击重试
+                      </button>
+                    )
+                    : !newsHasMore
+                      ? <span className={styles.feedEnd}>已经到底了</span>
+                      : null
+                : null
             : !loading && items.length > 0
               ? loadingMore
                 ? (

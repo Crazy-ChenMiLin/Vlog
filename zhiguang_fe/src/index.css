@@ -26,6 +26,11 @@
   --shadow-soft: 0 18px 46px rgba(44, 39, 33, 0.06);
   --shadow-card: 0 12px 30px rgba(44, 39, 33, 0.055);
   --sidebar-width: 188px;
+  --color-nav-active-bg: rgba(232, 226, 215, 0.72);
+  --color-search-bg: rgba(255, 255, 255, 0.88);
+  --color-search-border: rgba(255, 138, 65, 0.2);
+  --color-search-dropdown-bg: #fff;
+  --color-mobile-bar-bg: rgba(255, 253, 247, 0.96);
   background: var(--color-bg);
   color: var(--color-text);
 }

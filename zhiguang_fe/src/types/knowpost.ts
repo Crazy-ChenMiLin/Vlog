@@ -33,6 +33,7 @@ export type UpdateKnowPostRequest = {
   tagId?: number;
   tags?: string[];
   imgUrls?: string[];
+  videoUrl?: string;
   visible?: VisibleScope;
   isTop?: boolean;
   description?: string;
@@ -77,6 +78,7 @@ export type KnowpostDetailResponse = {
   listing?: MarketListing | null;
   applyLine?: ApplicationLine | null;
   images: string[];
+  videoUrl?: string | null;
   tags: string[];
   authorAvatar?: string;
   authorNickname: string;

@@ -50,12 +50,17 @@
         "https://cdn.example.com/images/a.jpg",
         "https://cdn.example.com/images/b.jpg"
       ],
+      "videoUrl": "https://video.example.com/videos/123/20260101/ab12cd34.mp4",
       "visible": "public|followers|school|private|unlisted",
       "isTop": false
     }
     ```
   - 成功响应：`204 No Content`
   - 说明：`tags` 与 `imgUrls` 存储为 JSON 数组字符串；仅更新提交的字段。
+  - 前端对接（`videoUrl`）：
+    - 取值来自 `knowpost_video` 场景直传后的 `presign.publicUrl`；未上传视频时**不要传该字段**（避免覆盖已有值）；
+    - 发布按钮需在视频仍在直传时禁用（CreatePage 已用 `videoUploading` 状态控制）；
+    - 视频上传失败保留本地预览，用户可直接重新选择文件重试。
   - 可能错误：
     - `BAD_REQUEST`：草稿不存在或无权限（`id` 与当前用户不匹配）
     - `BAD_REQUEST`：JSON 处理失败（序列化异常）
@@ -185,7 +190,7 @@
   - 注意：分片上传的 `ETag` 与内容 MD5 不一致，若需强校验请同时提供 `sha256`。
 
 - 元数据完善与发布
-  - `PATCH /api/v1/knowposts/{id}`：提交 `title/tags/imgUrls/visible/isTop` 等；`tags/imgUrls` 以 JSON 数组字符串存储。
+  - `PATCH /api/v1/knowposts/{id}`：提交 `title/tags/imgUrls/videoUrl/visible/isTop` 等；`tags/imgUrls` 以 JSON 数组字符串存储。
   - `POST /api/v1/knowposts/{id}/publish`：置 `status=published` 并写入 `publish_time`。
 
 - 幂等与重试策略
@@ -284,6 +289,7 @@ N[注意：需在 OSS CORS 暴露 ETag] --- D
         "https://cdn.example.com/posts/123/images/a.jpg",
         "https://cdn.example.com/posts/123/images/b.jpg"
       ],
+      "videoUrl": "https://video.example.com/videos/123/20260101/ab12cd34.mp4",
       "tags": ["商业", "创业", "管理"],
       "authorAvatar": "https://cdn.example.com/avatars/u1.png",
       "authorNickname": "王经理",
@@ -300,6 +306,7 @@ N[注意：需在 OSS CORS 暴露 ETag] --- D
     ```
   - 说明：
     - `images` 返回该知文所有图片，便于前端左右滑动预览；取自 `img_urls`。
+    - `videoUrl`：视频播放地址，有视频时详情页用 `<video controls>` 渲染在该字段位置；无视频为 `null`；无阅读权限时后端不返回该字段。
     - `likeCount` 与 `favoriteCount` 为真实计数；计数来源于计数模块，读写采用一致性控制，可能存在秒级延迟。
     - `liked` / `faved` 为用户维度状态；未登录时返回 `false`；登录时依据位图实时判断，存在毫秒级读取开销。
     - 非公开内容访问规则：若当前内容非 `public` 或未发布，仅作者本人可访问；否则返回错误。

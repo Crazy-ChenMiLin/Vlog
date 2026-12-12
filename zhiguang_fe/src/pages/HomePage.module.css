@@ -1,10 +1,10 @@
 .feedSection {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
   max-width: 1240px;
   width: 100%;
-  padding-top: 8px;
+  padding-top: 0;
 }
 
 .feedHeader {
@@ -99,7 +99,7 @@
   padding: 6px 14px;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: rgba(255, 253, 247, 0.85);
+  background: var(--color-surface);
   box-shadow: inset 0 0 0 1px var(--color-border-soft);
   color: var(--color-text-muted);
   font-size: 13px;
@@ -108,7 +108,7 @@
 }
 
 .retryButton:hover {
-  background: #eeeae1;
+  background: var(--color-surface-soft);
   color: var(--color-text-strong);
 }
 
@@ -171,7 +171,7 @@
   padding: 7px 16px;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: rgba(255, 253, 247, 0.85);
+  background: var(--color-surface);
   box-shadow: inset 0 0 0 1px var(--color-border-soft);
   color: var(--color-text-muted);
   font-size: 13px;
@@ -180,7 +180,7 @@
 }
 
 .clearButton:hover {
-  background: #eeeae1;
+  background: var(--color-surface-soft);
   color: var(--color-text-strong);
 }
 
@@ -192,8 +192,213 @@
   font-size: 13px;
 }
 
+/* ---------- 来源 tab（精选知文 / 科技资讯 · 底线页签） ---------- */
+.switcherArea {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tabBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--color-border-soft);
+}
+
+.tabList {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.tabButton {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 2px 12px;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: color 0.18s ease;
+}
+
+.tabButton:hover {
+  color: var(--color-text-strong);
+}
+
+.tabButtonActive {
+  color: var(--color-text-strong);
+}
+
+.tabButtonActive::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--color-primary);
+}
+
+.tabBadge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--color-primary-strong);
+  background: rgba(195, 95, 47, 0.12);
+}
+
+.tabHint {
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+/* ---------- 资讯二级筛选条（频道胶囊 / 下拉） ---------- */
+.newsFilterBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.channelChips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.channelChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border-soft);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.channelChip:hover {
+  color: var(--color-text-strong);
+  background: var(--color-surface-soft);
+  border-color: var(--color-border);
+}
+
+.channelChipActive {
+  color: var(--color-surface);
+  background: var(--color-primary-strong);
+  border-color: var(--color-primary-strong);
+  box-shadow: 0 2px 6px rgba(159, 72, 35, 0.22);
+}
+
+.channelChipActive:hover {
+  color: var(--color-surface);
+  background: var(--color-primary-strong);
+  border-color: var(--color-primary-strong);
+}
+
+.channelCount {
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.78;
+}
+
+.channelSelectWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+
+.channelSelectLabel {
+  white-space: nowrap;
+}
+
+.channelSelect {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+
+.channelSelect:focus-visible {
+  box-shadow: 0 0 0 2px rgba(195, 95, 47, 0.24);
+}
+
+.filterTip {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.resetFilterButton {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-primary-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.resetFilterButton:hover {
+  background: rgba(195, 95, 47, 0.12);
+}
+
+.emptyWithAction {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
 @media (max-width: 700px) {
   .searchHeader {
     align-items: flex-start;
+  }
+
+  .tabList {
+    gap: 20px;
+  }
+
+  .tabButton {
+    padding: 6px 2px 10px;
+    font-size: 15.5px;
+  }
+
+  .tabHint,
+  .filterTip {
+    display: none;
+  }
+
+  .channelChip {
+    padding: 4px 11px;
+    font-size: 12px;
   }
 }
