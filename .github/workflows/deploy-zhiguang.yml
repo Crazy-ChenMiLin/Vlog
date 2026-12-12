@@ -3,6 +3,13 @@ name: CI/CD · Zhiguang
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'zhiguang_be/docs/**'
+      - 'zhiguang_fe/docs/**'
+      - '**/*.md'
+      - '.github/workflows/docs-api.yml'
+      - '.github/workflows/diag-feedback.yml'
   workflow_dispatch:
 
 concurrency:
