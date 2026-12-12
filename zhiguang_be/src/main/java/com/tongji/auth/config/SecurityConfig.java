@@ -84,6 +84,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                        // OpenAPI：仅后端直连可达（Nginx 只反代 /api/*），供文档流水线抓取
+                        .requestMatchers("/v3/api-docs/**", "/v3/api-docs.yaml").permitAll()
                         // GEO / SEO 公开端点：Sitemap、LLMs 目录、公开知文 Markdown 与爬虫直出 HTML
                         .requestMatchers(
                                 org.springframework.http.HttpMethod.GET,

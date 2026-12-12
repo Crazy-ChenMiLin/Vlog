@@ -1,0 +1,90 @@
+name: Docs · API
+
+# 从运行中的后端抓 OpenAPI，生成 docs/api 下的接口文档并直推 main。
+# 只写 docs/ 目录，commit 带 [skip ci] 避免触发部署流水线。
+on:
+  schedule:
+    - cron: "0 20 * * *"   # 每天 UTC 20:00 / 北京时间 04:00
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: docs-api
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: self-hosted
+    timeout-minutes: 10
+    steps:
+      - name: Pick git mirror
+        run: |
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          for m in https://ghfast.top/https://github.com/ \
+                   https://github.moeyy.xyz/https://github.com/ \
+                   https://v4.gh-proxy.org/https://github.com/ \
+                   https://gh-proxy.com/https://github.com/ ; do
+            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
+              git config --global url."$m".insteadOf https://github.com/
+              echo "使用镜像：$m"
+              exit 0
+            fi
+          done
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Fetch OpenAPI
+        run: |
+          set -e
+          mkdir -p docs/api
+          for i in 1 2 3 4 5; do
+            if curl -fsS -m 15 --noproxy '*' http://127.0.0.1:18080/v3/api-docs -o docs/api/openapi.json; then
+              break
+            fi
+            echo "后端未就绪，第 $i 次重试..."
+            sleep 10
+          done
+          python3 -c "import json;d=json.load(open('docs/api/openapi.json'));print('paths:',len(d.get('paths',{})))"
+
+      - name: Render markdown
+        run: node .github/scripts/gen-api-docs.mjs docs/api/openapi.json docs/api/README.md
+
+      - name: Commit docs
+        run: |
+          set -e
+          git config user.name "zhiguang-bot"
+          git config user.email "bot@users.noreply.github.com"
+
+          # 护栏：只允许写 docs/
+          changed=$(git status --porcelain | awk '{print $2}')
+          for f in $changed; do
+            case "$f" in
+              docs/*) ;;
+              *) echo "::error::越界修改: $f"; exit 1 ;;
+            esac
+          done
+
+          if [ -z "$changed" ]; then
+            echo "文档无变化，跳过提交"
+            exit 0
+          fi
+
+          lines=$(git diff --numstat | awk '{a+=$1; d+=$2} END {print a+d+0}')
+          echo "改动行数: $lines"
+          if [ "$lines" -gt 3000 ]; then
+            echo "::error::单次改动超过 3000 行，拒绝提交"
+            exit 1
+          fi
+
+          git add docs/api
+          git commit -m "docs(auto): 同步 API 文档 [skip ci]"
+          git push origin HEAD:main
