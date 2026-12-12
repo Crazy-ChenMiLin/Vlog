@@ -45,8 +45,8 @@ jobs:
       - name: Fetch OpenAPI
         run: |
           set -e
-          mkdir -p docs/api
-          rm -f docs/api/openapi.json
+          mkdir -p "zhiguang_be/docs/API interface"
+          rm -f zhiguang_be/docs/API interface/openapi.json
           ok=0
           for i in 1 2 3 4 5 6; do
             if curl -fsS -m 15 --noproxy '*' http://127.0.0.1:18080/v3/api-docs -o /tmp/openapi.json; then
@@ -61,48 +61,12 @@ jobs:
             exit 1
           fi
           python3 -c "import json,sys; d=json.load(open('/tmp/openapi.json')); n=len(d.get('paths',{})); print('paths:', n); sys.exit(0 if n>0 else 1)"
-          mv /tmp/openapi.json docs/api/openapi.json
+          mv /tmp/openapi.json zhiguang_be/docs/API interface/openapi.json
 
       - name: Render markdown
-        run: node .github/scripts/gen-api-docs.mjs docs/api/openapi.json docs/api/README.md
+        run: node .github/scripts/gen-api-docs.mjs "zhiguang_be/docs/API interface/openapi.json" "zhiguang_be/docs/API interface/自动生成_API接口总览.md"
 
-      - name: Commit docs
+      - name: Commit docs via API
         env:
-          GH_PUSH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -e
-          git config user.name "zhiguang-bot"
-          git config user.email "bot@users.noreply.github.com"
-
-          # 护栏：只允许写 docs/
-          changed=$(git status --porcelain | awk '{print $2}')
-          for f in $changed; do
-            case "$f" in
-              docs/*) ;;
-              *) echo "::error::越界修改: $f"; exit 1 ;;
-            esac
-          done
-
-          if [ -z "$changed" ]; then
-            echo "文档无变化，跳过提交"
-            exit 0
-          fi
-
-          lines=$(git diff --numstat | awk '{a+=$1; d+=$2} END {print a+d+0}')
-          echo "改动行数: $lines"
-          if [ "$lines" -gt 3000 ]; then
-            echo "::error::单次改动超过 3000 行，拒绝提交"
-            exit 1
-          fi
-
-          git add docs/api
-          git commit -m "docs(auto): 同步 API 文档 [skip ci]"
-
-          # 推回源站：去掉镜像改写，用 token 直连 GitHub
-          git config --global --remove-section 'url.https://ghfast.top/https://github.com/' 2>/dev/null || true
-          git config --global --remove-section 'url.https://github.moeyy.xyz/https://github.com/' 2>/dev/null || true
-          git config --global --remove-section 'url.https://v4.gh-proxy.org/https://github.com/' 2>/dev/null || true
-          git config --global --remove-section 'url.https://gh-proxy.com/https://github.com/' 2>/dev/null || true
-          git remote set-url origin "https://x-access-token:${GH_PUSH_TOKEN}@github.com/Crazy-ChenMiLin/Vlog.git"
-          git pull --rebase --autostash origin main || true
-          git push origin HEAD:main
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/commit-docs.mjs
