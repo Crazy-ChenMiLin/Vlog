@@ -18,13 +18,16 @@
 ```json
 {
   "title": "输入框里的短标题",
-  "body": "详细描述，问题现象 + 复现步骤 / 期望效果",
+  "body": "详细描述，问题现象 + 实际结果",
   "kind": "bug",
-  "pageUrl": "window.location.href"
+  "pageUrl": "window.location.href",
+  "expectation": "期望行为（选填）",
+  "steps": "复现步骤（选填）"
 }
 ```
 
-- `title` / `body` / `kind` / `pageUrl` 含义见契约源头；`pageUrl` 由前端自动取当前页面地址，用户不可编辑。
+- `title` / `body` / `kind` / `pageUrl` / `expectation` / `steps` 含义见契约源头；`pageUrl` 由前端自动取当前页面地址，用户不可编辑。
+- `expectation` / `steps` 是选填项：用户不填就传空串（后端按未提供处理），不要在前端拼进 `body` 里重复描述。
 
 ### 前端校验镜像（提交前本地校验，与后端规则一致，避免白白消耗限流次数）
 
@@ -34,6 +37,8 @@
 | `body` | 必填，10–4000 字符 | 描述请输入 10–4000 个字符 |
 | `kind` | 单选：bug / feature / other，允许不选（后端按 other 处理） | — |
 | `pageUrl` | 自动填充，无需校验 | — |
+| `expectation` | 选填，≤1000 字符（`maxLength` 限制） | — |
+| `steps` | 选填，≤1000 字符（`maxLength` 限制） | — |
 
 ### 成功处理
 

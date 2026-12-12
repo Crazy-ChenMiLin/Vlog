@@ -11,4 +11,6 @@ public record FeedbackCreateRequest(
         @NotBlank @Size(min = 4, max = 120) String title,
         @NotBlank @Size(min = 10, max = 4000) String body,
         @Pattern(regexp = "bug|feature|other") String kind,
-        @Size(max = 500) String pageUrl) {}
+        @Size(max = 500) String pageUrl,
+        @Size(max = 1000) String expectation,
+        @Size(max = 1000) String steps) {}

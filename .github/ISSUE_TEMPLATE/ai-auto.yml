@@ -1,0 +1,47 @@
+name: AI 全自动开发（ai-auto）
+description: 打上 ai-auto：AI 自己分析、改代码、本地快检、开 PR、合并，然后走正式 CI/CD 流水线部署；失败会自动再修一轮
+title: "[AI Auto] "
+labels: ["ai-auto"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这个模板会把 issue 全权交给 AI：分析 → 改代码 → 本地快检（前端 lint/build/unit；后端 mvn test）
+        → 开 PR → 本地快检通过就直接 squash 合并 → 触发 `CI/CD · Zhiguang` 部署。
+        部署失败会把日志回流给 AI 再修一轮；同一 issue 最多自动尝试 2 次，之后打 `ai-needs-human` 转人工。
+
+        - 只有仓库成员（OWNER / MEMBER / COLLABORATOR）提交的 issue 会触发，避免陌生人占用 self-hosted runner。
+        - 紧急停止：给 issue 加 `ai-stop`。
+        - 注意：AI 只能改 `zhiguang_fe/src/**`、`zhiguang_be/src/main/java/**`、`zhiguang_be/src/test/**`、`test/**`
+          下的 `.ts/.tsx/.js/.jsx/.java/.css/.scss`；配置、依赖、workflow、SQL、文档不在范围内，涉及这些内容的 issue 会转人工。
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目标
+      description: 要解决什么问题 / 要加什么功能（写清现象、期望行为）
+      placeholder: 例如：ApplyPage 的统计卡片在 390px 下换行溢出，需要修复。
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收标准
+      description: 怎么判断完成（尽量可测试、可自动验证）
+      placeholder: |
+        - 390px 下无横向溢出
+        - 桌面端布局不变
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充信息（可选）
+      description: 相关页面 / 接口 / 报错日志 / 期望改动的文件
+      placeholder: 例如：只改 zhiguang_fe/src/pages/ApplyPage.*；相关接口见 zhiguang_be/docs/API interface/...
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认
+      options:
+        - label: 我确认这个 issue 可以交给 AI 端到端完成，包括自动合并与部署；失败会自动转人工
+          required: true

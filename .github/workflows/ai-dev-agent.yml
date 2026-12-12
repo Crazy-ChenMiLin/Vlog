@@ -1,7 +1,8 @@
 name: AI Dev Agent
 
-# Issue 打 ai-dev 标签后：读 issue + 代码 → AI 生成 patch → 建分支/开 PR。
-# 默认只生成 PR，不自动合并；自动合并由 auto-merge 控制器按 ai-auto-merge 标签执行。
+# Issue 打 ai-dev / ai-auto 标签后：读 issue + 代码 → AI 生成 patch → 本地快检（ai-auto）→ 建分支/开 PR。
+# ai-dev：只生成 PR，人工合并。
+# ai-auto：本地快检通过后直接 squash 合并，随后由 CI/CD · Zhiguang 流水线做全量验证与部署。
 on:
   issues:
     types: [opened, labeled]
@@ -19,10 +20,18 @@ jobs:
   develop:
     name: AI dev issue to PR
     if: >-
-      contains(github.event.issue.labels.*.name, 'ai-dev') &&
-      !contains(github.event.issue.labels.*.name, 'ai-stop')
+      !contains(github.event.issue.labels.*.name, 'ai-stop') &&
+      (
+        (github.event.action == 'labeled' &&
+         (github.event.label.name == 'ai-auto' || github.event.label.name == 'ai-dev')) ||
+        (github.event.action == 'opened' &&
+         (contains(github.event.issue.labels.*.name, 'ai-auto') ||
+          contains(github.event.issue.labels.*.name, 'ai-dev') ||
+          startsWith(github.event.issue.title, '[AI Auto]')))
+      )
     runs-on: self-hosted
-    timeout-minutes: 20
+    # ai-auto 要跑本地快检（前端 lint/build/unit + 后端 mvn test），预算放宽到 40 分钟
+    timeout-minutes: 40
 
     steps:
       - name: Pick git mirror
@@ -60,6 +69,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PUSH_TOKEN: ${{ secrets.AUTO_DEV_TOKEN || github.token }}
+          # ai-auto 的本地快检要跑后端 Maven（CI 同款 docker 方式）
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
           NACOS_SERVER_ADDR: ${{ vars.NACOS_SERVER_ADDR || '100.83.242.114:8848' }}
           NACOS_USERNAME: ${{ secrets.NACOS_USERNAME }}
           NACOS_PASSWORD: ${{ secrets.NACOS_PASSWORD }}

@@ -66,6 +66,9 @@ public class FeedbackServiceImpl implements FeedbackService {
         StringBuilder body = new StringBuilder();
         body.append("### 来自站内反馈\n\n");
         body.append(request.body().trim()).append("\n\n");
+        // 单独成节：AI 读到的是「问题 + 期望 + 复现」，验收标准更明确，自动修复成功率更高
+        appendSection(body, "期望行为", request.expectation());
+        appendSection(body, "复现步骤", request.steps());
         body.append("---\n");
         body.append("- 用户 ID: ").append(userId).append('\n');
         body.append("- 类型: ").append(kind.getKind()).append('\n');
@@ -74,6 +77,14 @@ public class FeedbackServiceImpl implements FeedbackService {
         }
         body.append("- 时间: ").append(LocalDateTime.now()).append('\n');
         return body.toString();
+    }
+
+    private void appendSection(StringBuilder body, String heading, String content) {
+        if (content == null || content.isBlank()) {
+            return;
+        }
+        body.append("### ").append(heading).append("\n\n");
+        body.append(content.trim()).append("\n\n");
     }
 
     static String bucketOf(LocalDateTime at) {

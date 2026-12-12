@@ -15,6 +15,8 @@ const FeedbackPage = () => {
   const [kind, setKind] = useState<Kind>("bug");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [expectation, setExpectation] = useState("");
+  const [steps, setSteps] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreateResponse | null>(null);
@@ -46,13 +48,17 @@ const FeedbackPage = () => {
           title: title.trim(),
           body: body.trim(),
           kind,
-          pageUrl: window.location.origin + location.pathname
+          pageUrl: window.location.origin + location.pathname,
+          expectation: expectation.trim(),
+          steps: steps.trim()
         },
         accessToken: tokens?.accessToken
       });
       setCreated(resp);
       setTitle("");
       setBody("");
+      setExpectation("");
+      setSteps("");
     } catch (err) {
       const message = err instanceof Error ? err.message : "提交失败";
       setError(message.includes("TOO_MANY") || message.includes("频繁") ? "提交太频繁了，过一会儿再试" : message);
@@ -122,6 +128,28 @@ const FeedbackPage = () => {
               placeholder="复现步骤、预期结果、实际结果；附上截图链接更好"
               rows={7}
               maxLength={4000}
+            />
+          </label>
+
+          <label className={styles.field}>
+            <span>期望行为（选填）</span>
+            <textarea
+              value={expectation}
+              onChange={e => setExpectation(e.target.value)}
+              placeholder="期望的正确表现，例如：点击返回后回到原帖子详情页，不丢失滚动位置"
+              rows={3}
+              maxLength={1000}
+            />
+          </label>
+
+          <label className={styles.field}>
+            <span>复现步骤（选填）</span>
+            <textarea
+              value={steps}
+              onChange={e => setSteps(e.target.value)}
+              placeholder="1. 打开某篇帖子 2. 滚动到底部 3. 点击返回"
+              rows={3}
+              maxLength={1000}
             />
           </label>
 

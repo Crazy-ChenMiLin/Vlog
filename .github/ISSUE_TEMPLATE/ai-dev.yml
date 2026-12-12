@@ -1,13 +1,16 @@
 name: AI 开发任务
-description: 给 AI 开发 agent 的结构化 issue；加 ai-dev 标签后自动生成 PR
+description: 给 AI 开发 agent 的结构化 issue；本模板带 ai-dev 标签，只生成 PR，人工合并
 title: "[AI Dev] "
 labels: ["ai-dev"]
 body:
   - type: markdown
     attributes:
       value: |
-        这个模板用于把 issue 交给 AI 开发 agent。提交后给 issue 加 `ai-dev` 标签才会触发。
+        这个模板用于把 issue 交给 AI 开发 agent。提交后 AI 会直接开始改代码并开 PR，**不会自动合并**。
         期望小范围、可验收的改动；不要放大规模重构。
+
+        想要“打一个标签就端到端做完（含自动合并 + 部署）”，请改用 **AI 全自动开发（ai-auto）** 模板，
+        或给这个 issue 加 `ai-auto` 标签。
   - type: textarea
     id: goal
     attributes:
@@ -37,14 +40,6 @@ body:
     attributes:
       label: 期望的测试
       description: 需要新增/更新哪些测试；没有就写“依赖现有 CI”
-  - type: dropdown
-    id: automation
-    attributes:
-      label: 自动化级别
-      options:
-        - 生成 PR，人工合并（默认）
-        - 生成 PR，低风险自动合并
-      default: 0
   - type: checkboxes
     id: confirm
     attributes:

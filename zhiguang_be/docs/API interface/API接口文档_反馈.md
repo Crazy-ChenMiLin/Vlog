@@ -19,7 +19,9 @@
   "title": "搜索结果排序异常",
   "body": "在首页搜索「测试」时，第二页结果与第一页大量重复，疑似分页参数未生效……",
   "kind": "bug",
-  "pageUrl": "https://zhiguang.example.com/search?q=%E6%B5%8B%E8%AF%95"
+  "pageUrl": "https://zhiguang.example.com/search?q=%E6%B5%8B%E8%AF%95",
+  "expectation": "第二页应继续展示与第一页不同的结果",
+  "steps": "1. 首页搜索「测试」 2. 滚动到第二页"
 }
 ```
 
@@ -31,6 +33,8 @@
 | `body` | string | 是 | 10–4000 字符 |
 | `kind` | string | 否 | 枚举：`bug` \| `feature` \| `other`；缺省按 `other` 处理 |
 | `pageUrl` | string | 否 | ≤500 字符，提交反馈时所在页面地址 |
+| `expectation` | string | 否 | ≤1000 字符，期望行为 / 验收标准；空串按未提供处理 |
+| `steps` | string | 否 | ≤1000 字符，复现步骤；空串按未提供处理 |
 
 - 响应体（JSON，200）：
 
@@ -47,7 +51,10 @@
 
 - 服务端行为：
   - `kind` → GitHub label 映射：`bug` → `bug`，`feature` → `enhancement`，`other` / 缺省 → `feedback`。
-  - issue 标题格式：`[<label>] <title>`；正文自动附加用户 ID、反馈类型、页面地址、提交时间。
+  - issue 标题格式：`[<label>] <title>`。
+  - issue 正文结构：`### 来自站内反馈` + 描述；`expectation` 非空时追加 `### 期望行为`；`steps` 非空时追加 `### 复现步骤`；
+    最后是分隔线 + 用户 ID、反馈类型、页面地址、提交时间。
+  - 追加结构化的「期望行为 / 复现步骤」是为了让 AI 自动修复时拿到明确验收标准（AI 只读标题与正文，不读评论）。
   - 通道未配置（`feedback.enabled=false` 或 token / repo 缺失）时拒绝创建。
 
 - 可能错误（响应体统一为 `{"code": "<状态码>", "message": "<提示>"}`）：
@@ -66,7 +73,7 @@
 curl -X POST \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"title":"搜索结果排序异常","body":"第二页结果与第一页大量重复……","kind":"bug","pageUrl":"https://zhiguang.example.com/search"}' \
+  -d '{"title":"搜索结果排序异常","body":"第二页结果与第一页大量重复……","kind":"bug","pageUrl":"https://zhiguang.example.com/search","expectation":"第二页应展示不同结果","steps":"1. 搜索测试 2. 翻到第二页"}' \
   http://localhost:8080/api/v1/feedback/issues
 ```
 

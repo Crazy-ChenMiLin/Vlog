@@ -15,6 +15,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /**
@@ -52,7 +54,7 @@ class FeedbackServiceImplTest {
     @Test
     void rejectsWhenNotConfigured() {
         when(client.isConfigured()).thenReturn(false);
-        var req = new FeedbackCreateRequest("标题至少四字", "这里是一段足够长的描述内容", "bug", null);
+        var req = new FeedbackCreateRequest("标题至少四字", "这里是一段足够长的描述内容", "bug", null, null, null);
         assertThatThrownBy(() -> service().createIssue(req, 42L))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("尚未配置");
@@ -62,7 +64,7 @@ class FeedbackServiceImplTest {
     void rateLimitsWhenQuotaExceeded() {
         when(client.isConfigured()).thenReturn(true);
         stubRedis(3L); // 超过 perHour=2
-        var req = new FeedbackCreateRequest("标题至少四字", "这里是一段足够长的描述内容", "bug", null);
+        var req = new FeedbackCreateRequest("标题至少四字", "这里是一段足够长的描述内容", "bug", null, null, null);
         assertThatThrownBy(() -> service().createIssue(req, 42L))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("过于频繁");
@@ -75,10 +77,16 @@ class FeedbackServiceImplTest {
         when(client.create(anyString(), anyString()))
                 .thenReturn(new GitHubIssueClient.Created(7, "https://github.com/x/y/issues/7"));
 
-        var req = new FeedbackCreateRequest("页面打不开", "点了之后一直白屏，刷新也没用", "feature", "/post/1");
+        var req = new FeedbackCreateRequest("页面打不开", "点了之后一直白屏，刷新也没用", "feature", "/post/1",
+                "刷新后应正常进入首页", "1. 打开帖子 2. 点击返回");
         var resp = service().createIssue(req, 42L);
 
-        verify(client).create(contains("[enhancement] 页面打不开"), contains("/post/1"));
+        verify(client).create(eq("[enhancement] 页面打不开"), argThat((String body) ->
+                body.contains("/post/1")
+                        && body.contains("### 期望行为")
+                        && body.contains("刷新后应正常进入首页")
+                        && body.contains("### 复现步骤")
+                        && body.contains("点击返回")));
         assertThat(resp.number()).isEqualTo(7);
     }
 }
