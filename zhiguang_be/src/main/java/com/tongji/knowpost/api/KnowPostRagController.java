@@ -96,7 +96,13 @@ public class KnowPostRagController {
         } catch (ResponseStatusException exception) {
             return ResponseEntity.status(exception.getStatusCode()).build();
         }
-        return ResponseEntity.ok().contentType(MediaType.TEXT_EVENT_STREAM).body(startStream.apply(userId));
+        // SSE 必须显式关闭反向代理缓冲，否则 Nginx/OpenResty 会攒满再一次性下发，
+        // 前端看到的就是「卡很久 → 突然蹦出一大段」。
+        return ResponseEntity.ok()
+                .contentType(MediaType.TEXT_EVENT_STREAM)
+                .header("X-Accel-Buffering", "no")
+                .header("Cache-Control", "no-cache, no-transform")
+                .body(startStream.apply(userId));
     }
 
     private Flux<ServerSentEvent<String>> startChat(RagChatStreamRequest request, long userId) {
