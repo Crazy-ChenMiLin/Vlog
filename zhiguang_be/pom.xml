@@ -79,13 +79,6 @@
                 <scope>import</scope>
             </dependency>
     
-        <!-- OpenAPI：运行时生成接口文档，供 docs-api 流水线抓取 -->
-        <dependency>
-            <groupId>org.springdoc</groupId>
-            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-            <version>2.3.0</version>
-        </dependency>
-
     </dependencies>
     </dependencyManagement>
 
@@ -277,6 +270,13 @@
             <groupId>com.alibaba.otter</groupId>
             <artifactId>canal.protocol</artifactId>
             <version>1.1.8</version>
+        </dependency>
+
+        <!-- OpenAPI：运行时生成接口文档，供 docs-api 流水线抓取 -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>2.3.0</version>
         </dependency>
 
     </dependencies>

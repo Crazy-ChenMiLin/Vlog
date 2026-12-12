@@ -46,14 +46,22 @@ jobs:
         run: |
           set -e
           mkdir -p docs/api
-          for i in 1 2 3 4 5; do
-            if curl -fsS -m 15 --noproxy '*' http://127.0.0.1:18080/v3/api-docs -o docs/api/openapi.json; then
+          rm -f docs/api/openapi.json
+          ok=0
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS -m 15 --noproxy '*' http://127.0.0.1:18080/v3/api-docs -o /tmp/openapi.json; then
+              ok=1
               break
             fi
             echo "后端未就绪，第 $i 次重试..."
             sleep 10
           done
-          python3 -c "import json;d=json.load(open('docs/api/openapi.json'));print('paths:',len(d.get('paths',{})))"
+          if [ "$ok" != "1" ]; then
+            echo "::error::抓取 OpenAPI 失败，本次不提交（避免把旧数据当新文档）"
+            exit 1
+          fi
+          python3 -c "import json,sys; d=json.load(open('/tmp/openapi.json')); n=len(d.get('paths',{})); print('paths:', n); sys.exit(0 if n>0 else 1)"
+          mv /tmp/openapi.json docs/api/openapi.json
 
       - name: Render markdown
         run: node .github/scripts/gen-api-docs.mjs docs/api/openapi.json docs/api/README.md
