@@ -7,6 +7,10 @@ repo_root="$(git rev-parse --show-toplevel)"
 
 echo "▶ pre-push: 前端 类型检查 + 构建(tsc+vite build) + 单测"
 if [ -d "$repo_root/zhiguang_fe/node_modules" ]; then
+  # esbuild 在用户 Temp 目录下偶发 remove Access denied（杀软锁文件），改用仓库内临时目录
+  TMP="$repo_root/.tmp" TEMP="$repo_root/.tmp"
+  export TMP TEMP
+  mkdir -p "$TMP"
   ( cd "$repo_root/zhiguang_fe" && npm run lint && npm run build && npm run test:unit )
   frontend_status=$?
 else

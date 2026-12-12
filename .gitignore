@@ -27,6 +27,7 @@ token.txt
 node_modules/
 dist/
 target/
+.tmp/
 
 # Playwright artifacts (generated next to test/playwright.config.ts)
 test-results/

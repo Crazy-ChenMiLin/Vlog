@@ -1,9 +1,8 @@
-package com.tongji.feedback;
+package com.tongji.feedback.service.impl;
 
 import com.tongji.feedback.api.dto.FeedbackCreateRequest;
 import com.tongji.feedback.config.FeedbackProperties;
 import com.tongji.feedback.external.GitHubIssueClient;
-import com.tongji.feedback.service.impl.FeedbackServiceImpl;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
