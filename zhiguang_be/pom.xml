@@ -93,7 +93,7 @@
         <dependency>
             <groupId>com.alipay.sdk</groupId>
             <artifactId>alipay-sdk-java</artifactId>
-            <version>4.40.1084.ALL</version>
+            <version>4.40.1107.ALL</version>
         </dependency>
         <!-- Nacos Config: imports runtime configuration and listens for changes. -->
         <dependency>
