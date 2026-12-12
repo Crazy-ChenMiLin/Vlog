@@ -1,7 +1,8 @@
 name: Docs · API
 
-# 从运行中的后端抓 OpenAPI，生成 docs/api 下的接口文档并直推 main。
-# 只写 docs/ 目录，commit 带 [skip ci] 避免触发部署流水线。
+# 从运行中的后端抓 OpenAPI，生成接口文档并直接提交到 main。
+# 刻意不用 actions/checkout：国内走镜像克隆要 9 分钟，会撞超时。
+# 脚本用 API 下载，渲染与提交都用 Python，全程不碰 git。
 on:
   schedule:
     - cron: "0 20 * * *"   # 每天 UTC 20:00 / 北京时间 04:00
@@ -19,34 +20,24 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: Pick git mirror
+      - name: Fetch scripts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in https://ghfast.top/https://github.com/ \
-                   https://github.moeyy.xyz/https://github.com/ \
-                   https://v4.gh-proxy.org/https://github.com/ \
-                   https://gh-proxy.com/https://github.com/ ; do
-            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
-              git config --global url."$m".insteadOf https://github.com/
-              echo "使用镜像：$m"
-              exit 0
-            fi
+          set -e
+          mkdir -p /tmp/docs-scripts
+          for f in gen_api_docs.py commit_docs.py; do
+            curl -fsS -m 20 \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              -H "Accept: application/vnd.github.raw" \
+              "https://api.github.com/repos/${{ github.repository }}/contents/.github/scripts/$f?ref=main" \
+              -o "/tmp/docs-scripts/$f"
           done
-
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-          persist-credentials: true
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
+          ls -l /tmp/docs-scripts
 
       - name: Fetch OpenAPI
         run: |
           set -e
-          mkdir -p "zhiguang_be/docs/API interface"
-          rm -f zhiguang_be/docs/API interface/openapi.json
           ok=0
           for i in 1 2 3 4 5 6; do
             if curl -fsS -m 15 --noproxy '*' http://127.0.0.1:18080/v3/api-docs -o /tmp/openapi.json; then
@@ -61,12 +52,14 @@ jobs:
             exit 1
           fi
           python3 -c "import json,sys; d=json.load(open('/tmp/openapi.json')); n=len(d.get('paths',{})); print('paths:', n); sys.exit(0 if n>0 else 1)"
-          mv /tmp/openapi.json "zhiguang_be/docs/API interface/openapi.json"
 
       - name: Render markdown
-        run: node .github/scripts/gen-api-docs.mjs "zhiguang_be/docs/API interface/openapi.json" "zhiguang_be/docs/API interface/自动生成_API接口总览.md"
+        run: python3 /tmp/docs-scripts/gen_api_docs.py /tmp/openapi.json /tmp/api-docs.md
 
       - name: Commit docs via API
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node .github/scripts/commit-docs.mjs
+          DOCS_FILES: >-
+            zhiguang_be/docs/API interface/openapi.json=/tmp/openapi.json,
+            zhiguang_be/docs/API interface/自动生成_API接口总览.md=/tmp/api-docs.md
+        run: python3 /tmp/docs-scripts/commit_docs.py
