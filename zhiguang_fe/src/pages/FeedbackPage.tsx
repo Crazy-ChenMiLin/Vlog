@@ -108,7 +108,7 @@ const FeedbackPage = () => {
               <input
                 value={title}
                 onChange={e => setTitle(e.target.value)}
-                placeholder="一句话说清问题，例如：详情页图片加载不出来"
+                placeholder="问题简要"
                 maxLength={120}
               />
             </label>
@@ -128,7 +128,7 @@ const FeedbackPage = () => {
           {error ? <div className={styles.error}>{error}</div> : null}
 
           <button type="submit" className={styles.submit} disabled={submitting}>
-            {submitting ? "提交中…" : "提交到 GitHub"}
+            {submitting ? "提交中…" : "提交"}
           </button>
         </form>
       </div>

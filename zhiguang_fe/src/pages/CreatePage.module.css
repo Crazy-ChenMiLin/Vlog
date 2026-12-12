@@ -164,6 +164,52 @@
   opacity: 1;
 }
 
+.videoDeleteBtn {
+  opacity: 1;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  font-size: 13px;
+}
+
+/* ── 视频上传区 ── */
+.videoSection {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed #ece7df;
+}
+
+.videoSectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: #8c857b;
+}
+
+.videoPreviewWrap {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(83, 75, 64, 0.12);
+  background: #f0ece3;
+}
+
+.videoPreview {
+  width: 100%;
+  max-height: 320px;
+  display: block;
+  background: #000;
+  object-fit: contain;
+}
+
+.videoHint {
+  font-size: 12px;
+  color: #b0a99d;
+}
+
 .titleInput {
   width: 100%;
   border: none;

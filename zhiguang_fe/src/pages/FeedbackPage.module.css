@@ -48,15 +48,15 @@
 .field textarea { resize: vertical; line-height: 1.6; }
 
 .submit {
-  align-self: flex-start;
-  height: 38px;
-  padding: 0 20px;
-  border: 1px solid var(--color-primary);
-  border-radius: 999px;
-  background: var(--color-primary);
-  color: #fff;
-  font-size: 14px;
-  cursor: pointer;
+    margin-left: auto;   /* 把左侧空间全部推开，元素贴到右边 */
+    height: 38px;
+    padding: 0 20px;
+    border: 1px solid var(--color-primary);
+    border-radius: 999px;
+    background: var(--color-primary);
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
 }
 
 .submit:disabled { opacity: .6; cursor: not-allowed; }

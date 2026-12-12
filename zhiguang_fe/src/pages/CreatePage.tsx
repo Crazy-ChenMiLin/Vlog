@@ -25,6 +25,10 @@ const QUICK_EMOJIS = ["❤️", "👍", "🔥", "☕", "🌟", "👏", "😊", "
 
 const MAX_IMAGES = 18;
 
+const MAX_VIDEO_SIZE = 500 * 1024 * 1024; // 500MB，单次 PUT 直传的舒适上限
+const VIDEO_ACCEPT = "video/mp4,video/webm,.mov,.mkv";
+const SUPPORTED_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime", "video/x-matroska"];
+
 const DefaultDevilGraphic = () => (
   <svg viewBox="0 0 100 100" width="80" height="80">
     <path d="M 22 28 C 12 18 10 36 24 38 Z" fill="#ff2442" />
@@ -55,6 +59,9 @@ const CreatePage = () => {
 
   const [uploadedImgUrls, setUploadedImgUrls] = useState<string[]>([]);
   const [imageUploading, setImageUploading] = useState(false);
+  const [uploadedVideoUrl, setUploadedVideoUrl] = useState<string | null>(null);
+  const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
+  const [videoUploading, setVideoUploading] = useState(false);
   const [previewTab, setPreviewTab] = useState<"feed" | "detail">("feed");
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -62,6 +69,7 @@ const CreatePage = () => {
   const [postId, setPostId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
 
   // 所有 hooks 之后再判断登录态：未登录直接去登录页，避免写完才在发布时报 401。
   if (isLoading) {
@@ -133,6 +141,53 @@ const CreatePage = () => {
     setUploadedImgUrls(prev => prev.filter((_, i) => i !== index));
   };
 
+  const handleSelectVideo = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    setError(null);
+    setMessage(null);
+
+    if (!SUPPORTED_VIDEO_TYPES.includes(file.type)) {
+      setError("仅支持 MP4 / WebM / MOV / MKV 格式视频");
+      return;
+    }
+    if (file.size > MAX_VIDEO_SIZE) {
+      setError("视频太大啦，请控制在 500MB 以内");
+      return;
+    }
+
+    setVideoUploading(true);
+    const preview = URL.createObjectURL(file);
+    setVideoPreviewUrl(preview);
+
+    try {
+      const id = await ensureDraft();
+      const match = file.name.match(/\.[^.]+$/);
+      const ext = match ? match[0] : ".mp4";
+      const contentType = file.type || "video/mp4";
+      const presign = await knowpostService.presign({
+        scene: "knowpost_video",
+        postId: id,
+        contentType,
+        ext
+      });
+      await uploadToPresigned(presign.putUrl, presign.headers, file);
+      setUploadedVideoUrl(presign.publicUrl ?? presign.putUrl.split("?")[0]);
+      setMessage("视频上传成功");
+    } catch {
+      // 保留本地预览，用户可直接重试
+      setError("视频上传失败，请重试");
+    } finally {
+      setVideoUploading(false);
+    }
+  };
+
+  const handleDeleteVideo = () => {
+    if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
+    setVideoPreviewUrl(null);
+    setUploadedVideoUrl(null);
+  };
+
   const handleClearImages = () => {
     setUploadedImgUrls([]);
   };
@@ -191,6 +246,7 @@ const CreatePage = () => {
         title: title.trim(),
         tags: selectedTags.length ? selectedTags : undefined,
         imgUrls: uploadedImgUrls.filter(u => !u.startsWith("blob:")),
+        videoUrl: uploadedVideoUrl ?? undefined,
         visible: visiblePublic ? "public" : "private",
         isTop: false,
         description: content.slice(0, 50)
@@ -291,6 +347,48 @@ const CreatePage = () => {
                   </button>
                 </div>
               ))}
+            </div>
+
+            <div className={styles.videoSection}>
+              <div className={styles.videoSectionHeader}>
+                <span>视频（可选，仅 1 个）</span>
+                <span className={styles.videoHint}>MP4 / WebM / MOV / MKV · ≤ 500MB</span>
+              </div>
+              {videoPreviewUrl ? (
+                <div className={styles.videoPreviewWrap}>
+                  <video src={videoPreviewUrl} controls className={styles.videoPreview} />
+                  <button
+                    type="button"
+                    className={`${styles.deleteBtn} ${styles.videoDeleteBtn}`}
+                    title="移除视频"
+                    onClick={handleDeleteVideo}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ) : (
+                <div
+                  className={styles.uploadBox}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => videoInputRef.current?.click()}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") videoInputRef.current?.click(); }}
+                >
+                  🎬
+                  <input
+                    ref={videoInputRef}
+                    type="file"
+                    accept={VIDEO_ACCEPT}
+                    className={styles.fileInput}
+                    onChange={(e) => handleSelectVideo(e.target.files)}
+                  />
+                </div>
+              )}
+              {videoUploading && (
+                <div className={styles.videoHint} style={{ marginTop: 8 }}>
+                  视频上传中，大文件可能需要一点时间…
+                </div>
+              )}
             </div>
           </div>
 
@@ -426,7 +524,7 @@ const CreatePage = () => {
               type="button"
               className={styles.publishBtn}
               onClick={handlePublish}
-              disabled={submitting || imageUploading}
+              disabled={submitting || imageUploading || videoUploading}
             >
               {submitting ? "发布中…" : "发布"}
             </button>
@@ -483,7 +581,14 @@ const CreatePage = () => {
                     <div className={styles.feedGrid}>
                       <div className={styles.feedCard}>
                         <div className={styles.feedCardImageWrap}>
-                          {uploadedImgUrls[0] ? (
+                          {videoPreviewUrl ? (
+                            <video
+                              src={videoPreviewUrl}
+                              muted
+                              playsInline
+                              className={styles.feedCardImage}
+                            />
+                          ) : uploadedImgUrls[0] ? (
                             <img
                               src={uploadedImgUrls[0]}
                               alt="封面"
@@ -588,7 +693,13 @@ const CreatePage = () => {
                   <div className={styles.phoneBody}>
                     <div className={styles.detailView}>
                       <div className={styles.detailImageWrap}>
-                        {uploadedImgUrls[0] ? (
+                        {videoPreviewUrl ? (
+                          <video
+                            src={videoPreviewUrl}
+                            controls
+                            className={styles.detailImage}
+                          />
+                        ) : uploadedImgUrls[0] ? (
                           <img
                             src={uploadedImgUrls[0]}
                             alt="主图"

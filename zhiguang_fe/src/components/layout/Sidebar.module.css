@@ -30,7 +30,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-surface);
+  color: #fffdf7;
 }
 
 .nav {
@@ -86,7 +86,7 @@
 .linkActive,
 .link:hover {
   color: var(--color-text-strong);
-  background: rgba(232, 226, 215, 0.72);
+  background: var(--color-nav-active-bg, rgba(232, 226, 215, 0.72));
   box-shadow: none;
 }
 
@@ -212,7 +212,7 @@
     min-height: 0;
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
     margin: 0;
-    background: rgba(255, 253, 247, 0.96);
+    background: var(--color-mobile-bar-bg, rgba(255, 253, 247, 0.96));
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     border-top: 1px solid var(--color-border-soft, rgba(83, 75, 64, 0.1));

@@ -525,6 +525,18 @@ const CourseDetailPage = () => {
               ) : null}
             </header>
 
+            {detail.videoUrl && !locked ? (
+              <div className={styles.videoRow}>
+                <video
+                  className={styles.videoPlayer}
+                  src={detail.videoUrl}
+                  controls
+                  preload="metadata"
+                  playsInline
+                />
+              </div>
+            ) : null}
+
             {images.length ? (
               <div
                 ref={rowRef}
