@@ -4,7 +4,7 @@
 
 - 版本：`v0`
 - 服务地址：http://127.0.0.1:18080
-- 生成时间：2026-12-12 17:32:11 UTC
+- 生成时间：2026-12-12 18:09:56 UTC
 
 共 **74** 个路径，**71** 个数据模型。
 
@@ -462,16 +462,68 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
+| `GET` | `/api/v1/knowposts/detail/{id}` | — |
+| `POST` | `/api/v1/knowposts/drafts` | — |
+| `GET` | `/api/v1/knowposts/feed` | — |
+| `GET` | `/api/v1/knowposts/mine` | — |
 | `PATCH` | `/api/v1/knowposts/{id}` | — |
 | `DELETE` | `/api/v1/knowposts/{id}` | — |
 | `POST` | `/api/v1/knowposts/{id}/content/confirm` | — |
 | `POST` | `/api/v1/knowposts/{id}/publish` | — |
 | `PATCH` | `/api/v1/knowposts/{id}/top` | — |
 | `PATCH` | `/api/v1/knowposts/{id}/visibility` | — |
-| `GET` | `/api/v1/knowposts/detail/{id}` | — |
-| `POST` | `/api/v1/knowposts/drafts` | — |
-| `GET` | `/api/v1/knowposts/feed` | — |
-| `GET` | `/api/v1/knowposts/mine` | — |
+
+### GET /api/v1/knowposts/detail/{id}
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/knowposts/drafts
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/knowposts/feed
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `page` | query | 否 |  |
+| `size` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/knowposts/mine
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `page` | query | 否 |  |
+| `size` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
 
 ### PATCH /api/v1/knowposts/{id}
 
@@ -567,68 +619,57 @@
 | --- | --- | --- |
 | 200 | OK | — |
 
-### GET /api/v1/knowposts/detail/{id}
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | path | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/knowposts/drafts
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/knowposts/feed
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `page` | query | 否 |  |
-| `size` | query | 否 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/knowposts/mine
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `page` | query | 否 |  |
-| `size` | query | 否 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
 ## know-post-rag-controller
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `GET` | `/api/v1/knowposts/{id}/qa/debug` | — |
-| `GET` | `/api/v1/knowposts/{id}/qa/stream` | — |
-| `POST` | `/api/v1/knowposts/{id}/rag/reindex` | — |
 | `POST` | `/api/v1/knowposts/qa/chat/stream` | — |
 | `GET` | `/api/v1/knowposts/qa/debug` | — |
 | `GET` | `/api/v1/knowposts/qa/stream` | — |
+| `GET` | `/api/v1/knowposts/{id}/qa/debug` | — |
+| `GET` | `/api/v1/knowposts/{id}/qa/stream` | — |
+| `POST` | `/api/v1/knowposts/{id}/rag/reindex` | — |
+
+### POST /api/v1/knowposts/qa/chat/stream
+
+**请求体**：`RagChatStreamRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/knowposts/qa/debug
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `question` | query | 是 |  |
+| `topK` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/knowposts/qa/stream
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `question` | query | 是 |  |
+| `topK` | query | 否 |  |
+| `evalRunId` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
 
 ### GET /api/v1/knowposts/{id}/qa/debug
 
@@ -670,47 +711,6 @@
 | 名称 | 位置 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `id` | path | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/knowposts/qa/chat/stream
-
-**请求体**：`RagChatStreamRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/knowposts/qa/debug
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `question` | query | 是 |  |
-| `topK` | query | 否 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/knowposts/qa/stream
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `question` | query | 是 |  |
-| `topK` | query | 否 |  |
-| `evalRunId` | query | 否 |  |
 
 **响应**
 
@@ -910,9 +910,17 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
+| `GET` | `/api/v1/auth/oauth/providers` | — |
 | `GET` | `/api/v1/auth/oauth/{provider}/callback` | — |
 | `GET` | `/api/v1/auth/oauth/{provider}/login-url` | — |
-| `GET` | `/api/v1/auth/oauth/providers` | — |
+
+### GET /api/v1/auth/oauth/providers
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
 
 ### GET /api/v1/auth/oauth/{provider}/callback
 
@@ -937,14 +945,6 @@
 | 名称 | 位置 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `provider` | path | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/auth/oauth/providers
 
 **响应**
 
@@ -1348,22 +1348,6 @@
 | `postId` | string | 是 |  |
 | `content` | string | 是 |  |
 
-### FeedbackCreateRequest
-
-| 字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `title` | string | 是 |  |
-| `body` | string | 是 |  |
-| `kind` | string | 否 |  |
-| `pageUrl` | string | 否 |  |
-
-### FeedbackCreateResponse
-
-| 字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `number` | integer | 否 |  |
-| `url` | string | 否 |  |
-
 ### FeedItemResponse
 
 | 字段 | 类型 | 必填 | 说明 |
@@ -1390,6 +1374,22 @@
 | `page` | integer | 否 |  |
 | `size` | integer | 否 |  |
 | `hasMore` | boolean | 否 |  |
+
+### FeedbackCreateRequest
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `title` | string | 是 |  |
+| `body` | string | 是 |  |
+| `kind` | string | 否 |  |
+| `pageUrl` | string | 否 |  |
+
+### FeedbackCreateResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `number` | integer | 否 |  |
+| `url` | string | 否 |  |
 
 ### GitHubLoginUrlResponse
 
@@ -1632,14 +1632,6 @@
 | `message` | string | 否 |  |
 | `loginUrl` | string | 否 |  |
 
-### OAuthProvidersResponse
-
-| 字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | integer | 否 |  |
-| `message` | string | 否 |  |
-| `providers` | array | 否 |  |
-
 ### OAuthProviderView
 
 | 字段 | 类型 | 必填 | 说明 |
@@ -1647,6 +1639,14 @@
 | `type` | string | 否 |  |
 | `name` | string | 否 |  |
 | `icon` | string | 否 |  |
+
+### OAuthProvidersResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer | 否 |  |
+| `message` | string | 否 |  |
+| `providers` | array | 否 |  |
 
 ### OrderView
 
