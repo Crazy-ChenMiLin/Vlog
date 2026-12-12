@@ -44,7 +44,7 @@ if [[ -z "$SSH_KEY_PATH" ]]; then
   exit 1
 fi
 
-SSH_OPTS=(-p "$CLOUD_PORT" -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30)
+SSH_OPTS=(-p "$CLOUD_PORT" -o BatchMode=yes -o ConnectTimeout=20 -o ConnectionAttempts=2 -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30)
 if [[ -n "$SSH_KEY_PATH" ]]; then
   if ! ssh-keygen -y -f "$SSH_KEY_PATH" >/dev/null 2>&1; then
     echo "CLOUD_SSH_KEY is not a valid OpenSSH private key. Please paste the private key, including BEGIN/END lines, into the GitHub secret." >&2
@@ -55,14 +55,35 @@ fi
 
 REMOTE_TMP="/tmp/zhiguang-fe-release"
 
+# 跨境 SSH 偶发超时：重试 3 次，避免一次抖动就让整条流水线失败
+retry() {
+  local tries=3 i=1
+  while true; do
+    if "$@"; then
+      return 0
+    fi
+    if (( i >= tries )); then
+      echo "命令重试 ${tries} 次仍失败：$*" >&2
+      return 1
+    fi
+    i=$((i + 1))
+    echo "第 $((i - 1)) 次失败，${i}/${tries} 重试..." >&2
+    sleep 10
+  done
+}
+
+ssh_run() {
+  ssh "${SSH_OPTS[@]}" "$CLOUD_USER@$CLOUD_HOST" "$@"
+}
+
 echo "Testing SSH connection to $CLOUD_USER@$CLOUD_HOST ..."
-ssh "${SSH_OPTS[@]}" "$CLOUD_USER@$CLOUD_HOST" "echo 'Cloud SSH OK'"
+retry ssh_run "echo 'Cloud SSH OK'"
 
 echo "Uploading frontend dist to $CLOUD_USER@$CLOUD_HOST:$REMOTE_TMP ..."
-ssh "${SSH_OPTS[@]}" "$CLOUD_USER@$CLOUD_HOST" "mkdir -p '$REMOTE_TMP'"
-rsync -az --delete -e "ssh ${SSH_OPTS[*]}" "$DIST_DIR"/ "$CLOUD_USER@$CLOUD_HOST:$REMOTE_TMP"/
+retry ssh_run "mkdir -p '$REMOTE_TMP'"
+retry rsync -az --delete -e "ssh ${SSH_OPTS[*]}" "$DIST_DIR"/ "$CLOUD_USER@$CLOUD_HOST:$REMOTE_TMP"/
 echo "Activating frontend release and reloading the active gateway ..."
-ssh "${SSH_OPTS[@]}" "$CLOUD_USER@$CLOUD_HOST" "
+retry ssh_run "
   set -e
   mkdir -p '$CLOUD_WEB_ROOT'
   rsync -a --delay-updates --delete-delay '$REMOTE_TMP'/ '$CLOUD_WEB_ROOT'/
