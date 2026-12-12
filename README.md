@@ -5,7 +5,7 @@
 当前仓库是前后端合仓：
 
 - 后端：`zhiguang_be`，Java 21 + Spring Boot 3。
-- 前端：`zhiguang_fe/zhiguang_fe-main`，React + Vite + TypeScript。
+- 前端：`zhiguang_fe`，React + Vite + TypeScript。
 
 ## 功能概览
 
@@ -69,11 +69,10 @@
 │   ├── src/main/resources # MyBatis mapper、密钥、配置等资源
 │   └── pom.xml
 ├── zhiguang_fe
-│   └── zhiguang_fe-main
-│       ├── docs           # 前端接口契约
-│       ├── public
-│       ├── src            # 前端页面、组件、服务、类型和功能模块
-│       └── package.json
+│   ├── docs               # 前端接口契约
+│   ├── public
+│   ├── src                # 前端页面、组件、服务、类型和功能模块
+│   └── package.json
 └── README.md
 ```
 
@@ -209,7 +208,7 @@ mvn -DskipTests package
 ## 启动前端
 
 ```powershell
-cd zhiguang_fe/zhiguang_fe-main
+cd zhiguang_fe
 npm install
 npm run dev
 ```
@@ -248,7 +247,7 @@ zhiguang_be/docs/API interface
 - `RAG多轮记忆改造方案.md`、`知光知识社区_全库RAG问答改造计划.md`：RAG 检索链路的设计文档。
 - `oauth-providers.md`、`vibe-pay设计方案.md`：登录与支付方案。
 
-前端接口契约另维护在 `zhiguang_fe/zhiguang_fe-main/docs/API interface`（认证 / 搜索 / 知文 / 用户关系 / 计数）。
+前端接口契约另维护在 `zhiguang_fe/docs/API interface`（认证 / 搜索 / 知文 / 用户关系 / 计数）。
 
 典型接口前缀：
 
@@ -331,7 +330,7 @@ T2Retrieval 专题、真实 qrels Gold、检索漏斗报告和答案裁判。传
 ### 前端请求后端失败
 
 - 检查后端是否运行在 `localhost:8080`。
-- 检查 Vite 代理配置：`zhiguang_fe/zhiguang_fe-main/vite.config.ts`。
+- 检查 Vite 代理配置：`zhiguang_fe/vite.config.ts`。
 - 如果使用跨域地址，设置 `VITE_API_BASE_URL`。
 
 ### RAG 问答没有结果

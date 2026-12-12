@@ -1,4 +1,4 @@
-# AI 自动化开发链路
+﻿# AI 自动化开发链路
 
 ## 目标
 
@@ -59,7 +59,7 @@ GitHub Actions 用 `GITHUB_TOKEN` push/merge 时**不会触发下游 workflow**�
 ## 安全护栏
 
 - AI 只能改：
-  - `zhiguang_fe/zhiguang_fe-main/src/**`
+  - `zhiguang_fe/src/**`
   - `zhiguang_be/src/main/java/**`
   - `zhiguang_be/src/test/**`
   - `test/**`

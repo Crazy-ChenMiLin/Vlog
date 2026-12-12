@@ -1,7 +1,7 @@
-#!/usr/bin/env bash
+﻿#!/usr/bin/env bash
 set -euo pipefail
 
-DIST_DIR="${1:-zhiguang_fe/zhiguang_fe-main/dist}"
+DIST_DIR="${1:-zhiguang_fe/dist}"
 CLOUD_HOST="${CLOUD_HOST:-146.56.102.26}"
 CLOUD_USER="${CLOUD_USER:-root}"
 CLOUD_PORT="${CLOUD_PORT:-20131}"

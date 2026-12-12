@@ -61,19 +61,19 @@ jobs:
           "$NODE_BIN/node" --version
 
       - name: Install dependencies
-        working-directory: zhiguang_fe/zhiguang_fe-main
+        working-directory: zhiguang_fe
         run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: Typecheck
-        working-directory: zhiguang_fe/zhiguang_fe-main
+        working-directory: zhiguang_fe
         run: npm run lint
 
       - name: Build
-        working-directory: zhiguang_fe/zhiguang_fe-main
+        working-directory: zhiguang_fe
         run: npm run build
 
       - name: Unit tests
-        working-directory: zhiguang_fe/zhiguang_fe-main
+        working-directory: zhiguang_fe
         run: npm run test:unit
 
   pipeline-e2e:
@@ -100,11 +100,11 @@ jobs:
           "$NODE_BIN/node" --version
 
       - name: Install app dependencies
-        working-directory: zhiguang_fe/zhiguang_fe-main
+        working-directory: zhiguang_fe
         run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: Start dev server (proxy to local backend)
-        working-directory: zhiguang_fe/zhiguang_fe-main
+        working-directory: zhiguang_fe
         env:
           VITE_DEV_PROXY_TARGET: ${{ vars.E2E_API_TARGET || 'http://127.0.0.1:18080' }}
         run: |
@@ -116,11 +116,13 @@ jobs:
           echo "dev server failed to start"; cat /tmp/vite-e2e.log; exit 1
 
       - name: Install Playwright
+        working-directory: test
         run: |
           npm ci
           npx playwright install --with-deps chromium
 
       - name: Run smoke tests
+        working-directory: test
         env:
           BASE_URL: ${{ vars.E2E_BASE_URL || 'http://127.0.0.1:4173' }}
         run: npx playwright test

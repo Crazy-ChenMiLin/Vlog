@@ -19,14 +19,14 @@ test/
 └── platform/              # 缓存 / 限流 / 存储等基础设施（仅 backend）
 ```
 
-## 前端单元测试（`zhiguang_fe/zhiguang_fe-main/src/__tests__/<板块>/`）
+## 前端单元测试（`zhiguang_fe/src/__tests__/<板块>/`）
 
 - 用 Vitest + Testing Library，配置在前端工程的 `vitest.config.ts`
 - 放在前端工程内部（而不是 `test/` 下），因为 Node 模块解析要求用例能沿目录向上找到 `react`、`react-router-dom` 等依赖
 - 现有 6 个用例：`auth/RequireAuth`（跳转/渲染/加载态）、`detail/LikeFavBar`（点赞乐观更新、失败回滚、收藏切换）
 
 ```bash
-cd zhiguang_fe/zhiguang_fe-main
+cd zhiguang_fe
 npm run test:unit
 ```
 
@@ -56,15 +56,15 @@ mvn test -Dtest.excludedGroups= -Dgroups=pipeline   # 只跑业务全链路
 
 ## E2E 测试（`test/<板块>/e2e/`）
 
-- Playwright，配置在仓库根目录 `playwright.config.ts`，`testDir` 指向 `./test`，只收集 `**/e2e/**/*.spec.ts`
-- 工具链在仓库根 `package.json`（`@playwright/test`），这样跨板块用例都能解析到依赖
+- Playwright，配置和工具链都在**本目录**：`test/playwright.config.ts`（`testDir` 为 `./`，只收集 `**/e2e/**/*.spec.ts`）+ `test/package.json`（`@playwright/test`）
+- 跑 E2E 前需要在本目录 `npm ci` 安装依赖
 
 ```bash
 # 1. 起前端（/api 代理到 VITE_DEV_PROXY_TARGET，默认 100.83.242.114:18080）
-cd zhiguang_fe/zhiguang_fe-main && npm run dev -- --port 4173 --strictPort
+cd zhiguang_fe && npm run dev -- --port 4173 --strictPort
 
 # 2. 跑测试
-cd ../..            # 仓库根
+cd ../test           # 测试目录
 npm ci
 npx playwright install chromium
 BASE_URL=http://127.0.0.1:4173 npx playwright test

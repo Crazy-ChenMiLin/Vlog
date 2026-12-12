@@ -1,4 +1,4 @@
-name: CD · Frontend Only
+﻿name: CD · Frontend Only
 
 on:
   workflow_dispatch:
@@ -30,7 +30,7 @@ jobs:
         run: bash zhiguang_be/scripts/deploy/setup-frontend-node.sh
 
       - name: Build frontend
-        working-directory: zhiguang_fe/zhiguang_fe-main
+        working-directory: zhiguang_fe
         run: |
           npm ci
           npm run build
@@ -43,4 +43,4 @@ jobs:
           CLOUD_PORT: ${{ vars.CLOUD_PORT || '20131' }}
           CLOUD_SITE_DOMAIN: ${{ vars.CLOUD_SITE_DOMAIN || 'web.chenmilin.xyz' }}
           CLOUD_WEB_ROOT: /opt/1panel/www/sites/zhiguang-web/index
-        run: bash zhiguang_be/scripts/deploy/cloud-frontend.sh zhiguang_fe/zhiguang_fe-main/dist
+        run: bash zhiguang_be/scripts/deploy/cloud-frontend.sh zhiguang_fe/dist

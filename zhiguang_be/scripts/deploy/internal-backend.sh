@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+﻿#!/usr/bin/env bash
 set -euo pipefail
 
 BASE="${ZHIGUANG_DEPLOY_BASE:-/home/chenmilin/zhiguang-deploy}"
@@ -42,8 +42,8 @@ sudo_cmd mkdir -p "$REPO"
 sudo_cmd rsync -a --delete \
   --exclude '.git' \
   --exclude '.env' \
-  --exclude 'zhiguang_fe/zhiguang_fe-main/node_modules' \
-  --exclude 'zhiguang_fe/zhiguang_fe-main/dist' \
+  --exclude 'zhiguang_fe/node_modules' \
+  --exclude 'zhiguang_fe/dist' \
   "$SOURCE"/ "$REPO"/
 
 compose build zhiguang-be

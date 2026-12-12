@@ -1,4 +1,4 @@
-# Dependabot version updates（版本更新层）。
+﻿# Dependabot version updates（版本更新层）。
 # 另两层在仓库设置里打开即可，不需要写文件：
 #   1) Dependabot alerts —— Settings → Code security → Dependabot alerts（漏洞告警）
 #   2) Dependabot security updates —— 同一页面的开关（只对有 CVE 的依赖自动开 PR）
@@ -24,7 +24,7 @@ updates:
 
   # ---- 前端：npm ----
   - package-ecosystem: npm
-    directory: "/zhiguang_fe/zhiguang_fe-main"
+    directory: "/zhiguang_fe"
     schedule:
       interval: weekly
       day: monday

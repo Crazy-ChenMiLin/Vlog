@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+﻿import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -73,7 +73,7 @@ const sanitize = (value, limit = 4000) =>
     .slice(0, limit);
 
 const allowedPrefixes = [
-  "zhiguang_fe/zhiguang_fe-main/src/",
+  "zhiguang_fe/src/",
   "zhiguang_be/src/main/java/",
   "zhiguang_be/src/test/",
   "test/"

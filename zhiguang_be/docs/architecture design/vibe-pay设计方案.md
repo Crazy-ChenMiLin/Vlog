@@ -1,4 +1,4 @@
-# Vibe Pay 买断接入
+﻿# Vibe Pay 买断接入
 
 ## 本地运行
 
@@ -19,7 +19,7 @@ mvn spring-boot:run
 再打开一个 PowerShell 窗口启动前端：
 
 ```powershell
-cd D:\resume-project\zhiguang_fe\zhiguang_fe-main
+cd D:\resume-project\zhiguang_fe
 npm run dev
 ```
 

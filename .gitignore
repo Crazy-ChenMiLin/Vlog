@@ -28,6 +28,10 @@ node_modules/
 dist/
 target/
 
+# Playwright artifacts (generated next to test/playwright.config.ts)
+test-results/
+playwright-report/
+
 # Python cache
 __pycache__/
 *.pyc

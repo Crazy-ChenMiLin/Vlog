@@ -1,7 +1,7 @@
-#!/usr/bin/env bash
+﻿#!/usr/bin/env bash
 set -euo pipefail
 
-DIST_DIR="${1:-zhiguang_fe/zhiguang_fe-main/dist}"
+DIST_DIR="${1:-zhiguang_fe/dist}"
 INDEXNOW_KEY="8f4c2a9d6e1b7035c4a8e2f19d6b3057"
 
 for f in \

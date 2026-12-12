@@ -1,4 +1,4 @@
-const readToken = process.env.GITHUB_TOKEN;
+﻿const readToken = process.env.GITHUB_TOKEN;
 const mergeToken = process.env.MERGE_TOKEN;
 const repo = process.env.GITHUB_REPOSITORY;
 const dryRun = process.env.AUTO_MERGE_DRY_RUN === "1";
@@ -38,7 +38,7 @@ const api = async (path, init = {}, useMergeToken = false) => {
 };
 
 const allowedPrefixes = [
-  "zhiguang_fe/zhiguang_fe-main/src/",
+  "zhiguang_fe/src/",
   "zhiguang_be/src/main/java/",
   "zhiguang_be/src/test/",
   "test/"

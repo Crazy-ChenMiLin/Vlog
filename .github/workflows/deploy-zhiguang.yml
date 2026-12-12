@@ -98,7 +98,7 @@ jobs:
         run: bash zhiguang_be/scripts/deploy/setup-frontend-node.sh
 
       - name: Frontend checks (typecheck + build + unit tests)
-        working-directory: zhiguang_fe/zhiguang_fe-main
+        working-directory: zhiguang_fe
         shell: bash
         run: |
           npm ci
@@ -113,7 +113,7 @@ jobs:
           fi
 
       - name: Check frontend GEO/SEO dist artifacts
-        run: bash zhiguang_be/scripts/ci/check-frontend-geo-dist.sh zhiguang_fe/zhiguang_fe-main/dist
+        run: bash zhiguang_be/scripts/ci/check-frontend-geo-dist.sh zhiguang_fe/dist
 
   pipeline-backend:
     name: Pipeline / Backend · 交易全链路 (zhiguang_auth_test)
@@ -232,7 +232,7 @@ jobs:
         run: bash zhiguang_be/scripts/deploy/setup-frontend-node.sh
 
       - name: Build frontend preview bundle
-        working-directory: zhiguang_fe/zhiguang_fe-main
+        working-directory: zhiguang_fe
         run: |
           npm ci
           npm run build
@@ -255,10 +255,10 @@ jobs:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
         run: |
           echo "$SUDO_PASSWORD" | sudo -S true
-          mkdir -p "$HOME/.playwright-e2e/node_modules" node_modules
+          mkdir -p "$HOME/.playwright-e2e/node_modules"
 
           (
-            cd zhiguang_fe/zhiguang_fe-main
+            cd zhiguang_fe
             nohup ./node_modules/.bin/vite preview \
               --host 127.0.0.1 --port 4173 --strictPort > /tmp/vite-pipeline.log 2>&1 &
             echo $! > /tmp/vite-pipeline.pid
@@ -284,10 +284,10 @@ jobs:
             -e HOME=/tmp \
             -e BASE_URL=http://127.0.0.1:4173 \
             -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
-            -v "$PWD":/repo -w /repo \
-            -v "$HOME/.playwright-e2e/node_modules:/repo/node_modules" \
+            -v "$PWD":/repo -w /repo/test \
+            -v "$HOME/.playwright-e2e/node_modules:/repo/test/node_modules" \
             mcr.microsoft.com/playwright:v1.49.1-jammy \
-            bash -lc '[ -d /repo/node_modules/@playwright/test ] || npm install --no-save --prefix /repo --registry=https://registry.npmmirror.com @playwright/test@1.49.1; /repo/node_modules/.bin/playwright test test/pipeline_test/e2e/trade-pipeline.spec.ts --project=chromium'
+            bash -lc '[ -d /repo/test/node_modules/@playwright/test ] || npm install --no-save --prefix /repo/test --registry=https://registry.npmmirror.com @playwright/test@1.49.1; /repo/test/node_modules/.bin/playwright test pipeline_test/e2e/trade-pipeline.spec.ts --project=chromium'
 
   ai-gate:
     name: Gate / AI 审批（拒绝则阻止上线）
@@ -413,7 +413,7 @@ jobs:
         run: bash zhiguang_be/scripts/deploy/setup-frontend-node.sh
 
       - name: Build frontend
-        working-directory: zhiguang_fe/zhiguang_fe-main
+        working-directory: zhiguang_fe
         run: |
           npm ci
           npm run build
@@ -426,7 +426,7 @@ jobs:
           CLOUD_PORT: ${{ vars.CLOUD_PORT || '20131' }}
           CLOUD_SITE_DOMAIN: ${{ vars.CLOUD_SITE_DOMAIN || 'web.chenmilin.xyz' }}
           CLOUD_WEB_ROOT: /opt/1panel/www/sites/zhiguang-web/index
-        run: bash zhiguang_be/scripts/deploy/cloud-frontend.sh zhiguang_fe/zhiguang_fe-main/dist
+        run: bash zhiguang_be/scripts/deploy/cloud-frontend.sh zhiguang_fe/dist
 
   cd-verify:
     name: CD / Verify · 线上巡检
