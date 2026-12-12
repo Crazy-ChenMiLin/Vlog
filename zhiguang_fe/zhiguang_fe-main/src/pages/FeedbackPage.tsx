@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import AppLayout from "@/components/layout/AppLayout";
 import { apiFetch } from "@/services/apiClient";
 import { useAuth } from "@/context/AuthContext";
@@ -18,6 +18,13 @@ const FeedbackPage = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreateResponse | null>(null);
+
+  // 成功弹窗 10 秒后自动消失；手动关闭会清掉计时器
+  useEffect(() => {
+    if (!created) return;
+    const timer = setTimeout(() => setCreated(null), 10000);
+    return () => clearTimeout(timer);
+  }, [created]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -64,39 +71,48 @@ const FeedbackPage = () => {
               提交后会直接创建到 GitHub 仓库，能公开跟进处理进度。
             </p>
           </div>
-          <Link className={styles.back} to="/profile">
-            回我的文章
-          </Link>
         </header>
 
         {created ? (
-          <div className={styles.success}>
-            已创建 Issue #{created.number}，
-            <a href={created.url} target="_blank" rel="noreferrer">
-              去 GitHub 查看 ↗
-            </a>
+          <div className={styles.toast} role="status">
+            <span className={styles.toastText}>
+              已创建 Issue #{created.number}，
+              <a href={created.url} target="_blank" rel="noreferrer">
+                去 GitHub 查看 ↗
+              </a>
+            </span>
+            <button
+              type="button"
+              className={styles.toastClose}
+              onClick={() => setCreated(null)}
+              aria-label="关闭提示"
+            >
+              ×
+            </button>
           </div>
         ) : null}
 
         <form className={styles.form} onSubmit={submit}>
-          <label className={styles.field}>
-            <span>类型</span>
-            <select value={kind} onChange={e => setKind(e.target.value as Kind)}>
-              <option value="bug">问题反馈</option>
-              <option value="feature">功能建议</option>
-              <option value="other">其他</option>
-            </select>
-          </label>
+          <div className={styles.row}>
+            <label className={styles.field}>
+              <span>类型</span>
+              <select value={kind} onChange={e => setKind(e.target.value as Kind)}>
+                <option value="bug">问题反馈</option>
+                <option value="feature">功能建议</option>
+                <option value="other">其他</option>
+              </select>
+            </label>
 
-          <label className={styles.field}>
-            <span>标题</span>
-            <input
-              value={title}
-              onChange={e => setTitle(e.target.value)}
-              placeholder="一句话说清问题，例如：详情页图片加载不出来"
-              maxLength={120}
-            />
-          </label>
+            <label className={styles.field}>
+              <span>标题</span>
+              <input
+                value={title}
+                onChange={e => setTitle(e.target.value)}
+                placeholder="一句话说清问题，例如：详情页图片加载不出来"
+                maxLength={120}
+              />
+            </label>
+          </div>
 
           <label className={styles.field}>
             <span>详细描述</span>

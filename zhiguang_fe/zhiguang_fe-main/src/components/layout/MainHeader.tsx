@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import UserBadge from "@/components/common/UserBadge";
-import { GitHubIcon } from "@/components/icons/Icon";
+import { ChatBubbleIcon, GitHubIcon } from "@/components/icons/Icon";
 import styles from "./MainHeader.module.css";
 
 export type HeaderTab = {
@@ -63,6 +64,14 @@ const MainHeader = ({ headline, subtitle, tabs, filters, rightSlot, children, us
           >
             <GitHubIcon width={20} height={20} aria-hidden="true" />
           </a>
+          <Link
+            className="header-chip header-chip--icon"
+            to="/feedback"
+            aria-label="反馈与建议"
+            title="反馈与建议"
+          >
+            <ChatBubbleIcon width={20} height={20} aria-hidden="true" />
+          </Link>
           {rightSlot}
           {user ? <UserBadge name={user.name} alias={user.alias} avatarUrl={user.avatarUrl} /> : null}
         </div>

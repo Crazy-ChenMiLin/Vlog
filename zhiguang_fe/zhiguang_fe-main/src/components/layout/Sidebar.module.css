@@ -40,6 +40,28 @@
   width: 100%;
 }
 
+/* 分区：发现 / 创作 / 市集 / 我的 */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.group + .group {
+  margin-top: 14px;
+}
+
+.groupTitle {
+  padding: 0 10px;
+  margin-bottom: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+  opacity: 0.72;
+  user-select: none;
+}
+
 .link {
   position: relative;
   display: flex;
@@ -145,6 +167,22 @@
     gap: 4px;
   }
 
+  /* 中屏横排：分组标题隐藏，各组平铺成一行 */
+  .group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .group + .group {
+    margin-top: 0;
+    margin-left: 8px;
+  }
+
+  .groupTitle {
+    display: none;
+  }
+
   .link {
     flex-direction: row;
     gap: 10px;
@@ -212,6 +250,15 @@
     scrollbar-width: none;
     -ms-overflow-style: none;
     -webkit-overflow-scrolling: touch;
+  }
+
+  /* 手机底栏：分组标题隐藏，各组首尾相接平铺 */
+  .group {
+    display: contents;
+  }
+
+  .groupTitle {
+    display: none;
   }
 
   .nav::-webkit-scrollbar {

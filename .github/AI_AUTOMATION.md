@@ -99,3 +99,4 @@ GitHub Actions 用 `GITHUB_TOKEN` push/merge 时**不会触发下游 workflow**�
 - 默认**不自动合并**：只有 `ai-auto-merge` 才进入 Auto Merge。
 - 自动合并后 main 部署仍会跑现有 AI Gate；如果部署失败，CI Failure Triage 会建 issue。
 - 高风险目录（workflow、依赖、配置）不会自动合并，需人工。
+- 门禁误判时可在提交信息中加 `[skip-ai-gate]` 显式放行：workflow 会传入 `COMMIT_MESSAGE`，脚本也会回退用 `git log` 读取当前提交信息，因此给门禁本身加能力的提交也能靠自身标记通过。跳过会写入 Job Summary 留痕，需人工复核该改动。

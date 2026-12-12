@@ -70,10 +70,11 @@ export const ArrowRightIcon = createIcon(
 );
 
 export const ChatBubbleIcon = createIcon(
-  <>
+  // 原始气泡绘制在画布下半部（y 7.4~21），整体平移到 24x24 的视觉中心
+  <g transform="translate(0.2 -2.2)">
     <path d="M5.2 17.8 4 21l3.6-1.1a8.7 8.7 0 0 0 4.2 1.1c4.5 0 8.2-3 8.2-6.8s-3.7-6.8-8.2-6.8-8.2 3-8.2 6.8c0 1.3.5 2.6 1.6 3.6z" />
     <path d="M8.6 14h.1M12 14h.1M15.4 14h.1" />
-  </>
+  </g>
 );
 
 export const CloseIcon = createIcon(

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ComponentType, SVGProps } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { isAdmin } from "@/utils/permission";
@@ -15,22 +16,54 @@ import {
 } from "@/components/icons/Icon";
 import styles from "./Sidebar.module.css";
 
-const navItems = [
-  { to: "/", label: "知识广场", Icon: HomeIcon },
-  { to: "/create", label: "知识创作", Icon: CreateIcon },
-  { to: "/learn", label: "学习中心", Icon: StudyIcon },
-  { to: "/sites", label: "站点导航", Icon: GlobeIcon },
-  { to: "/apply", label: "商品申请", Icon: ProposalIcon },
-  { to: "/orders", label: "我的购买", Icon: ShoppingBagIcon },
-  { to: "/profile", label: "我的文章", Icon: ProfileIcon }
-] as const;
+type NavItem = {
+  to: string;
+  label: string;
+  Icon: ComponentType<SVGProps<SVGSVGElement>>;
+  adminOnly?: boolean;
+};
+
+type NavGroup = {
+  title: string;
+  items: NavItem[];
+};
+
+const navGroups: NavGroup[] = [
+  {
+    title: "发现",
+    items: [
+      { to: "/", label: "知识广场", Icon: HomeIcon },
+      { to: "/learn", label: "学习中心", Icon: StudyIcon },
+      { to: "/sites", label: "站点导航", Icon: GlobeIcon }
+    ]
+  },
+  {
+    title: "创作",
+    items: [{ to: "/create", label: "知识创作", Icon: CreateIcon }]
+  },
+  {
+    title: "市集",
+    items: [
+      { to: "/apply", label: "商品申请", Icon: ProposalIcon },
+      { to: "/orders", label: "我的购买", Icon: ShoppingBagIcon }
+    ]
+  },
+  {
+    title: "我的",
+    items: [
+      { to: "/profile", label: "我的文章", Icon: ProfileIcon },
+      { to: "/admin/products", label: "商品管理", Icon: ProposalIcon, adminOnly: true }
+    ]
+  }
+];
 
 const Sidebar = () => {
   const { tokens, user } = useAuth();
   const [pendingCount, setPendingCount] = useState(0);
-  const items = isAdmin(user)
-    ? [...navItems, { to: "/admin/products", label: "商品管理", Icon: ProposalIcon }]
-    : navItems;
+  const admin = isAdmin(user);
+  const groups = navGroups
+    .map(group => ({ ...group, items: group.items.filter(item => !item.adminOnly || admin) }))
+    .filter(group => group.items.length > 0);
 
   useEffect(() => {
     if (!tokens?.accessToken) {
@@ -51,19 +84,24 @@ const Sidebar = () => {
         <SparkIcon width={30} height={30} stroke="none" fill="#fff" />
       </div>
       <nav className={styles.nav}>
-        {items.map(({ to, label, Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === "/"}
-            className={({ isActive }) => (isActive ? `${styles.link} ${styles.linkActive}` : styles.link)}
-          >
-            <Icon />
-            <span className={styles.label}>{label}</span>
-            {label === "商品申请" && pendingCount > 0 ? (
-              <span className={styles.badge}>{pendingCount > 99 ? "99+" : pendingCount}</span>
-            ) : null}
-          </NavLink>
+        {groups.map(group => (
+          <div className={styles.group} key={group.title}>
+            <div className={styles.groupTitle}>{group.title}</div>
+            {group.items.map(({ to, label, Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === "/"}
+                className={({ isActive }) => (isActive ? `${styles.link} ${styles.linkActive}` : styles.link)}
+              >
+                <Icon />
+                <span className={styles.label}>{label}</span>
+                {label === "商品申请" && pendingCount > 0 ? (
+                  <span className={styles.badge}>{pendingCount > 99 ? "99+" : pendingCount}</span>
+                ) : null}
+              </NavLink>
+            ))}
+          </div>
         ))}
       </nav>
       <div className={styles.divider} />

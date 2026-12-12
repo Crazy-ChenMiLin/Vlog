@@ -119,7 +119,6 @@ const ProfilePage = () => {
             <div style={{ display: "flex", gap: 8 }}>
               <Link to="/orders" className="ghost-button">我的购买</Link>
               <Link to="/applications" className="ghost-button">商品申请</Link>
-              <Link to="/feedback" className="ghost-button">反馈</Link>
               <Link to="/profile/edit" className="ghost-button">编辑资料</Link>
             </div>
           }

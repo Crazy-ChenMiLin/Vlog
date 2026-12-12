@@ -183,8 +183,8 @@ spring:
   cloud:
     nacos:
       server-addr: "${NACOS_SERVER_ADDR:100.83.242.114:8848}"
-      username: "${NACOS_USERNAME:}"
-      password: "${NACOS_PASSWORD:}"
+      username: "${NACOS_USERNAME:${rag.prompt.username:}}"
+      password: "${NACOS_PASSWORD:${rag.prompt.password:}}"
       config:
         namespace: "${NACOS_NAMESPACE:zhiguang-dev}"
 
@@ -197,8 +197,8 @@ spring:
   cloud:
     nacos:
       server-addr: "${NACOS_SERVER_ADDR:100.83.242.114:8848}"
-      username: "${NACOS_USERNAME:}"
-      password: "${NACOS_PASSWORD:}"
+      username: "${NACOS_USERNAME:${rag.prompt.username:}}"
+      password: "${NACOS_PASSWORD:${rag.prompt.password:}}"
       config:
         namespace: "${NACOS_NAMESPACE:zhiguang-test}"
 
