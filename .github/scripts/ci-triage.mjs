@@ -247,8 +247,10 @@ const main = async () => {
   const aiConfig = await loadAiConfig();
   const analysis = await analyzeWithAi(aiConfig, failedJobs, logs);
 
-  const title = `[CI Triage] ${run.name} #${run.run_number} 失败`;
-  const body = buildBody(failedJobs, analysis);
+  // 只维护一个汇总 issue，避免每次失败都新建一条
+  const title = "[CI Triage] CI/CD 失败汇总";
+  const body = `### ${run.name} #${run.run_number} 失败\n\n` +
+    `运行：${run.html_url}\n\n` + buildBody(failedJobs, analysis);
 
   if (process.env.TRIAGE_DRY_RUN === "1") {
     console.log("DRY RUN title:", title);
@@ -261,8 +263,7 @@ const main = async () => {
     (issue) =>
       !issue.pull_request &&
       typeof issue.title === "string" &&
-      issue.title.startsWith("[CI Triage]") &&
-      issue.title.includes(`#${run.run_number}`)
+      issue.title.startsWith(title)
   );
 
   if (existing) {
