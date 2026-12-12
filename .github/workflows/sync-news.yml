@@ -1,0 +1,37 @@
+name: Sync News (CF D1 → MySQL)
+
+# 定时把 Cloudflare D1 里的采集结果拉进内网 MySQL。
+# 采集在 Worker（news_collect/cf-worker）里做，这里只做「拉取 + 入库」，不碰 t.me。
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-news
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Pull D1 and ingest
+    runs-on: self-hosted
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pull D1 and ingest into MySQL
+        env:
+          NEWS_WORKER_URL: ${{ vars.NEWS_WORKER_URL }}
+          NEWS_SYNC_TOKEN: ${{ secrets.NEWS_SYNC_TOKEN }}
+          ZG_API_BASE: ${{ vars.ZG_API_BASE || 'http://127.0.0.1:8080' }}
+          AGENT_INTERNAL_TOKEN: ${{ secrets.AGENT_INTERNAL_TOKEN }}
+        run: |
+          if [ -z "$NEWS_WORKER_URL" ] || [ -z "$NEWS_SYNC_TOKEN" ]; then
+            echo "::error::缺少 NEWS_WORKER_URL（vars）或 NEWS_SYNC_TOKEN（secrets），无法拉取 D1"
+            exit 1
+          fi
+          python3 news_collect/d1_pull.py

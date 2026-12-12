@@ -342,6 +342,7 @@
                         <source>${project.basedir}/../test/benchmark/backend</source>
                         <source>${project.basedir}/../test/platform/backend</source>
                         <source>${project.basedir}/../test/pipeline_test/backend</source>
+                        <source>${project.basedir}/../test/botpost/backend</source>
                             </sources>
                         </configuration>
                     </execution>

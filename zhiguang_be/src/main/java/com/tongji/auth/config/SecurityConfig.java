@@ -96,6 +96,10 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/webhooks/approval-gateway").permitAll()
                         // 公开内容：首页 Feed 不需要登录
                         .requestMatchers("/api/v1/knowposts/feed").permitAll()
+                        // 抓取资讯 Feed 与频道列表（机器人帖子，独立于用户知文）不需要登录
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/botposts/feed", "/api/v1/botposts/channels").permitAll()
+                        // 内部接口只允许内部令牌身份，普通登录用户不可调用
+                        .requestMatchers("/api/internal/agent/**", "/api/internal/botpost/**").hasRole("AGENT_INTERNAL")
                         // 知文详情（公开已发布内容，非公开由服务层校验）
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/knowposts/detail/*").permitAll()
                         // 评论列表（公开读取，发评论需鉴权由 POST 路径默认 authenticated 覆盖）

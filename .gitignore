@@ -29,6 +29,11 @@ dist/
 target/
 .tmp/
 
+# 资讯采集拉取游标（本地状态，可丢，丢了全量重拉）
+news_collect/.d1_watermark.json
+# Cloudflare wrangler 本地缓存（含账号信息，不入库）
+news_collect/cf-worker/.wrangler/
+
 # Playwright artifacts (generated next to test/playwright.config.ts)
 test-results/
 playwright-report/

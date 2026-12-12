@@ -26,7 +26,8 @@ import java.security.MessageDigest;
  */
 public class AgentInternalTokenAuthenticationFilter extends OncePerRequestFilter {
 
-    static final String AGENT_PATH_PREFIX = "/api/internal/agent";
+    /** 受该内部令牌保护的前缀：Agent 运行时读帖、资讯采集入库。 */
+    static final String[] PROTECTED_PREFIXES = {"/api/internal/agent", "/api/internal/botpost"};
     static final String HEADER_NAME = "X-Agent-Internal-Token";
 
     private final String expectedToken;
@@ -37,7 +38,13 @@ public class AgentInternalTokenAuthenticationFilter extends OncePerRequestFilter
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith(AGENT_PATH_PREFIX);
+        String uri = request.getRequestURI();
+        for (String prefix : PROTECTED_PREFIXES) {
+            if (uri.startsWith(prefix)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override

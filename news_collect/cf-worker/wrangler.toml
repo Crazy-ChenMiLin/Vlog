@@ -1,0 +1,24 @@
+name = "zhiguang-news"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+# 采集节奏：每 15 分钟一次（Cloudflare cron 最小粒度 1 分钟）
+[triggers]
+crons = ["*/15 * * * *"]
+
+# 对外域名：Custom Domain，Cloudflare 自动建 DNS 记录与证书
+routes = [
+  { pattern = "news.chenmilin.xyz", custom_domain = true }
+]
+
+# D1 绑定；database_id 由 `npx wrangler d1 create zhiguang-news` 输出后填入
+[[d1_databases]]
+binding = "DB"
+database_name = "zhiguang-news"
+database_id = "5101da55-eafb-4b2e-b608-77d8010f09a8"
+
+[vars]
+# 需要采集的公开频道，逗号分隔（不要带 @ 和 t.me 前缀）
+CHANNELS = "TestFlightCN,appinnfeed,sspai"
+# 每频道最多解析多少条消息（t.me/s 首屏约 20 条）
+MAX_PER_CHANNEL = "20"

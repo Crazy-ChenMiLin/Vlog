@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tongji.botpost.mapper.BotPostMapper">
+
+    <resultMap id="BotPostResultMap" type="com.tongji.botpost.model.BotPost">
+        <id property="id" column="id" />
+        <result property="channel" column="channel" />
+        <result property="messageId" column="message_id" />
+        <result property="title" column="title" />
+        <result property="description" column="description" />
+        <result property="content" column="content" />
+        <result property="sourceUrl" column="source_url" />
+        <result property="publishedAt" column="published_at" />
+        <result property="status" column="status" />
+        <result property="createTime" column="create_time" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <!-- (channel, message_id) 唯一键冲突时忽略插入，实现同一频道消息去重 -->
+    <insert id="insertIgnore" parameterType="com.tongji.botpost.model.BotPost">
+        INSERT IGNORE INTO know_posts_bot (
+            id, channel, message_id, title, description, content, source_url, published_at, status, create_time, update_time
+        ) VALUES (
+            #{id}, #{channel}, #{messageId}, #{title}, #{description}, #{content}, #{sourceUrl}, #{publishedAt}, #{status}, #{createTime}, #{updateTime}
+        )
+    </insert>
+
+    <select id="findById" parameterType="long" resultMap="BotPostResultMap">
+        SELECT * FROM know_posts_bot WHERE id = #{id}
+    </select>
+
+    <!-- 资讯 Feed：已发布，按原文发布时间倒序（支持按 channel 可选筛选） -->
+    <select id="listPublishedFeed" resultType="com.tongji.botpost.pojo.dto.BotPostFeedRow">
+        SELECT
+            id,
+            channel,
+            title,
+            description,
+            source_url AS sourceUrl,
+            published_at AS publishedAt
+        FROM know_posts_bot
+        WHERE status = 'published'
+        <if test="channel != null and channel != ''">
+            AND channel = #{channel}
+        </if>
+        ORDER BY published_at DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="listPublishedChannels" resultType="com.tongji.botpost.pojo.dto.BotPostChannelRow">
+        SELECT
+            channel,
+            COUNT(1) AS count
+        FROM know_posts_bot
+        WHERE status = 'published'
+          AND channel IS NOT NULL
+          AND channel &lt;&gt; ''
+        GROUP BY channel
+        ORDER BY count DESC, channel ASC
+    </select>
+
+    <select id="countPublished" resultType="long">
+        SELECT COUNT(1) FROM know_posts_bot WHERE status = 'published'
+    </select>
+
+    <update id="softDelete">
+        UPDATE know_posts_bot
+        SET status = 'deleted', update_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+</mapper>
