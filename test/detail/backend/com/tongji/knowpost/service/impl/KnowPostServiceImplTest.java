@@ -128,7 +128,7 @@ class KnowPostServiceImplTest {
                 new com.tongji.market.MarketReadPolicy.Access(true, true, true, false, null, null));
 
         assertThat(service.getDetail(postId, owner).contentUrl()).isEqualTo("https://example.test/signed");
-        assertThat(knowPostDetailCache.getIfPresent("knowpost:detail:123:v3").contentUrl()).isNull();
+        assertThat(knowPostDetailCache.getIfPresent("knowpost:detail:123:v4").contentUrl()).isNull();
         var preview = service.getDetail(postId, null);
         assertThat(preview.canRead()).isFalse();
         assertThat(preview.contentUrl()).isNull();
@@ -153,12 +153,12 @@ class KnowPostServiceImplTest {
         when(setOperations.members(currentIndexKey)).thenReturn(Set.of(currentPageKey, ""));
         when(setOperations.members(previousIndexKey)).thenReturn(Set.of(previousPageKey));
 
-        service.updateMetadata(1L, postId, "title", 2L, List.of("tag"), List.of("img"), "public", false, "desc");
+        service.updateMetadata(1L, postId, "title", 2L, List.of("tag"), List.of("img"), null, "public", false, "desc");
 
         assertThat(feedPublicCache.getIfPresent(currentPageKey)).isNull();
         assertThat(feedPublicCache.getIfPresent(previousPageKey)).isNull();
         verify(setOperations, never()).remove(eq(currentIndexKey), eq(""));
-        verify(redis, times(2)).delete("knowpost:detail:" + postId + ":v3");
+        verify(redis, times(2)).delete("knowpost:detail:" + postId + ":v4");
     }
 
     @Test
@@ -172,7 +172,7 @@ class KnowPostServiceImplTest {
         when(setOperations.members(currentIndexKey)).thenReturn(Set.of(stalePageKey));
         when(setOperations.members("feed:public:index:" + postId + ":" + (hourSlot - 1))).thenReturn(Set.of());
 
-        service.updateMetadata(1L, postId, "title", null, List.of(), List.of(), "public", false, "desc");
+        service.updateMetadata(1L, postId, "title", null, List.of(), List.of(), null, "public", false, "desc");
 
         verify(setOperations, times(2)).remove(currentIndexKey, stalePageKey);
     }
@@ -223,7 +223,7 @@ class KnowPostServiceImplTest {
         long postId = 792L;
         when(mapper.updateMetadata(any())).thenReturn(1);
 
-        service.updateMetadata(1L, postId, "title", null, List.of(), List.of(), "followers", false, "desc");
+        service.updateMetadata(1L, postId, "title", null, List.of(), List.of(), null, "followers", false, "desc");
 
         verify(ragIndexService).deletePost(postId);
     }
@@ -278,7 +278,7 @@ class KnowPostServiceImplTest {
         when(setOperations.members("feed:public:index:" + postId + ":" + (hourSlot - 1))).thenReturn(Set.of());
 
         System.out.println("\n⚙️  [执行操作] 调用 service.updateMetadata()...");
-        service.updateMetadata(1L, postId, "title", null, List.of(), List.of(), "public", false, "desc");
+        service.updateMetadata(1L, postId, "title", null, List.of(), List.of(), null, "public", false, "desc");
 
         System.out.println("\n✅ [验证结果] 双删执行后:");
 
@@ -318,7 +318,7 @@ class KnowPostServiceImplTest {
         when(setOperations.members("feed:public:index:" + postId + ":" + (hourSlot - 1))).thenReturn(Set.of());
 
         System.out.println("\n⚙️  [执行操作] 调用 service.updateMetadata()...");
-        service.updateMetadata(1L, postId, "title", null, List.of(), List.of(), "public", false, "desc");
+        service.updateMetadata(1L, postId, "title", null, List.of(), List.of(), null, "public", false, "desc");
 
         System.out.println("\n✅ [验证结果]:");
         System.out.println("  └─ ✅ 即使本地没有缓存，也会清理 Redis Set 中的过期索引");
@@ -354,7 +354,7 @@ class KnowPostServiceImplTest {
         when(setOperations.members("feed:public:index:" + postId + ":" + (hourSlot - 1))).thenReturn(Set.of());
 
         System.out.println("\n⚙️  [执行操作] 调用 service.updateMetadata()...");
-        service.updateMetadata(1L, postId, "title", null, List.of(), List.of(), "public", false, "desc");
+        service.updateMetadata(1L, postId, "title", null, List.of(), List.of(), null, "public", false, "desc");
 
         System.out.println("\n✅ [验证结果] 安全处理检查:");
         System.out.println("  ├─ ✅ 有效 key '" + validPageKey + "' 已删除");
@@ -401,7 +401,7 @@ class KnowPostServiceImplTest {
         when(setOperations.members(previousIndexKey)).thenReturn(Set.of(previousPageKey));
 
         System.out.println("\n⚙️  [执行操作] 调用 service.updateMetadata()...");
-        service.updateMetadata(1L, postId, "title", null, List.of(), List.of(), "public", false, "desc");
+        service.updateMetadata(1L, postId, "title", null, List.of(), List.of(), null, "public", false, "desc");
 
         System.out.println("\n✅ [验证结果] 双时间窗口清理:");
 
@@ -446,7 +446,7 @@ class KnowPostServiceImplTest {
         when(setOperations.members(previousIndexKey)).thenReturn(Set.of());
 
         System.out.println("\n⚙️  [执行操作] 调用 service.updateMetadata()...");
-        service.updateMetadata(1L, postId, "title", null, List.of(), List.of(), "public", false, "desc");
+        service.updateMetadata(1L, postId, "title", null, List.of(), List.of(), null, "public", false, "desc");
 
         System.out.println("\n✅ [验证结果] 边界条件处理:");
         System.out.println("  └─ ✅ 未调用任何 Redis remove 操作（避免无意义网络开销）");

@@ -167,6 +167,7 @@ class GeoServiceTest {
                 "结构化技术摘要",
                 canRead ? "https://oss.example.com/content.md" : null,
                 List.of("https://oss.example.com/cover.png"),
+                null,
                 List.of("操作系统", "调度算法"),
                 "9",
                 null,
