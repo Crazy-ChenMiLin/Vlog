@@ -61,7 +61,7 @@ public class KnowPostController {
                                               @Valid @RequestBody KnowPostPatchRequest request,
                                               @AuthenticationPrincipal Jwt jwt) {
         long userId = jwtService.extractUserId(jwt);
-        service.updateMetadata(userId, id, request.title(), request.tagId(), request.tags(), request.imgUrls(), request.visible(), request.isTop(), request.description());
+        service.updateMetadata(userId, id, request.title(), request.tagId(), request.tags(), request.imgUrls(), request.videoUrl(), request.visible(), request.isTop(), request.description());
         return ResponseEntity.noContent().build();
     }
 

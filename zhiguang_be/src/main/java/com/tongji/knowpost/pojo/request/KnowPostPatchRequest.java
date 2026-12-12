@@ -12,6 +12,7 @@ public record KnowPostPatchRequest(
         Long tagId,
         @Size(max = 20) List<String> tags,
         @Size(max = 20) List<String> imgUrls,
+        @Size(max = 1024) String videoUrl,
         String visible,
         Boolean isTop,
         String description

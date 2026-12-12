@@ -46,6 +46,7 @@ RUNTIME_KEYS = {
     "CAMPUS_SCOPES": "campus.scopes",
     "MINIO_ENDPOINT": "oss.endpoint",
     "MINIO_BUCKET": "oss.bucket",
+    "MINIO_VIDEO_BUCKET": "oss.video-bucket",
     "MINIO_PUBLIC_DOMAIN": "oss.public-domain",
     "OSS_ENDPOINT": "oss.endpoint",
     "OSS_BUCKET": "oss.bucket",

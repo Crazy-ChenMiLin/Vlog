@@ -61,7 +61,7 @@ public class KnowPostServiceImpl implements KnowPostService {
     private final Cache<String, KnowPostDetailResponse> knowPostDetailCache;
     private final HotKeyDetector hotKey;
     private static final Logger log = LoggerFactory.getLogger(KnowPostServiceImpl.class);
-    private static final int DETAIL_LAYOUT_VER = 3;
+    private static final int DETAIL_LAYOUT_VER = 4; // v4: 详情响应新增 videoUrl 字段
     private final ConcurrentHashMap<String, Object> singleFlight = new ConcurrentHashMap<>();
     private final RagIndexService ragIndexService;
     private final OutboxMapper outboxMapper;
@@ -140,7 +140,7 @@ public class KnowPostServiceImpl implements KnowPostService {
      * 更新元数据：标题、标签、可见性、置顶、图片列表等。
      */
     @Transactional
-    public void updateMetadata(long creatorId, long id, String title, Long tagId, List<String> tags, List<String> imgUrls, String visible, Boolean isTop, String description) {
+    public void updateMetadata(long creatorId, long id, String title, Long tagId, List<String> tags, List<String> imgUrls, String videoUrl, String visible, Boolean isTop, String description) {
         if (visible != null && !"public".equals(visible)) requireUnpaidPost(id);
         invalidateCache(id);
 
@@ -151,6 +151,7 @@ public class KnowPostServiceImpl implements KnowPostService {
                 .tagId(tagId)
                 .tags(toJsonOrNull(tags))
                 .imgUrls(toJsonOrNull(imgUrls))
+                .videoUrl(videoUrl)
                 .visible(visible)
                 .isTop(isTop)
                 .description(description)
@@ -487,6 +488,7 @@ public class KnowPostServiceImpl implements KnowPostService {
                     row.getDescription(),
                     null,
                     images,
+                    row.getVideoUrl(),
                     tags,
                     String.valueOf(row.getCreatorId()),
                     row.getAuthorAvatar(),
@@ -608,6 +610,7 @@ public class KnowPostServiceImpl implements KnowPostService {
                 base.description(),
                 contentUrl,
                 access.canRead() ? base.images() : List.of(),
+                access.canRead() ? base.videoUrl() : null,
                 base.tags(),
                 base.authorId(),
                 base.authorAvatar(),

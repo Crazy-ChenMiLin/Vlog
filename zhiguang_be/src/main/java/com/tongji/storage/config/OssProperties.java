@@ -13,6 +13,8 @@ public class OssProperties {
     private String accessKeySecret;
     private String bucket;
     private String privateContentBucket;
+    /** 视频独立存储桶；未配置时回退到主桶 bucket。 */
+    private String videoBucket;
     private String publicDomain; // 可选：如自定义 CDN 域名
     /** Browser-reachable S3 endpoint used only when signing direct uploads. */
     private String presignEndpoint;

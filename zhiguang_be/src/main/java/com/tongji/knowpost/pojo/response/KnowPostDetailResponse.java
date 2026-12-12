@@ -14,6 +14,7 @@ public record KnowPostDetailResponse(
         String description,
         String contentUrl,
         List<String> images,
+        String videoUrl,
         List<String> tags,
         String authorId,
         String authorAvatar,

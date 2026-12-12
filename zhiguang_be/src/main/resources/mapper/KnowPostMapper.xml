@@ -66,6 +66,7 @@
             <if test="tagId != null">tag_id = #{tagId},</if>
             <if test="tags != null">tags = #{tags},</if>
             <if test="imgUrls != null">img_urls = #{imgUrls},</if>
+            <if test="videoUrl != null">video_url = #{videoUrl},</if>
             <if test="visible != null">visible = #{visible},</if>
             <if test="isTop != null">is_top = #{isTop},</if>
             <if test="description != null">description = #{description},</if>
@@ -151,6 +152,7 @@
             p.description,
             p.tags,
             p.img_urls AS imgUrls,
+            p.video_url AS videoUrl,
             p.content_object_key AS contentObjectKey,
             p.content_url AS contentUrl,
             p.content_etag AS contentEtag,

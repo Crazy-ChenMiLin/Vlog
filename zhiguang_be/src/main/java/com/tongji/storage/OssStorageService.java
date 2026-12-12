@@ -38,6 +38,18 @@ public class OssStorageService {
                 && !props.getPrivateContentBucket().equals(props.getBucket());
     }
 
+    /**
+     * 视频独立存储桶名；未配置 video-bucket 时回退主桶，保证向下兼容。
+     */
+    public String videoBucket() {
+        return StringUtils.hasText(props.getVideoBucket()) ? props.getVideoBucket() : props.getBucket();
+    }
+
+    public boolean videoBucketEnabled() {
+        return StringUtils.hasText(props.getVideoBucket())
+                && !props.getVideoBucket().equals(props.getBucket());
+    }
+
     public static boolean isPrivateContent(String key) {
         return key != null && key.startsWith(PRIVATE_PREFIX);
     }
@@ -162,7 +174,7 @@ public class OssStorageService {
 
         MinioClient client = buildClient();
         try {
-            ensureBucketExists(client);
+            ensureBucketExists(client, props.getBucket());
             client.putObject(PutObjectArgs.builder()
                     .bucket(props.getBucket())
                     .object(objectKey)
@@ -177,18 +189,25 @@ public class OssStorageService {
     }
 
     public String publicUrl(String objectKey) {
+        return publicUrl(props.getBucket(), objectKey);
+    }
+
+    /**
+     * 指定桶的公开访问地址：自定义域名（CDN）时可配置为不带桶路径的映射。
+     */
+    public String publicUrl(String bucket, String objectKey) {
         String base = StringUtils.hasText(props.getPublicDomain()) ? props.getPublicDomain() : props.getEndpoint();
         base = trimTrailingSlash(base);
         if (!StringUtils.hasText(base)) {
             return objectKey;
         }
-        return base + publicObjectPath(base, objectKey);
+        return base + publicObjectPath(base, bucket, objectKey);
     }
 
-    private String publicObjectPath(String base, String objectKey) {
+    private String publicObjectPath(String base, String bucket, String objectKey) {
         return hasPath(base)
                 ? "/" + objectKey
-                : "/" + props.getBucket() + "/" + objectKey;
+                : "/" + bucket + "/" + objectKey;
     }
 
     private boolean hasPath(String base) {
@@ -210,14 +229,21 @@ public class OssStorageService {
      * @return 可直接用于 PUT 上传的预签名 URL
      */
     public String generatePresignedPutUrl(String objectKey, String contentType, int expiresInSeconds) {
+        return generatePresignedPutUrl(contentBucket(objectKey), objectKey, contentType, expiresInSeconds);
+    }
+
+    /**
+     * 指定桶的直传 PUT 预签名 URL（视频等独立桶场景使用）。
+     * 客户端必须在上传时设置与签名一致的 Content-Type。
+     */
+    public String generatePresignedPutUrl(String bucket, String objectKey, String contentType, int expiresInSeconds) {
         ensureConfigured();
         // Bucket administration stays on the private endpoint. The URL returned
         // to a browser must instead use the HTTPS gateway it can actually reach.
         MinioClient internalClient = buildClient();
         MinioClient presignClient = buildPresignClient();
-        String bucket = contentBucket(objectKey);
         try {
-            if (!isPrivateContent(objectKey)) ensureBucketExists(internalClient);
+            if (!isPrivateContent(objectKey)) ensureBucketExists(internalClient, bucket);
             Map<String, String> extraHeaders = (contentType == null || contentType.isBlank())
                     ? Map.of()
                     : Map.of("Content-Type", contentType);
@@ -290,14 +316,14 @@ public class OssStorageService {
         return trimTrailingSlash(endpoint);
     }
 
-    private void ensureBucketExists(MinioClient client) {
+    private void ensureBucketExists(MinioClient client, String bucket) {
         try {
             boolean exists = client.bucketExists(BucketExistsArgs.builder()
-                    .bucket(props.getBucket())
+                    .bucket(bucket)
                     .build());
             if (!exists) {
                 client.makeBucket(MakeBucketArgs.builder()
-                        .bucket(props.getBucket())
+                        .bucket(bucket)
                         .build());
             }
         } catch (Exception e) {

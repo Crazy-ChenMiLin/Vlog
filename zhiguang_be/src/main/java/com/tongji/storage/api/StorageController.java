@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -28,6 +29,10 @@ import java.util.UUID;
 @Validated
 @RequiredArgsConstructor
 public class StorageController {
+
+    /** 视频直传允许的 Content-Type 白名单（对应独立视频桶）。 */
+    private static final Set<String> VIDEO_CONTENT_TYPES = Set.of(
+            "video/mp4", "video/webm", "video/quicktime", "video/x-matroska");
 
     private final OssStorageService ossStorageService;
     private final JwtService jwtService;
@@ -73,6 +78,13 @@ public class StorageController {
             String date = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneId.of("UTC")).format(Instant.now());
             String rand = UUID.randomUUID().toString().replaceAll("-", "").substring(0, 8);
             objectKey = "posts/" + postId + "/images/" + date + "/" + rand + ext;
+        } else if ("knowpost_video".equals(scene)) {
+            if (!VIDEO_CONTENT_TYPES.contains(contentType)) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "不支持的视频类型");
+            }
+            String date = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneId.of("UTC")).format(Instant.now());
+            String rand = UUID.randomUUID().toString().replaceAll("-", "").substring(0, 8);
+            objectKey = "videos/" + postId + "/" + date + "/" + rand + ext;
         } else if ("knowpost_sale_attachment".equals(scene)) {
             marketService.requireApplicationAvailability();
             objectKey = OssStorageService.saleAttachmentKey(postId, ext.matches("\\.[A-Za-z0-9]{1,12}") ? ext : ".bin");
@@ -82,8 +94,18 @@ public class StorageController {
         }
 
         int expiresIn = 600; // 10 分钟
-        String putUrl = ossStorageService.generatePresignedPutUrl(objectKey, contentType, expiresIn);
-        String publicUrl = OssStorageService.isPrivateContent(objectKey) ? null : ossStorageService.publicUrl(objectKey);
+        boolean isVideoScene = "knowpost_video".equals(scene);
+        String putUrl = isVideoScene
+                ? ossStorageService.generatePresignedPutUrl(ossStorageService.videoBucket(), objectKey, contentType, expiresIn)
+                : ossStorageService.generatePresignedPutUrl(objectKey, contentType, expiresIn);
+        String publicUrl;
+        if (OssStorageService.isPrivateContent(objectKey)) {
+            publicUrl = null;
+        } else if (isVideoScene) {
+            publicUrl = ossStorageService.publicUrl(ossStorageService.videoBucket(), objectKey);
+        } else {
+            publicUrl = ossStorageService.publicUrl(objectKey);
+        }
         Map<String, String> headers = Map.of("Content-Type", contentType);
         return new StoragePresignResponse(objectKey, putUrl, publicUrl, headers, expiresIn);
     }
@@ -100,13 +122,21 @@ public class StorageController {
                 case "application/json" -> ".json";
                 default -> ".bin";
             };
-        } else {
+        }
+        if ("knowpost_video".equals(scene)) {
             return switch (contentType) {
-                case "image/jpeg" -> ".jpg";
-                case "image/png" -> ".png";
-                case "image/webp" -> ".webp";
-                default -> ".img";
+                case "video/mp4" -> ".mp4";
+                case "video/webm" -> ".webm";
+                case "video/quicktime" -> ".mov";
+                case "video/x-matroska" -> ".mkv";
+                default -> ".bin";
             };
         }
+        return switch (contentType) {
+            case "image/jpeg" -> ".jpg";
+            case "image/png" -> ".png";
+            case "image/webp" -> ".webp";
+            default -> ".img";
+        };
     }
 }

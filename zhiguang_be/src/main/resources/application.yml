@@ -145,6 +145,7 @@ auth:
 
 oss:
   folder: avatars
+  video-bucket: "${MINIO_VIDEO_BUCKET:}"
 
 cache:
   l2:
@@ -218,6 +219,7 @@ oss:
   access-key-secret: "${MINIO_SECRET_KEY:}"
   public-domain: "${MINIO_PUBLIC_DOMAIN:}"
   bucket: "${MINIO_BUCKET:}"
+  video-bucket: "${MINIO_VIDEO_BUCKET:}"
 
 # 管理员引导：生产环境显式配置白名单；也可把 users.role 设为 ADMIN。
 zhiguang:

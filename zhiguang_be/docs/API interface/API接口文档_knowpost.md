@@ -50,12 +50,15 @@
         "https://cdn.example.com/images/a.jpg",
         "https://cdn.example.com/images/b.jpg"
       ],
+      "videoUrl": "https://video.example.com/videos/123/20260101/ab12cd34.mp4",
       "visible": "public|followers|school|private|unlisted",
       "isTop": false
     }
     ```
   - 成功响应：`204 No Content`
   - 说明：`tags` 与 `imgUrls` 存储为 JSON 数组字符串；仅更新提交的字段。
+  - 字段含义：
+    - `videoUrl`：视频公开播放地址（来自 `knowpost_video` 预签名直传的 `publicUrl`），≤1024 字符；不传则不修改，已存值需清空时传空字符串。
   - 可能错误：
     - `BAD_REQUEST`：草稿不存在或无权限（`id` 与当前用户不匹配）
     - `BAD_REQUEST`：JSON 处理失败（序列化异常）
@@ -79,7 +82,7 @@
   - 请求体示例：
     ```json
     {
-      "scene": "knowpost_content", // 或 "knowpost_image"
+      "scene": "knowpost_content", // 或 "knowpost_image" / "knowpost_video" / "knowpost_sale_attachment"
       "postId": "1234567890123",
       "contentType": "text/markdown",
       "ext": ".md"
@@ -96,8 +99,12 @@
       "expiresIn": 600
     }
     ```
-
----
+  - 视频场景（`scene: "knowpost_video"`）：
+    - 直传目标为**独立视频桶**（配置项 `oss.video-bucket`，环境变量 `MINIO_VIDEO_BUCKET`）；未配置该桶时回退主桶。
+    - `contentType` 白名单：`video/mp4`｜`video/webm`｜`video/quicktime`｜`video/x-matroska`，其它返回 `BAD_REQUEST`（"不支持的视频类型"）。
+    - `objectKey` 格式：`videos/{postId}/{yyyyMMdd}/{8位随机串}{ext}`，位于视频桶内。
+    - 响应中的 `publicUrl` 为视频桶公开地址（视频桶需开启匿名读取，与图片桶策略一致）。
+    - 视频体积大，请控制单文件大小；单次 PUT 上限约 5GB，建议常规短视频控制在数百 MB 内，更大体积需引入分片上传（暂未实现）。
 
 #### 枚举与约束
 - `type`：目前固定为 `image_text`（一期仅支持图文）。
@@ -126,6 +133,9 @@
     - `objectKey` 建议：`posts/{postId}/content.md` 或 `posts/{postId}/content.html`。
   - 图片：独立上传，统一放置到帖子目录下。
     - `objectKey` 建议：`posts/{postId}/images/{yyyyMMdd}/{index}-{hash}.jpg`。
+  - 视频：独立上传，放入**独立视频桶**。
+    - `objectKey` 格式：`videos/{postId}/{yyyyMMdd}/{8位随机串}{ext}`。
+    - 支持类型：`video/mp4`、`video/webm`、`video/quicktime`、`video/x-matroska`。
   - 服务器会对 `objectKey` 前缀进行约束（如必须以 `posts/{postId}/` 开头），防止引用非本帖对象。
 
 - 预签名直传接口
@@ -134,7 +144,7 @@
   - 请求体示例：
     ```json
     {
-      "scene": "knowpost_content", // 或 "knowpost_image"
+      "scene": "knowpost_content", // 或 "knowpost_image" / "knowpost_video" / "knowpost_sale_attachment"
       "postId": "1234567890123",
       "contentType": "text/markdown",
       "ext": ".md"
@@ -155,6 +165,7 @@
     - 客户端需按返回的 `headers` 执行 `PUT` 请求；`expiresIn` 为上传 URL 的有效期（建议 5–10 分钟）。
     - URL 仅用于上传；公开访问 URL 由服务端在确认时根据 `objectKey` 生成并写入 `content_url`。
     - 由于雪花 ID 超出 JS 安全整数范围，`postId` 以字符串传递，服务端解析为 long。
+    - `scene: "knowpost_video"` 时：直传目标为独立视频桶（`oss.video-bucket` / `MINIO_VIDEO_BUCKET`，未配置则回退主桶），响应 `publicUrl` 即视频桶公开地址；非白名单 `contentType` 返回 `BAD_REQUEST`。
 
 - 上传与校验（前端执行）
   - 使用 `PUT {putUrl}` 直传，设置 `Content-Type` 为返回值；成功后在 HTTP 响应头中获取 `ETag`（通常含双引号，如 `"ABC..."`）。
@@ -174,7 +185,7 @@
   - 注意：分片上传的 `ETag` 与内容 MD5 不一致，若需强校验请同时提供 `sha256`。
 
 - 元数据完善与发布
-  - `PATCH /api/v1/knowposts/{id}`：提交 `title/tags/imgUrls/visible/isTop` 等；`tags/imgUrls` 以 JSON 数组字符串存储。
+  - `PATCH /api/v1/knowposts/{id}`：提交 `title/tags/imgUrls/videoUrl/visible/isTop` 等；`tags/imgUrls` 以 JSON 数组字符串存储。
   - `POST /api/v1/knowposts/{id}/publish`：置 `status=published` 并写入 `publish_time`。
 
 - 幂等与重试策略
@@ -200,8 +211,11 @@ flowchart TD
 触发接口2：POST /presign]
     B -->|图片| C2[申请预签名
 触发接口2：POST /presign]
+    B -->|视频| C3[申请预签名（scene=knowpost_video，直传视频桶）
+触发接口2：POST /presign]
     C --> D[前端 PUT 直传 OSS]
     C2 --> D
+    C3 --> D
     D -->|成功| E[读取 ETag, size, 计算 sha256]
     D -->|失败| X[重试上传或重新获取预签名] --> C
     E --> F[上传确认
@@ -273,6 +287,7 @@ N[注意：需在 OSS CORS 暴露 ETag] --- D
         "https://cdn.example.com/posts/123/images/a.jpg",
         "https://cdn.example.com/posts/123/images/b.jpg"
       ],
+      "videoUrl": "https://video.example.com/videos/123/20260101/ab12cd34.mp4",
       "tags": ["商业", "创业", "管理"],
       "authorAvatar": "https://cdn.example.com/avatars/u1.png",
       "authorNickname": "王经理",
@@ -289,6 +304,7 @@ N[注意：需在 OSS CORS 暴露 ETag] --- D
     ```
   - 说明：
     - `images` 返回该知文所有图片，便于前端左右滑动预览；取自 `img_urls`。
+    - `videoUrl`：视频播放地址，取自 `video_url`（独立视频桶直传地址）；无视频时为 `null`；无阅读权限（`canRead=false`）时不返回。
     - `likeCount` 与 `favoriteCount` 为真实计数；计数来源于计数模块，读写采用一致性控制，可能存在秒级延迟。
     - `liked` / `faved` 为用户维度状态；未登录时返回 `false`；登录时依据位图实时判断，存在毫秒级读取开销。
     - 非公开内容访问规则：若当前内容非 `public` 或未发布，仅作者本人可访问；否则返回错误。

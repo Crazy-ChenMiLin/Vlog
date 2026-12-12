@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS know_posts (
     type VARCHAR(32) NOT NULL DEFAULT 'image_text',
     visible VARCHAR(32) NOT NULL DEFAULT 'public',
     img_urls JSON NULL COMMENT '图片URL数组或对象数组',
-    video_url TEXT NULL COMMENT '视频URL（一期不使用）',
+    video_url TEXT NULL COMMENT '视频URL（独立视频桶直传地址）',
     status VARCHAR(16) NOT NULL DEFAULT 'draft',
     create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
