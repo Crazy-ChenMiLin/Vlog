@@ -61,7 +61,7 @@ jobs:
             exit 1
           fi
           python3 -c "import json,sys; d=json.load(open('/tmp/openapi.json')); n=len(d.get('paths',{})); print('paths:', n); sys.exit(0 if n>0 else 1)"
-          mv /tmp/openapi.json zhiguang_be/docs/API interface/openapi.json
+          mv /tmp/openapi.json "zhiguang_be/docs/API interface/openapi.json"
 
       - name: Render markdown
         run: node .github/scripts/gen-api-docs.mjs "zhiguang_be/docs/API interface/openapi.json" "zhiguang_be/docs/API interface/自动生成_API接口总览.md"
