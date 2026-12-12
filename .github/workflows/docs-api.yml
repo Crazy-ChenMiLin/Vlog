@@ -67,6 +67,8 @@ jobs:
         run: node .github/scripts/gen-api-docs.mjs docs/api/openapi.json docs/api/README.md
 
       - name: Commit docs
+        env:
+          GH_PUSH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
           git config user.name "zhiguang-bot"
@@ -95,4 +97,12 @@ jobs:
 
           git add docs/api
           git commit -m "docs(auto): 同步 API 文档 [skip ci]"
+
+          # 推回源站：去掉镜像改写，用 token 直连 GitHub
+          git config --global --remove-section 'url.https://ghfast.top/https://github.com/' 2>/dev/null || true
+          git config --global --remove-section 'url.https://github.moeyy.xyz/https://github.com/' 2>/dev/null || true
+          git config --global --remove-section 'url.https://v4.gh-proxy.org/https://github.com/' 2>/dev/null || true
+          git config --global --remove-section 'url.https://gh-proxy.com/https://github.com/' 2>/dev/null || true
+          git remote set-url origin "https://x-access-token:${GH_PUSH_TOKEN}@github.com/Crazy-ChenMiLin/Vlog.git"
+          git pull --rebase --autostash origin main || true
           git push origin HEAD:main
