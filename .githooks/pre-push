@@ -1,23 +1,24 @@
 #!/usr/bin/env bash
-# push 前强制跑一遍后端测试：失败则拒绝 push。
+# push 前强制门禁：前端编译+打包+单测；后端编译+打包+全量测试。任一失败拒绝 push。
 # 启用方式：git config core.hooksPath .githooks
 set -uo pipefail
 
 repo_root="$(git rev-parse --show-toplevel)"
 
-echo "▶ pre-push: 前端 类型检查 + 构建 + 单测"
-if [ -d "$repo_root/zhiguang_fe/zhiguang_fe-main/node_modules" ]; then
-  ( cd "$repo_root/zhiguang_fe/zhiguang_fe-main" && npm run lint && npm run build && npm run test:unit )
+echo "▶ pre-push: 前端 类型检查 + 构建(tsc+vite build) + 单测"
+if [ -d "$repo_root/zhiguang_fe/node_modules" ]; then
+  ( cd "$repo_root/zhiguang_fe" && npm run lint && npm run build && npm run test:unit )
   frontend_status=$?
 else
-  echo "⚠ 前端依赖未安装，已跳过（先执行 cd zhiguang_fe/zhiguang_fe-main && npm ci）"
+  echo "⚠ 前端依赖未安装，已跳过（先执行 cd zhiguang_fe && npm ci）"
   frontend_status=0
 fi
 
 cd "$repo_root/zhiguang_be" || exit 1
 
-echo "▶ pre-push: 运行后端测试（全量，跑完再判定）"
-mvn -B -q -ntp -Dmaven.test.failure.ignore=true test
+echo "▶ pre-push: 后端 编译 + 打包(mvn package) + 全量测试（跑完再判定）"
+# package 阶段包含 compile；test 失败不中断（failure.ignore），由汇总脚本判定
+mvn -B -q -ntp -Dmaven.test.failure.ignore=true package
 status=$?
 
 python3 scripts/ci/summarize_tests.py target/surefire-reports
@@ -25,8 +26,8 @@ summary=$?
 
 if [ $frontend_status -ne 0 ] || [ $status -ne 0 ] || [ $summary -ne 0 ]; then
   echo
-  echo "✗ 测试未通过，已阻止 push。修好再推，或临时跳过：git push --no-verify"
+  echo "✗ 编译/打包/测试未通过，已阻止 push。修好再推，或临时跳过：git push --no-verify"
   exit 1
 fi
 
-echo "✓ 测试通过，允许 push"
+echo "✓ 前后端编译打包与测试通过，允许 push"

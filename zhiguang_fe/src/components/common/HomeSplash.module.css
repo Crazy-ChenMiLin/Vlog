@@ -1,0 +1,411 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  overflow: hidden;
+  background-color: #f7f4ec;
+  background-image:
+    radial-gradient(circle at 50% 44%, #fff6e6 0%, #f7f4ec 48%, #f3eee2 100%);
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1), transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+  user-select: none;
+}
+
+.overlayExiting {
+  opacity: 0;
+  transform: scale(1.025);
+  pointer-events: none;
+}
+
+.ambientGlow {
+  position: absolute;
+  width: min(72vw, 520px);
+  height: min(72vw, 520px);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(213, 109, 58, 0.24) 0%,
+    rgba(255, 184, 103, 0.14) 36%,
+    rgba(247, 244, 236, 0) 70%
+  );
+  filter: blur(8px);
+  opacity: 0;
+  transform: scale(0.45);
+  animation: glowBloom 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  pointer-events: none;
+}
+
+.ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(195, 95, 47, 0.16);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ringInner {
+  width: 168px;
+  height: 168px;
+  animation: ringExpand 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.18s forwards;
+}
+
+.ringOuter {
+  width: 276px;
+  height: 276px;
+  border-style: dashed;
+  border-color: rgba(195, 95, 47, 0.14);
+  animation: ringExpandRotate 1.8s cubic-bezier(0.16, 1, 0.3, 1) 0.28s forwards;
+}
+
+.motes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mote {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: var(--size, 6px);
+  height: var(--size, 6px);
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff8ed 0%, rgba(213, 109, 58, 0.85) 65%, transparent 100%);
+  opacity: 0;
+  transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(0.4);
+  animation: moteFloat 1.7s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0.2s) forwards;
+}
+
+.centerStage {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.42s ease;
+}
+
+.overlayExiting .centerStage {
+  opacity: 0;
+  transform: translateY(-10px) scale(0.98);
+}
+
+.emblemWrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-bottom: 24px;
+}
+
+.emblemAura {
+  position: absolute;
+  width: 112px;
+  height: 112px;
+  border-radius: 32px;
+  background: radial-gradient(circle, rgba(255, 168, 92, 0.42) 0%, rgba(195, 95, 47, 0) 72%);
+  opacity: 0;
+  transform: scale(0.6);
+  animation: auraPulse 1.5s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards;
+}
+
+.emblem {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, #2a2621 0%, #191817 100%);
+  box-shadow:
+    0 20px 44px rgba(31, 29, 26, 0.18),
+    0 6px 20px rgba(195, 95, 47, 0.22),
+    inset 0 1px 0 rgba(255, 253, 247, 0.16);
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.55) translateY(10px);
+  animation: emblemEnter 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.06s forwards;
+}
+
+.spark {
+  color: #fffdf7;
+  filter: drop-shadow(0 0 12px rgba(255, 198, 128, 0.65));
+  opacity: 0;
+  transform: scale(0.4) rotate(-24deg);
+  animation: sparkIgnite 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0.18s forwards;
+}
+
+.titleMask {
+  overflow: hidden;
+  padding: 2px 6px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(34px, 5vw, 44px);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--color-text-strong, #191817);
+  letter-spacing: 0.28em;
+  text-indent: 0.28em;
+  opacity: 0;
+  transform: translateY(100%);
+  animation: titleRise 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.38s forwards;
+}
+
+.rule {
+  width: 0;
+  height: 1px;
+  margin: 14px 0 13px;
+  background: linear-gradient(90deg, transparent, rgba(195, 95, 47, 0.55), transparent);
+  opacity: 0;
+  animation: ruleDraw 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.54s forwards;
+}
+
+.tagline {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  color: var(--color-text-muted, #746f67);
+  opacity: 0;
+  transform: translateY(8px);
+  animation: fadeSlideUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.66s forwards;
+}
+
+.enCaption {
+  margin-top: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
+  color: rgba(159, 72, 35, 0.68);
+  opacity: 0;
+  transform: translateY(6px);
+  animation: fadeSlideUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.8s forwards;
+}
+
+.skipButton {
+  position: absolute;
+  right: 28px;
+  bottom: 26px;
+  z-index: 3;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(83, 75, 64, 0.14);
+  background: rgba(255, 253, 247, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--color-text-muted, #746f67);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  opacity: 0;
+  animation: skipReveal 0.4s ease 0.45s forwards;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.skipButton:hover,
+.skipButton:focus-visible {
+  background: rgba(255, 253, 247, 0.96);
+  border-color: rgba(195, 95, 47, 0.34);
+  color: var(--color-primary-strong, #9f4823);
+  outline: none;
+}
+
+@keyframes glowBloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 0.88;
+    transform: scale(1);
+  }
+}
+
+@keyframes ringExpand {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  35% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0.35;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes ringExpandRotate {
+  0% {
+    opacity: 0;
+    transform: scale(0.65) rotate(0deg);
+  }
+  40% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0.25;
+    transform: scale(1.08) rotate(24deg);
+  }
+}
+
+@keyframes moteFloat {
+  0% {
+    opacity: 0;
+    transform: translate(calc(var(--tx, 0px) * 0.4), calc(var(--ty, 0px) * 0.4 + 14px)) scale(0.4);
+  }
+  40% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx, 0px), calc(var(--ty, 0px) - 22px)) scale(1);
+  }
+}
+
+@keyframes auraPulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+}
+
+@keyframes emblemEnter {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes sparkIgnite {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) rotate(-24deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.08) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes titleRise {
+  0% {
+    opacity: 0;
+    transform: translateY(100%);
+    letter-spacing: 0.32em;
+    text-indent: 0.32em;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    letter-spacing: 0.16em;
+    text-indent: 0.16em;
+  }
+}
+
+@keyframes ruleDraw {
+  0% {
+    width: 0;
+    opacity: 0;
+  }
+  100% {
+    width: 148px;
+    opacity: 1;
+  }
+}
+
+@keyframes fadeSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes skipReveal {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 640px) {
+  .emblem {
+    width: 68px;
+    height: 68px;
+    border-radius: 20px;
+  }
+
+  .skipButton {
+    right: 18px;
+    bottom: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .centerStage {
+    transition-duration: 0.2s;
+  }
+
+  .ambientGlow,
+  .ring,
+  .mote,
+  .emblemAura,
+  .emblem,
+  .spark,
+  .title,
+  .rule,
+  .tagline,
+  .enCaption,
+  .skipButton {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .title {
+    letter-spacing: 0.16em;
+    text-indent: 0.16em;
+  }
+
+  .rule {
+    width: 148px;
+  }
+
+  .motes {
+    display: none;
+  }
+}

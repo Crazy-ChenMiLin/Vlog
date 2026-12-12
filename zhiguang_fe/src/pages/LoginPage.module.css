@@ -1,0 +1,398 @@
+.page {
+  width: 100%;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 40px 20px;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(184, 79, 42, 0.08), transparent 28%),
+    linear-gradient(180deg, #f7f4ec 0%, #eee8dc 100%);
+  box-sizing: border-box;
+}
+
+.card {
+  width: min(440px, 100%);
+  background: linear-gradient(180deg, rgba(255, 253, 247, 0.98), rgba(250, 246, 237, 0.96));
+  border-radius: 24px;
+  border: 1px solid var(--color-border-soft);
+  box-shadow: inset 0 0 0 1px var(--color-border-soft), 0 24px 60px rgba(44, 39, 33, 0.1);
+  padding: 44px 38px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  box-sizing: border-box;
+}
+
+.homeButton {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 253, 247, 0.76);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: all 0.18s ease;
+  margin-bottom: -8px;
+}
+
+.homeButton:hover {
+  background: #fffdf7;
+  color: var(--color-primary-strong);
+  border-color: rgba(83, 75, 64, 0.3);
+  transform: translateX(-2px);
+}
+
+.titleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 1.14;
+  font-weight: 700;
+  color: var(--color-text-strong);
+}
+
+.subtitle {
+  font-size: 15px;
+  color: var(--color-text-muted);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.floatingField {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 58px;
+  border-radius: 14px;
+  background: rgba(255, 253, 247, 0.85);
+  border: 1px solid var(--color-border);
+  box-sizing: border-box;
+  transition: border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease;
+}
+
+.floatingField:hover {
+  border-color: rgba(83, 75, 64, 0.3);
+}
+
+.floatingField:focus-within {
+  border-color: var(--color-primary-strong);
+  box-shadow: 0 0 0 3px rgba(159, 72, 35, 0.12);
+  background: #fffdf7;
+}
+
+@keyframes autofillStart {
+  from {
+    opacity: 0.999;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes autofillCancel {
+  from {
+    opacity: 0.999;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.floatingInput {
+  width: 100%;
+  height: 100%;
+  padding: 24px 16px 8px;
+  border: none;
+  border-radius: inherit;
+  outline: none;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--color-text-strong);
+  box-sizing: border-box;
+  font-family: inherit;
+}
+
+.floatingInput::placeholder {
+  color: transparent;
+}
+
+.floatingInput:-webkit-autofill,
+.floatingInput:-webkit-autofill:hover,
+.floatingInput:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #fffdf7 inset !important;
+  -webkit-text-fill-color: var(--color-text-strong) !important;
+  transition: background-color 5000s ease-in-out 0s;
+  animation-name: autofillStart;
+  animation-duration: 0.01s;
+  animation-fill-mode: both;
+}
+
+.floatingInput:autofill,
+.floatingInput:autofill:hover,
+.floatingInput:autofill:focus {
+  box-shadow: 0 0 0 1000px #fffdf7 inset;
+  -webkit-text-fill-color: var(--color-text-strong);
+  animation-name: autofillStart;
+  animation-duration: 0.01s;
+  animation-fill-mode: both;
+}
+
+.floatingInput:not(:-webkit-autofill) {
+  animation-name: autofillCancel;
+  animation-duration: 0.01s;
+}
+
+.floatingLabel {
+  position: absolute;
+  left: 16px;
+  top: 20px;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--color-text-muted);
+  pointer-events: none;
+  transform-origin: left top;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), color 0.22s cubic-bezier(0.16, 1, 0.3, 1), font-weight 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+  line-height: 1;
+}
+
+.floatingField:focus-within .floatingLabel,
+.hasValue .floatingLabel,
+.floatingInput:not(:placeholder-shown) + .floatingLabel {
+  transform: translateY(-12px) scale(0.75);
+  font-weight: 600;
+}
+
+/* 单独声明 :-webkit-autofill 与 :autofill，避免浏览器因不识别其中之一而忽略整条规则 */
+.floatingInput:-webkit-autofill + .floatingLabel {
+  transform: translateY(-12px) scale(0.75);
+  font-weight: 600;
+}
+
+.floatingInput:autofill + .floatingLabel {
+  transform: translateY(-12px) scale(0.75);
+  font-weight: 600;
+}
+
+.floatingField:focus-within .floatingLabel {
+  color: var(--color-primary-strong);
+}
+
+.hasValue:not(:focus-within) .floatingLabel {
+  color: var(--color-text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.submitButton {
+  width: 100%;
+  height: 50px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(135deg, #2a211d 0%, #44312b 72%, #8f3d20 100%);
+  color: #fffdf7;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 14px 36px rgba(44, 39, 33, 0.18);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.submitButton:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 18px 44px rgba(44, 39, 33, 0.22);
+}
+
+.submitButton:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.submitButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+.switchLink {
+  text-align: center;
+  font-size: 14px;
+  color: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.linkButton {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--color-primary-strong);
+  font-weight: 600;
+  cursor: pointer;
+  font-size: inherit;
+  transition: opacity 0.15s ease;
+}
+
+.linkButton:hover {
+  text-decoration: underline;
+  opacity: 0.85;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  margin: -4px 0;
+}
+
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  border-bottom: 1px solid var(--color-border-soft);
+}
+
+.divider span {
+  padding: 0 12px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.oauthRow {
+  display: flex;
+  gap: 12px;
+}
+
+.githubButton,
+.campusButton {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-strong);
+  background: rgba(255, 253, 247, 0.88);
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: inset 0 0 0 1px var(--color-border-soft), 0 2px 6px rgba(44, 39, 33, 0.04);
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.githubButton:hover,
+.campusButton:hover {
+  background: #fffdf7;
+  border-color: rgba(83, 75, 64, 0.32);
+  transform: translateY(-1px);
+  box-shadow: inset 0 0 0 1px var(--color-border-soft), 0 6px 14px rgba(44, 39, 33, 0.08);
+}
+
+.githubButton:active,
+.campusButton:active {
+  transform: translateY(0);
+}
+
+.githubButton svg,
+.campusButton svg {
+  flex-shrink: 0;
+  color: var(--color-text-strong);
+}
+
+/* 由后端渠道配置驱动的按钮：与 githubButton 视觉一致，支持多行排列 */
+.oauthRowDynamic {
+  flex-wrap: wrap;
+}
+
+.providerButton {
+  flex: 1 1 42%;
+  min-width: 140px;
+  height: 44px;
+}
+
+/* 首屏占位：和真实按钮同尺寸，避免加载完成时高度跳动 */
+.providerSkeleton {
+  border-style: dashed;
+  background: rgba(255, 253, 247, 0.5);
+  box-shadow: none;
+  animation: skeletonPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes skeletonPulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.error {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(180, 63, 53, 0.08);
+  color: var(--color-danger);
+  font-size: 13px;
+  box-shadow: inset 0 0 0 1px rgba(180, 63, 53, 0.14);
+}
+
+@media (max-width: 480px) {
+  .page {
+    padding: 24px 14px;
+  }
+
+  .card {
+    padding: 28px 16px;
+    border-radius: 20px;
+    gap: 20px;
+  }
+
+  .title {
+    font-size: 26px;
+  }
+
+  .oauthRow {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  /* 竖排时 flex 的 basis 会变成高度，必须显式给尺寸，否则按钮会被压得很小 */
+  .providerButton {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    height: 48px;
+    font-size: 15px;
+    gap: 10px;
+  }
+
+  .providerButton svg {
+    width: 20px;
+    height: 20px;
+  }
+}

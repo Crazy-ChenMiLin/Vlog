@@ -1,0 +1,51 @@
+import { useLocation, useNavigate } from "react-router-dom";
+import UserBadge from "@/components/common/UserBadge";
+import { useAuth } from "@/context/AuthContext";
+import styles from "./AuthStatus.module.css";
+
+const AuthStatus = () => {
+  const { user, logout, isLoading } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  if (isLoading) {
+    return <div style={{ color: "var(--color-text-muted)", fontSize: 13 }}>加载中...</div>;
+  }
+
+  if (!user) {
+    return (
+      <button
+        type="button"
+        className="header-chip"
+        onClick={() =>
+          navigate("/login", {
+            replace: false,
+            state: { from: location.pathname + location.search + location.hash }
+          })
+        }
+      >
+        登录
+      </button>
+    );
+  }
+
+  const displayName = user.nickname || "用户";
+  const avatarUrl = user.avatar || undefined;
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      console.error("退出登录失败", error);
+    }
+  };
+
+  return (
+    <div className={styles.wrapper}>
+      <button type="button" className="header-chip" onClick={() => navigate("/vip")}>VIP</button>
+      <UserBadge name={displayName} avatarUrl={avatarUrl} onLogout={handleLogout} />
+    </div>
+  );
+};
+
+export default AuthStatus;

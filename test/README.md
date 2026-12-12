@@ -81,8 +81,9 @@ git config core.hooksPath .githooks   # 启用 .githooks（一次性）
 启用后每次 `git push` 依次执行：
 
 1. 前端类型检查（`npm run lint`）
-2. 前端单元测试（`npm run test:unit`）
-3. 后端全量测试（`mvn test` + 汇总）
+2. 前端编译打包（`npm run build`，tsc + vite build）
+3. 前端单元测试（`npm run test:unit`）
+4. 后端编译打包 + 全量测试（`mvn package` + 汇总）
 
 任一失败则拒绝推送；临时跳过用 `git push --no-verify`。
 
