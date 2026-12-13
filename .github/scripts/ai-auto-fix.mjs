@@ -89,10 +89,18 @@ const main = async () => {
 
   const issue = await api.read(`/repos/${repo}/issues/${issueNumber}`);
   const labels = (issue.labels ?? []).map((label) => (typeof label === "string" ? label : label.name));
-  // 标题兜底与 ai-dev-agent 保持一致（ai-auto 标签还没建时，模板标题也算授权）
-  const fullAuto = labels.includes("ai-auto") || /^\[AI Auto\]/i.test(issue.title ?? "");
-  if (!fullAuto || labels.includes("ai-stop")) {
-    console.log("skip: issue 没有 ai-auto 或已被 ai-stop");
+  // 只认 ai-auto 标签：撤掉标签即立即停止（标题不构成授权）
+  const fullAuto = labels.includes("ai-auto");
+  if (!fullAuto) {
+    if (/^\[AI Auto\]/i.test(issue.title ?? "")) {
+      console.log("skip: 标题像 AI Auto，但没有 ai-auto 标签（授权需显式打标签）");
+    } else {
+      console.log("skip: issue 没有 ai-auto 标签");
+    }
+    return;
+  }
+  if (labels.includes("ai-stop")) {
+    console.log("skip: issue 已被 ai-stop 停止");
     return;
   }
   if (labels.includes("ai-needs-human")) {
