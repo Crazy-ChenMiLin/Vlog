@@ -62,7 +62,7 @@ jobs:
 
       - name: Install dependencies
         working-directory: zhiguang_fe
-        run: npm ci --prefer-offline --no-audit --no-fund
+        run: npm install --prefer-offline --no-audit --no-fund
 
       - name: Typecheck
         working-directory: zhiguang_fe
@@ -101,7 +101,7 @@ jobs:
 
       - name: Install app dependencies
         working-directory: zhiguang_fe
-        run: npm ci --prefer-offline --no-audit --no-fund
+        run: npm install --prefer-offline --no-audit --no-fund
 
       - name: Start dev server (proxy to local backend)
         working-directory: zhiguang_fe
@@ -118,7 +118,7 @@ jobs:
       - name: Install Playwright
         working-directory: test
         run: |
-          npm ci
+          npm install --prefer-offline --no-audit --no-fund
           npx playwright install --with-deps chromium
 
       - name: Run smoke tests

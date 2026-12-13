@@ -48,6 +48,9 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
+          clean: false
         env:
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: http.version
@@ -96,6 +99,9 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
+          clean: false
         env:
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: http.version
@@ -109,7 +115,7 @@ jobs:
         working-directory: zhiguang_fe
         shell: bash
         run: |
-          npm ci
+          npm install --prefer-offline --no-audit --no-fund
           set +e
           npm run lint; LINT=$?
           npm run build; BUILD=$?
@@ -154,6 +160,9 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
+          clean: false
         env:
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: http.version
@@ -227,6 +236,9 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
+          clean: false
         env:
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: http.version
@@ -242,7 +254,7 @@ jobs:
       - name: Build frontend preview bundle
         working-directory: zhiguang_fe
         run: |
-          npm ci
+          npm install --prefer-offline --no-audit --no-fund
           npm run build
 
       - name: Ensure Playwright image is cached
@@ -320,6 +332,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
+          clean: false
+        with:
           fetch-depth: 2
           fetch-tags: false
 
@@ -366,6 +381,9 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
+          clean: false
         env:
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: http.version
@@ -408,6 +426,9 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
+          clean: false
         env:
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: http.version
@@ -423,7 +444,7 @@ jobs:
       - name: Build frontend
         working-directory: zhiguang_fe
         run: |
-          npm ci
+          npm install --prefer-offline --no-audit --no-fund
           npm run build
 
       - name: Deploy frontend to cloud gateway
@@ -461,6 +482,9 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
+          clean: false
         env:
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: http.version
@@ -516,6 +540,9 @@ jobs:
       - name: Checkout evaluated revision
         id: checkout
         uses: actions/checkout@v4
+        with:
+          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
+          clean: false
         env:
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: http.version

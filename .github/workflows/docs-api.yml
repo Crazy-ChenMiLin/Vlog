@@ -61,5 +61,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DOCS_FILES: >-
             zhiguang_be/docs/API interface/openapi.json=/tmp/openapi.json,
-            zhiguang_be/docs/API interface/自动生成_API接口总览.md=/tmp/api-docs.md
+            zhiguang_be/docs/API interface/自动生成_API接口总览.md=/tmp/api-docs.md,
+            zhiguang_fe/public/api-docs/openapi.json=/tmp/openapi.json
         run: python3 /tmp/docs-scripts/commit_docs.py
