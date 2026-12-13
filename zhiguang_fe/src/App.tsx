@@ -18,7 +18,6 @@ import MyApplicationsPage from "./pages/MyApplicationsPage";
 import MyOrdersPage from "./pages/MyOrdersPage";
 import MyMessagesPage from "./pages/MyMessagesPage";
 import AdminProductsPage from "./pages/AdminProductsPage";
-import MarketNotices from "./features/market/MarketNotices";
 import RequireAdmin from "./components/RequireAdmin";
 
 import VipPage from "./pages/VipPage";
@@ -56,7 +55,6 @@ function App() {
       <Route path="/oauth/callback/:provider" element={<OAuthCallbackPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
-    <MarketNotices />
     </>
   );
 }
