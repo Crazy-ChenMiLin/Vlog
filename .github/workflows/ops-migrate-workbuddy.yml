@@ -1,0 +1,39 @@
+name: Ops · Migrate WorkBuddy to Magpie
+
+# 把 CPA 的 WorkBuddy 账号导入 Magpie（命令行方式）。
+on:
+  workflow_dispatch:
+
+jobs:
+  migrate:
+    runs-on: self-hosted
+    timeout-minutes: 15
+    steps:
+      - name: Import accounts
+        env:
+          CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
+          CLOUD_USER: ${{ secrets.CLOUD_USER }}
+          CLOUD_SSH_KEY: ${{ secrets.CLOUD_SSH_KEY }}
+          CLOUD_PORT: ${{ secrets.CLOUD_PORT }}
+        run: |
+          set -e
+          PORT="${CLOUD_PORT:-20131}"
+          KEY=$(mktemp); printf '%b\n' "$CLOUD_SSH_KEY" | sed 's/\r$//' > "$KEY"; chmod 600 "$KEY"
+          trap 'rm -f "$KEY"' EXIT
+          cat > /tmp/remote.sh <<'REMOTE'
+          C=1Panel-magpie-HeYA
+          echo "== install plugin =="
+          docker exec $C magpie plugin add workbuddy 2>&1 | tail -5
+          echo "== copy file into container =="
+          docker cp /opt/magpie-import/workbuddy-accounts.json $C:/tmp/wb.json && docker exec -u 0 $C chmod 644 /tmp/wb.json && echo copied
+          echo "== import =="
+          docker exec $C magpie accounts import workbuddy /tmp/wb.json --yes 2>&1 | tail -25
+          echo "== accounts list =="
+          docker exec $C magpie accounts workbuddy 2>&1 | head -20
+          echo "== providers =="
+          docker exec $C magpie providers 2>&1 | head -20
+          echo "== cleanup =="
+          docker exec $C rm -f /tmp/wb.json 2>/dev/null || true
+          REMOTE
+          ssh -p "$PORT" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new \
+            -i "$KEY" "$CLOUD_USER@$CLOUD_HOST" 'bash -s' < /tmp/remote.sh

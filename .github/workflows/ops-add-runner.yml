@@ -34,31 +34,41 @@ jobs:
 
           SRC="$HOME/actions-runner"
           DST="$HOME/actions-runner-2"
-          if [ ! -d "$SRC" ]; then echo "::error::找不到已安装的 runner 目录 $SRC"; exit 1; fi
 
-          if [ -f "$DST/.runner" ]; then
-            echo "runner-2 已配置过，跳过注册"
-          else
-            rm -rf "$DST"
-            cp -a "$SRC" "$DST"
-            cd "$DST"
-            rm -f .runner .credentials .credentials_rsaparams 2>/dev/null || true
-            rm -rf _work _diag bin 2>/dev/null || true
-            ./config.sh --unattended --replace \
-              --url "https://github.com/${{ github.repository }}" \
-              --token "$TOKEN" \
-              --name "chenmilin-2" \
-              --labels "self-hosted,Linux,X64" \
-              --work "$DST/_work"
-          fi
+          # 版本优先取现有 runner 的版本文件
+          VER=""
+          for f in "$SRC/.version" "$SRC/version"; do
+            [ -f "$f" ] && VER=$(tr -d ' \n\r' < "$f") && break
+          done
+          [ -n "$VER" ] || VER=$("$SRC/bin/Runner.Listener" --version 2>/dev/null | tail -1 | tr -d ' \n\r')
+          echo "runner version: $VER"
+          [ -n "$VER" ] || { echo "::error::无法确定 runner 版本"; exit 1; }
+
+          sudo rm -rf "$DST"
+          mkdir -p "$DST"
+          pkg="actions-runner-linux-x64-${VER}.tar.gz"
+          ok=0
+          for m in "https://ghfast.top/https://github.com/actions/runner/releases/download" \
+                   "https://github.moeyy.xyz/https://github.com/actions/runner/releases/download" \
+                   "https://gh-proxy.com/https://github.com/actions/runner/releases/download"; do
+            if curl -fsSL -m 180 "${m}/v${VER}/${pkg}" -o /tmp/runner.tgz; then ok=1; break; fi
+            echo "下载失败：$m"
+          done
+          [ "$ok" = "1" ] || { echo "::error::runner 包下载失败"; exit 1; }
+
+          tar -C "$DST" -xzf /tmp/runner.tgz
+          ls -la "$DST" | head -12
 
           cd "$DST"
-          if [ -f .service ]; then
-            echo "服务已安装"
-          else
-            sudo ./svc.sh install "$USER"
-            sudo ./svc.sh start
-          fi
+          ./config.sh --unattended --replace \
+            --url "https://github.com/${{ github.repository }}" \
+            --token "$TOKEN" \
+            --name "chenmilin-2" \
+            --labels "self-hosted,Linux,X64" \
+            --work "$DST/_work"
+
+          sudo ./svc.sh install "$USER"
+          sudo ./svc.sh start
           sudo ./svc.sh status || true
 
       - name: Verify runners
@@ -68,8 +78,4 @@ jobs:
           sleep 10
           curl -fsS -m 20 -H "Authorization: Bearer $ADMIN_TOKEN" \
             "https://api.github.com/repos/${{ github.repository }}/actions/runners" \
-            | python3 -c "
-import json,sys
-for r in json.load(sys.stdin)['runners']:
-    print(f\"{r['name']}: {r['status']} busy={r['busy']} labels={','.join(l['name'] for l in r['labels'])}\")
-"
+            | python3 -c "import json,sys; [print(r['name'], r['status'], 'busy=%s' % r['busy'], ','.join(l['name'] for l in r['labels'])) for r in json.load(sys.stdin)['runners']]"
