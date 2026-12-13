@@ -70,7 +70,9 @@ describe("LoginPage 浮动标签与自动填充交互", () => {
     const passwordInput = screen.getByLabelText("密码");
     const submitBtn = screen.getByRole("button", { name: "登录" });
 
-    const dispatchAnimationStart = (el: HTMLElement, animationName: string) => {
+    const dispatchAnimationStart = (el: HTMLElement, animationName: string, value?: string) => {
+      // 真实浏览器先填充值再触发 autofill 动画
+      if (value !== undefined) fireEvent.change(el, { target: { value } });
       const ev = new Event("animationstart", { bubbles: true });
       Object.defineProperty(ev, "animationName", { value: animationName });
       fireEvent(el, ev);
@@ -78,8 +80,13 @@ describe("LoginPage 浮动标签与自动填充交互", () => {
 
     expect(submitBtn).toBeDisabled();
 
+    // 空输入上触发 autofill 动画不应解锁（浏览器会对空框误触发）
     dispatchAnimationStart(emailInput, "_autofillStart_test");
     dispatchAnimationStart(passwordInput, "_autofillStart_test");
+    expect(submitBtn).toBeDisabled();
+
+    dispatchAnimationStart(emailInput, "_autofillStart_test", "user@example.com");
+    dispatchAnimationStart(passwordInput, "_autofillStart_test", "Secret123");
     expect(submitBtn).toBeEnabled();
 
     dispatchAnimationStart(passwordInput, "_autofillCancel_test");
