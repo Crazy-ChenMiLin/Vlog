@@ -8,16 +8,37 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: Diagnose AI v3
+      - name: Find AI upstream
         env:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
         run: |
           cat > /tmp/remote.sh <<'REMOTE'
-          echo "== pithagoras env（掩码） =="
-          docker inspect pithagoras --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -E 's/(KEY|TOKEN|SECRET|PASSWORD)=.*/\1=***/' | head -20
-          echo "== pithagoras 最近日志 =="
-          docker logs --tail 40 pithagoras 2>&1 | tail -20
-          echo "== 后端 qa 相关报错 =="
-          docker logs --tail 6000 zhiguang-be 2>&1 | grep -aiE "qa|rag|llm|upstream|timeout|Read timed|Connection refused|401" | tail -12
+          B=http://127.0.0.1:8848
+          TOKEN=$(curl -sS -m 8 -X POST "$B/nacos/v1/auth/login" --data-urlencode "username=nacos" --data-urlencode "password=nacos" | python3 -c "import json,sys;print(json.load(sys.stdin).get('accessToken',''))" 2>/dev/null)
+          echo "== dataId 列表 =="
+          curl -sS -m 8 -H "accessToken: $TOKEN" "$B/nacos/v1/cs/configs?dataId=&group=&tenant=zhiguang-prod&pageNo=1&pageSize=100&search=accurate" 2>/dev/null | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)
+          for i in (d.get('pageItems') or []): print('-', i.get('dataId'), '|', i.get('group'))
+          " 2>/dev/null || echo "list failed"
+          echo "== 哪些配置提到 api.chenmilin.xyz =="
+          for id in $(curl -sS -m 8 -H "accessToken: $TOKEN" "$B/nacos/v1/cs/configs?dataId=&group=&tenant=zhiguang-prod&pageNo=1&pageSize=100&search=accurate" 2>/dev/null | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)
+          print('\n'.join(i.get('dataId','') for i in (d.get('pageItems') or [])))
+          " 2>/dev/null); do
+            curl -sS -m 8 -H "accessToken: $TOKEN" "$B/nacos/v3/client/cs/config?namespaceId=zhiguang-prod&groupName=ZHIGUANG_GROUP&dataId=$id" 2>/dev/null | python3 -c "
+          import json,sys
+          try: d=json.load(sys.stdin)
+          except: sys.exit()
+          c=(d.get('data') or {}).get('content') or ''
+          if 'chenmilin.xyz' in c:
+              print('$id 命中')
+              for line in c.splitlines():
+                  if 'chenmilin.xyz' in line:
+                      k=line.split(':',1)[0].strip()
+                      print('   key:', k)
+          " 2>/dev/null
+          done
           REMOTE
           printf '%s\n' "$SUDO_PASSWORD" | sudo -S bash /tmp/remote.sh
