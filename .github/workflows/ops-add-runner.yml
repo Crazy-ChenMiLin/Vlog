@@ -68,8 +68,4 @@ jobs:
           sleep 10
           curl -fsS -m 20 -H "Authorization: Bearer $ADMIN_TOKEN" \
             "https://api.github.com/repos/${{ github.repository }}/actions/runners" \
-            | python3 -c "
-import json,sys
-for r in json.load(sys.stdin)['runners']:
-    print(f\"{r['name']}: {r['status']} busy={r['busy']} labels={','.join(l['name'] for l in r['labels'])}\")
-"
+            | python3 -c "import json,sys; [print(r['name'], r['status'], 'busy=%s' % r['busy'], ','.join(l['name'] for l in r['labels'])) for r in json.load(sys.stdin)['runners']]"
