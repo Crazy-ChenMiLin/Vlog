@@ -437,7 +437,12 @@ public class MarketService {
         if (order.purchaseUrl() != null && order.expiresAt() != null && order.expiresAt().isAfter(utcNow())) {
             return view(order, null);
         }
-        if (order.purchaseUrl() != null) return refresh(order.orderNo(), buyerId);
+        if (order.purchaseUrl() != null) {
+            // 链接已过期：先查一次即刻收防漏单，未付则关闭旧订单并重新下单生成新二维码
+            OrderView settled = settleExpiredOrder(order, buyerId);
+            if (settled != null) return settled;
+            return order(listingId, buyerId);
+        }
         if (!"ON_SALE".equals(requireListing(listingId, false).status())) {
             return view(order, "该知文已停止新增购买入口");
         }
@@ -477,12 +482,41 @@ public class MarketService {
 
     OrderView refresh(String orderNo, long buyerId) {
         MarketRepository.Order order = requireOrder(orderNo, buyerId);
+        boolean expired = "PENDING_PAYMENT".equals(order.status()) && order.purchaseUrl() != null
+                && order.expiresAt() != null && !order.expiresAt().isAfter(utcNow());
+        if (expired) {
+            OrderView settled = settleExpiredOrder(order, buyerId);
+            if (settled != null) return settled;
+            return view(requireOrder(orderNo, buyerId), "付款链接已过期，请重新发起购买");
+        }
         try {
             return view(reconcile(order, buyerId), null);
         } catch (ResponseStatusException e) {
             if (!e.getStatusCode().is5xxServerError()) throw e;
             return view(requireOrder(orderNo, buyerId), "暂未确认付款结果，请稍后查看");
         }
+    }
+
+    /**
+     * 处理付款链接已过期的待支付订单：先查一次即刻收（防止「实际已付款但回调丢失」漏单），
+     * 未支付则把订单置为 CLOSED 并返回 null（调用方据此重新下单生成新二维码）。
+     * 即刻收暂不可用时不关单，维持「核对交易」提示。
+     */
+    private OrderView settleExpiredOrder(MarketRepository.Order order, long buyerId) {
+        try {
+            MarketRepository.Order reconciled = reconcile(order, buyerId);
+            if (!"PENDING_PAYMENT".equals(reconciled.status())) {
+                return view(reconciled, null);
+            }
+        } catch (ResponseStatusException e) {
+            if (e.getStatusCode().is5xxServerError()) {
+                return view(order, "暂未确认付款结果，请稍后查看");
+            }
+        }
+        repository.closeOrder(order.id(), "CLOSED");
+        logTransition(order.listingId(), "ORDER_LINE", order.id(), "ORDER_EXPIRED",
+                "PENDING_PAYMENT", "CLOSED", "SYSTEM", null, "付款链接过期未支付，订单关闭");
+        return null;
     }
 
     private MarketRepository.Order reconcile(MarketRepository.Order order, Long actor) {
@@ -566,6 +600,12 @@ public class MarketService {
                 return claimed;
             });
             if (application == null) return;
+            // 提交前清理旧公开正文残留（免费转收费的审批前置条件）；
+            // 失败不阻断提交，由审批时的 readiness 核验兜底。
+            MarketRepository.Listing listing = repository.listing(application.listingId(), false);
+            if (listing != null) {
+                storage.deletePublicContent(listing.postId());
+            }
             String approvalId = approvalGateway.submit(application.submission());
             transaction.executeWithoutResult(ignored -> {
                 if (repository.recordApprovalId(id, approvalId)) {

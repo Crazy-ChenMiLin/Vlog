@@ -10,10 +10,12 @@ import io.minio.ListObjectsArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
+import io.minio.RemoveObjectArgs;
 import io.minio.StatObjectArgs;
 import io.minio.errors.ErrorResponseException;
 import io.minio.http.Method;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -24,8 +26,11 @@ import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class OssStorageService {
@@ -126,8 +131,34 @@ public class OssStorageService {
         }
     }
 
-    public String marketReadinessIssue(long postId, String objectKey) {
-        if (!isPrivatePostContent(postId, objectKey)) return "正文尚未迁移至私有存储";
+    /**
+     * 删除公开桶中该知文残留的旧公开正文对象（免费转收费的审批前置条件）。
+     * <p>正文迁移至私有桶后调用；失败只记录日志不抛出，由审批时的 readiness 核验兜底。</p>
+     *
+     * @return 实际删除的对象数
+     */
+    public int deletePublicContent(long postId) {
+        String prefix = "posts/" + postId + "/content";
+        List<String> removed = new ArrayList<>();
+        try {
+            for (var result : buildClient().listObjects(ListObjectsArgs.builder()
+                    .bucket(props.getBucket()).prefix(prefix).recursive(true).build())) {
+                String objectName = result.get().objectName();
+                buildClient().removeObject(RemoveObjectArgs.builder()
+                        .bucket(props.getBucket()).object(objectName).build());
+                removed.add(objectName);
+            }
+            if (!removed.isEmpty()) {
+                log.info("旧公开正文清理完成 postId={} objects={}", postId, removed);
+            }
+            return removed.size();
+        } catch (Exception e) {
+            log.warn("旧公开正文清理未完成 postId={} removed={} reason={}", postId, removed, e.getMessage());
+            return removed.size();
+        }
+    }
+
+    public String marketReadinessIssue(long postId, String objectKey) {        if (!isPrivatePostContent(postId, objectKey)) return "正文尚未迁移至私有存储";
         try {
             verifyPrivateContent(objectKey);
             MinioClient anonymousClient = MinioClient.builder().endpoint(trimTrailingSlash(props.getEndpoint()))

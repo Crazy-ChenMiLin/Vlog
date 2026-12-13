@@ -175,6 +175,12 @@ public class MarketRepository {
                 """).params(link.url(), link.qrCode(), link.linkId(), link.expiresAt(), order.id()).update();
     }
 
+    /** 关闭待支付订单（如付款链接过期未付）；只作用于 PENDING_PAYMENT 状态。 */
+    void closeOrder(long id, String status) {
+        jdbc.sql("UPDATE market_listing_order_line SET status=? WHERE id=? AND status='PENDING_PAYMENT'")
+                .params(status, id).update();
+    }
+
     List<String> ordersDue() {
         return jdbc.sql("""
                 SELECT order_no FROM market_listing_order_line
