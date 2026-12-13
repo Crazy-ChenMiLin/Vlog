@@ -8,7 +8,7 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: Networks
+      - name: Join tunnel network
         env:
           CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
           CLOUD_USER: ${{ secrets.CLOUD_USER }}
@@ -20,12 +20,11 @@ jobs:
           KEY=$(mktemp); printf '%b\n' "$CLOUD_SSH_KEY" | sed 's/\r$//' > "$KEY"; chmod 600 "$KEY"
           trap 'rm -f "$KEY"' EXIT
           cat > /tmp/remote.sh <<'REMOTE'
-          echo "== cpa-tunnel =="
-          docker inspect cpa-tunnel --format 'mode={{.HostConfig.NetworkMode}} nets={{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}'
-          echo "== magpie =="
-          docker inspect 1Panel-magpie-HeYA --format 'mode={{.HostConfig.NetworkMode}} nets={{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}'
-          echo "== 从 tunnel 容器访问 magpie =="
-          docker exec cpa-tunnel sh -lc 'wget -q -O- --timeout=5 http://1Panel-magpie-HeYA:3430/ 2>&1 | head -c 80; echo; echo exit=$?' 2>&1 | head -5
+          set +e
+          echo "== connect magpie to cpa_default =="
+          docker network connect cpa_default 1Panel-magpie-HeYA 2>&1 || echo "already connected or failed"
+          echo "== verify from cpa_default =="
+          docker run --rm --network cpa_default curlimages/curl:latest -sS -m 8 -o /dev/null -w 'magpie via cpa_default: %{http_code}\n' http://1Panel-magpie-HeYA:3430/v1/models 2>&1 | tail -2
           REMOTE
           ssh -p "$PORT" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new \
             -i "$KEY" "$CLOUD_USER@$CLOUD_HOST" 'bash -s' < /tmp/remote.sh
