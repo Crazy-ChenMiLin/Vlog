@@ -8,7 +8,7 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: Join tunnel network
+      - name: Cleanup
         env:
           CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
           CLOUD_USER: ${{ secrets.CLOUD_USER }}
@@ -21,10 +21,13 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           cat > /tmp/remote.sh <<'REMOTE'
           set +e
-          echo "== connect magpie to cpa_default =="
-          docker network connect cpa_default 1Panel-magpie-HeYA 2>&1 || echo "already connected or failed"
-          echo "== verify from cpa_default =="
-          docker run --rm --network cpa_default curlimages/curl:latest -sS -m 8 -o /dev/null -w 'magpie via cpa_default: %{http_code}\n' http://1Panel-magpie-HeYA:3430/v1/models 2>&1 | tail -2
+          echo "== 关闭临时下载 =="
+          docker rm -f magpie-tmpdl 2>&1 | head -2
+          echo "== 删除临时导入文件 =="
+          rm -f /opt/magpie-import/*.json && echo "removed temp json"
+          ls -la /opt/magpie-import 2>/dev/null | head -5
+          echo "== CPA 状态（保留，可回滚） =="
+          docker ps --filter name=cli-proxy-api --format '{{.Names}} {{.Status}}'
           REMOTE
           ssh -p "$PORT" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new \
             -i "$KEY" "$CLOUD_USER@$CLOUD_HOST" 'bash -s' < /tmp/remote.sh
