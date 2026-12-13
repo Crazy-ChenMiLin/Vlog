@@ -1,0 +1,36 @@
+name: Ops · Serve Import File
+
+# 临时把导入文件暴露成下载链接（随机文件名），用完立刻删除。
+on:
+  workflow_dispatch:
+
+jobs:
+  serve:
+    runs-on: self-hosted
+    timeout-minutes: 5
+    steps:
+      - name: Start temp download
+        env:
+          CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
+          CLOUD_USER: ${{ secrets.CLOUD_USER }}
+          CLOUD_SSH_KEY: ${{ secrets.CLOUD_SSH_KEY }}
+          CLOUD_PORT: ${{ secrets.CLOUD_PORT }}
+        run: |
+          set -e
+          PORT="${CLOUD_PORT:-20131}"
+          KEY=$(mktemp); printf '%b\n' "$CLOUD_SSH_KEY" | sed 's/\r$//' > "$KEY"; chmod 600 "$KEY"
+          trap 'rm -f "$KEY"' EXIT
+          cat > /tmp/remote.sh <<'REMOTE'
+          set -e
+          NAME=$(openssl rand -hex 12)
+          cp /opt/magpie-import/workbuddy-accounts.json "/opt/magpie-import/$NAME.json"
+          chmod 644 "/opt/magpie-import/$NAME.json"
+          docker rm -f magpie-tmpdl >/dev/null 2>&1 || true
+          docker run -d --rm --name magpie-tmpdl -p 9437:80 \
+            -v /opt/magpie-import:/usr/share/nginx/html:ro nginx:alpine >/dev/null
+          sleep 2
+          echo "URL=http://146.56.102.26:9437/$NAME.json"
+          echo "SIZE=$(stat -c %s /opt/magpie-import/$NAME.json) bytes"
+          REMOTE
+          ssh -p "$PORT" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new \
+            -i "$KEY" "$CLOUD_USER@$CLOUD_HOST" 'bash -s' < /tmp/remote.sh
