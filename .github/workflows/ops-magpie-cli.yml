@@ -1,0 +1,37 @@
+name: Ops · Magpie CLI
+
+on:
+  workflow_dispatch:
+
+jobs:
+  cli:
+    runs-on: self-hosted
+    timeout-minutes: 10
+    steps:
+      - name: Magpie CLI help
+        env:
+          CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
+          CLOUD_USER: ${{ secrets.CLOUD_USER }}
+          CLOUD_SSH_KEY: ${{ secrets.CLOUD_SSH_KEY }}
+          CLOUD_PORT: ${{ secrets.CLOUD_PORT }}
+        run: |
+          set -e
+          PORT="${CLOUD_PORT:-20131}"
+          KEY=$(mktemp); printf '%b\n' "$CLOUD_SSH_KEY" | sed 's/\r$//' > "$KEY"; chmod 600 "$KEY"
+          trap 'rm -f "$KEY"' EXIT
+          cat > /tmp/remote.sh <<'REMOTE'
+          C=1Panel-magpie-HeYA
+          echo "== help =="
+          docker exec $C magpie --help 2>&1 | head -50
+          echo "== account =="
+          docker exec $C magpie account --help 2>&1 | head -30
+          echo "== import =="
+          docker exec $C magpie import --help 2>&1 | head -20
+          echo "== plugin =="
+          docker exec $C magpie plugin --help 2>&1 | head -25
+          echo "== cleanup temp =="
+          docker rm -f magpie-tmpdl >/dev/null 2>&1 && echo "temp download stopped" || echo "no temp container"
+          rm -f /opt/magpie-import/*.json.bak 2>/dev/null || true
+          REMOTE
+          ssh -p "$PORT" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new \
+            -i "$KEY" "$CLOUD_USER@$CLOUD_HOST" 'bash -s' < /tmp/remote.sh
