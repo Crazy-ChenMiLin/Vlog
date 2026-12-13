@@ -8,28 +8,17 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: Diagnose AI
+      - name: Diagnose AI v2
         env:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
-          CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
-          CLOUD_USER: ${{ secrets.CLOUD_USER }}
-          CLOUD_SSH_KEY: ${{ secrets.CLOUD_SSH_KEY }}
-          CLOUD_PORT: ${{ secrets.CLOUD_PORT }}
         run: |
           echo "$SUDO_PASSWORD" | sudo -S true
           cat > /tmp/remote.sh <<'REMOTE'
-          echo "== Nacos 里 AI/RAG 相关键（只键名） =="
-          TOKEN=$(curl -sS -m 8 -X POST http://127.0.0.1:8848/nacos/v1/auth/login --data-urlencode "username=nacos" --data-urlencode "password=nacos" | python3 -c "import json,sys;print(json.load(sys.stdin).get('accessToken',''))" 2>/dev/null)
-          curl -sS -m 8 -H "accessToken: $TOKEN" "http://127.0.0.1:8848/nacos/v3/client/cs/config?namespaceId=zhiguang-prod&groupName=ZHIGUANG_GROUP&dataId=zhiguang-runtime.yaml" 2>/dev/null | python3 -c "
-          import json,sys,re
-          d=json.load(sys.stdin)
-          c=(d.get('data') or {}).get('content') or ''
-          for line in c.splitlines():
-              k=line.split(':',1)[0].strip()
-              if re.search(r'ai|rag|llm|model|base-url|openai|pithagoras', k, re.I):
-                  print(k)
-          " 2>/dev/null
-          echo "== 后端最近 AI/RAG 报错 =="
-          sudo docker logs --tail 4000 zhiguang-be 2>&1 | grep -aiE "rag|pithagoras|ai\.|openai|401|403|Unauthorized" | tail -15
+          echo "== pithagoras env（掩码） =="
+          sudo docker inspect pithagoras --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -E 's/(KEY|TOKEN|SECRET|PASSWORD)=.*/\1=***/' | head -20
+          echo "== pithagoras 最近日志 =="
+          sudo docker logs --tail 60 pithagoras 2>&1 | tail -20
+          echo "== 后端 qa 相关报错 =="
+          sudo docker logs --tail 6000 zhiguang-be 2>&1 | grep -aiE "qa|rag|llm|上游|upstream|timeout|Read timed|Connection refused" | tail -15
           REMOTE
           bash /tmp/remote.sh
