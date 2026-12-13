@@ -34,20 +34,32 @@ jobs:
 
           SRC="$HOME/actions-runner"
           DST="$HOME/actions-runner-2"
-          [ -d "$SRC" ] || { echo "::error::找不到 $SRC"; exit 1; }
+
+          # 版本优先取现有 runner 的版本文件
+          VER=""
+          for f in "$SRC/.version" "$SRC/version"; do
+            [ -f "$f" ] && VER=$(tr -d ' \n\r' < "$f") && break
+          done
+          [ -n "$VER" ] || VER=$("$SRC/bin/Runner.Listener" --version 2>/dev/null | tail -1 | tr -d ' \n\r')
+          echo "runner version: $VER"
+          [ -n "$VER" ] || { echo "::error::无法确定 runner 版本"; exit 1; }
 
           sudo rm -rf "$DST"
           mkdir -p "$DST"
-          # 排除旧 runner 的注册信息，只带走二进制与依赖
-          tar -C "$SRC" -cf - \
-            --exclude='./.runner' --exclude='./.credentials' --exclude='./.credentials_rsaparams' \
-            --exclude='./.service' --exclude='./.env' --exclude='./.path' \
-            --exclude='./_work' --exclude='./_diag' . | tar -C "$DST" -xf -
+          pkg="actions-runner-linux-x64-${VER}.tar.gz"
+          ok=0
+          for m in "https://ghfast.top/https://github.com/actions/runner/releases/download" \
+                   "https://github.moeyy.xyz/https://github.com/actions/runner/releases/download" \
+                   "https://gh-proxy.com/https://github.com/actions/runner/releases/download"; do
+            if curl -fsSL -m 180 "${m}/v${VER}/${pkg}" -o /tmp/runner.tgz; then ok=1; break; fi
+            echo "下载失败：$m"
+          done
+          [ "$ok" = "1" ] || { echo "::error::runner 包下载失败"; exit 1; }
+
+          tar -C "$DST" -xzf /tmp/runner.tgz
+          ls -la "$DST" | head -12
 
           cd "$DST"
-          [ -x ./bin/Runner.Listener ] || { echo "::error::缺少 bin/Runner.Listener"; exit 1; }
-          [ -e .runner ] && { echo "::error::仍残留 .runner"; exit 1; }
-
           ./config.sh --unattended --replace \
             --url "https://github.com/${{ github.repository }}" \
             --token "$TOKEN" \
