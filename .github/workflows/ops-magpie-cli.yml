@@ -8,7 +8,7 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: End-to-end chat
+      - name: Networks
         env:
           CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
           CLOUD_USER: ${{ secrets.CLOUD_USER }}
@@ -20,38 +20,12 @@ jobs:
           KEY=$(mktemp); printf '%b\n' "$CLOUD_SSH_KEY" | sed 's/\r$//' > "$KEY"; chmod 600 "$KEY"
           trap 'rm -f "$KEY"' EXIT
           cat > /tmp/remote.sh <<'REMOTE'
-          C=1Panel-magpie-HeYA
-          echo "== config 文件 =="
-          docker exec $C sh -lc 'ls -la /root/.config/magpie 2>/dev/null | head -20'
-          echo "== 含 gateway/key 的字段名（不打印值） =="
-          docker exec $C sh -lc 'grep -rhoE "\"[a-zA-Z]*(gateway|apiKey|api_key|token)[a-zA-Z]*\"" /root/.config/magpie/*.json 2>/dev/null | sort -u | head -20'
-          echo "== 端到端测试 =="
-          KEY=$(docker exec $C sh -lc 'python3 -c "import json,glob,os
-          best=None
-          for f in glob.glob(\"/root/.config/magpie/*.json\"):
-              try: d=json.load(open(f))
-              except: continue
-              def walk(o):
-                  global best
-                  if isinstance(o,dict):
-                      for k,v in o.items():
-                          if isinstance(v,str) and (\"gateway\" in k.lower() or \"key\" in k.lower()) and v.startswith((\"sk-\",\"mgp-\",\"magpie-\")):
-                              best=v
-                          walk(v)
-                  elif isinstance(o,list):
-                      for i in o: walk(i)
-              walk(d)
-          print(best or \"\")"' 2>/dev/null)
-          if [ -n "$KEY" ]; then
-            echo "found key prefix: $(echo $KEY | cut -c1-6)..."
-            curl -sS -m 20 -o /tmp/chat.json -w 'chat status=%{http_code}\n' \
-              -X POST http://127.0.0.1:9430/v1/chat/completions \
-              -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
-              -d '{"model":"openrouter/meta/muse-ember-1.1:free","messages":[{"role":"user","content":"hi"}],"max_tokens":16}'
-            head -c 200 /tmp/chat.json; echo
-          else
-            echo "没在配置里找到 gateway key"
-          fi
+          echo "== cpa-tunnel =="
+          docker inspect cpa-tunnel --format 'mode={{.HostConfig.NetworkMode}} nets={{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}'
+          echo "== magpie =="
+          docker inspect 1Panel-magpie-HeYA --format 'mode={{.HostConfig.NetworkMode}} nets={{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}'
+          echo "== 从 tunnel 容器访问 magpie =="
+          docker exec cpa-tunnel sh -lc 'wget -q -O- --timeout=5 http://1Panel-magpie-HeYA:3430/ 2>&1 | head -c 80; echo; echo exit=$?' 2>&1 | head -5
           REMOTE
           ssh -p "$PORT" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new \
             -i "$KEY" "$CLOUD_USER@$CLOUD_HOST" 'bash -s' < /tmp/remote.sh
