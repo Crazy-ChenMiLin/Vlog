@@ -8,17 +8,16 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: Diagnose AI v2
+      - name: Diagnose AI v3
         env:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
         run: |
-          echo "$SUDO_PASSWORD" | sudo -S true
           cat > /tmp/remote.sh <<'REMOTE'
           echo "== pithagoras env（掩码） =="
-          sudo docker inspect pithagoras --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -E 's/(KEY|TOKEN|SECRET|PASSWORD)=.*/\1=***/' | head -20
+          docker inspect pithagoras --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -E 's/(KEY|TOKEN|SECRET|PASSWORD)=.*/\1=***/' | head -20
           echo "== pithagoras 最近日志 =="
-          sudo docker logs --tail 60 pithagoras 2>&1 | tail -20
+          docker logs --tail 40 pithagoras 2>&1 | tail -20
           echo "== 后端 qa 相关报错 =="
-          sudo docker logs --tail 6000 zhiguang-be 2>&1 | grep -aiE "qa|rag|llm|上游|upstream|timeout|Read timed|Connection refused" | tail -15
+          docker logs --tail 6000 zhiguang-be 2>&1 | grep -aiE "qa|rag|llm|upstream|timeout|Read timed|Connection refused|401" | tail -12
           REMOTE
-          bash /tmp/remote.sh
+          printf '%s\n' "$SUDO_PASSWORD" | sudo -S bash /tmp/remote.sh
