@@ -8,7 +8,7 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: Provider summary
+      - name: Import API-key providers
         env:
           CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
           CLOUD_USER: ${{ secrets.CLOUD_USER }}
@@ -20,19 +20,28 @@ jobs:
           KEY=$(mktemp); printf '%b\n' "$CLOUD_SSH_KEY" | sed 's/\r$//' > "$KEY"; chmod 600 "$KEY"
           trap 'rm -f "$KEY"' EXIT
           cat > /tmp/remote.sh <<'REMOTE'
-          F=/opt/1panel/docker/compose/cpa/config.yaml
-          python3 -c "import yaml" 2>/dev/null || pip install -q pyyaml 2>/dev/null || true
-          python3 - <<'PY'
-          import yaml
+          C=1Panel-magpie-HeYA
+          python3 - <<'PY' > /tmp/import-plan.txt
+          import yaml, shlex
           d = yaml.safe_load(open('/opt/1panel/docker/compose/cpa/config.yaml'))
           items = ((d.get('api-keys') or {}).get('openai-compatibility') or [])
-          print('entries:', len(items))
           for it in items:
-              keys = it.get('keys') or []
-              print('-', it.get('name'), '|', it.get('base-url'), '| keys:', len(keys),
-                    '| models:', len(it.get('models') or []),
-                    '| prefix:', it.get('prefix'))
+              name = it.get('name')
+              url = it.get('base-url')
+              keys = [k.get('api-key') for k in (it.get('keys') or []) if k.get('api-key')]
+              for k in keys:
+                  print(shlex.join(['add', name, f'url={url}', f'key={k}']))
           PY
+          echo "== 待导入条数 =="
+          wc -l < /tmp/import-plan.txt
+          while read -r line; do
+            args=$(echo "$line" | sed 's/^add //')
+            echo "-- adding: $(echo "$args" | cut -d' ' -f1)"
+            docker exec $C magpie provider add $args 2>&1 | tail -3
+          done < /tmp/import-plan.txt
+          rm -f /tmp/import-plan.txt
+          echo "== 结果 =="
+          docker exec $C magpie providers 2>&1 | tail -15
           REMOTE
           ssh -p "$PORT" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new \
             -i "$KEY" "$CLOUD_USER@$CLOUD_HOST" 'bash -s' < /tmp/remote.sh
