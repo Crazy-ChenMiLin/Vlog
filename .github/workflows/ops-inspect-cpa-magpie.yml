@@ -1,7 +1,6 @@
 name: Ops · Inspect CPA and Magpie
 
-# 只读盘点：CPA 容器里有什么凭据文件、韩国云的 Magpie 怎么跑的。
-# 不打印任何凭据内容，只列出文件名和结构。
+# 只读盘点：CPA 的账号结构与 Magpie 的配置目录（不打印任何密钥内容）。
 on:
   workflow_dispatch:
 
@@ -10,25 +9,7 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: Inspect CPA container
-        env:
-          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
-        run: |
-          echo "$SUDO_PASSWORD" | sudo -S true
-          echo '--- containers ---'
-          sudo docker ps --format '{{.Names}}\t{{.Image}}\t{{.Ports}}' | head -20
-
-          echo '--- cpa container ---'
-          C=$(sudo docker ps --format '{{.Names}}' | grep -iE 'cli-proxy|cpa' | head -1)
-          echo "container=$C"
-          [ -n "$C" ] || { echo "没找到 CPA 容器"; exit 0; }
-          sudo docker inspect "$C" --format 'image={{.Config.Image}} cmd={{join .Config.Cmd " "}}' || true
-          sudo docker inspect "$C" --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{println}}{{end}}' || true
-
-          echo '--- files (names only) ---'
-          sudo docker exec "$C" sh -lc 'ls -la / 2>/dev/null | head -20; echo "== data =="; for d in /data /app /root/.cli-proxy-api /root/.config; do [ -d "$d" ] && { echo "-- $d"; find "$d" -maxdepth 2 -type f 2>/dev/null | head -20; }; done' || true
-
-      - name: Inspect Korean cloud containers
+      - name: Remote inspection (korean cloud)
         env:
           CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
           CLOUD_USER: ${{ secrets.CLOUD_USER }}
@@ -39,20 +20,23 @@ jobs:
           PORT="${CLOUD_PORT:-20131}"
           KEY=$(mktemp); printf '%b\n' "$CLOUD_SSH_KEY" | sed 's/\r$//' > "$KEY"; chmod 600 "$KEY"
           trap 'rm -f "$KEY"' EXIT
-          SSH_OPTS=(-p "$PORT" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new -i "$KEY")
-          run_remote() { ssh "${SSH_OPTS[@]}" "$CLOUD_USER@$CLOUD_HOST" "$1"; }
+          cat > /tmp/remote.sh <<'REMOTE'
+          set -u
+          echo "== cpa config keys =="
+          sed -n '1,60p' /opt/1panel/docker/compose/cpa/config.yaml | grep -oE '^[a-zA-Z0-9_-]+:' | head -20
+          echo "== cpa config provider sections =="
+          grep -nE '^  [a-z0-9-]+:$|^[a-z0-9-]+:$' /opt/1panel/docker/compose/cpa/config.yaml | head -30
+          echo "== cpa auths files =="
+          ls -1 /opt/1panel/docker/compose/cpa/auths 2>/dev/null | head -30
+          echo "== cpa auths subdirs =="
+          find /opt/1panel/docker/compose/cpa/auths -maxdepth 2 -type d 2>/dev/null | head -10
+          echo "== magpie config =="
+          docker exec Panel-magpie-HeYA sh -lc 'ls -la /root/.config/magpie 2>/dev/null || ls -la ~/.config/magpie 2>/dev/null'
+          echo "== magpie provider list =="
+          docker exec Panel-magpie-HeYA sh -lc 'magpie provider list 2>&1 | head -20'
+          echo "== magpie dirs =="
+          docker exec Panel-magpie-HeYA sh -lc 'find /root/.config/magpie -maxdepth 2 -type f 2>/dev/null | head -20'
 
-          echo '--- cpa mounts ---'
-          run_remote "docker inspect cli-proxy-api --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{println}}{{end}}'" || true
-
-          echo '--- cpa data files (names) ---'
-          run_remote "docker exec cli-proxy-api sh -lc 'ls -la / 2>/dev/null | head -20; for d in /data /app /root /root/.cli-proxy-api /config; do [ -d \"\$d\" ] && { echo \"-- \$d\"; find \"\$d\" -maxdepth 2 -type f 2>/dev/null | head -25; }; done'" || true
-
-          echo '--- magpie mounts ---'
-          run_remote "docker inspect '\$(docker ps --filter name=magpie --format '{{.Names}}' | head -1)' --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{println}}{{end}}'" || true
-
-          echo '--- magpie files/cli ---'
-          run_remote "C=\$(docker ps --filter name=magpie --format '{{.Names}}' | head -1); docker exec \"\$C\" sh -lc 'ls -la /root/.config/magpie 2>/dev/null | head -20; command -v magpie && magpie --version'" || true
-
-          echo '--- magpie http ---'
-          run_remote "curl -sS -m 5 -o /dev/null -w 'local:3430 -> %{http_code}\n' http://127.0.0.1:9430/ || true" || true
+          REMOTE
+          ssh -p "$PORT" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new \
+            -i "$KEY" "$CLOUD_USER@$CLOUD_HOST" 'bash -s' < /tmp/remote.sh
