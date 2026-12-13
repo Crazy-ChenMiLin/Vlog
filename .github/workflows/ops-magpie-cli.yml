@@ -8,7 +8,7 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: Gateway info
+      - name: CPA provider structure
         env:
           CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
           CLOUD_USER: ${{ secrets.CLOUD_USER }}
@@ -20,16 +20,13 @@ jobs:
           KEY=$(mktemp); printf '%b\n' "$CLOUD_SSH_KEY" | sed 's/\r$//' > "$KEY"; chmod 600 "$KEY"
           trap 'rm -f "$KEY"' EXIT
           cat > /tmp/remote.sh <<'REMOTE'
-          C=1Panel-magpie-HeYA
-          echo "== gateway 帮助 =="
-          docker exec $C magpie gateway --help 2>&1 | head -25
-          echo "== 探测 /v1/models =="
-          curl -sS -m 5 -o /dev/null -w 'localhost:9430/v1/models -> %{http_code}\n' http://127.0.0.1:9430/v1/models || true
-          curl -sS -m 5 -o /dev/null -w 'localhost:9430/v1/chat/completions -> %{http_code}\n' -X POST http://127.0.0.1:9430/v1/chat/completions -H 'Content-Type: application/json' -d '{}' || true
-          echo "== magpie 配置目录 =="
-          docker exec $C sh -lc 'ls -la /root/.config/magpie 2>/dev/null | head -15' || true
-          echo "== 网络别名 =="
-          docker inspect $C --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}: {{range $v.Aliases}}{{.}} {{end}}{{println}}{{end}}'
+          F=/opt/1panel/docker/compose/cpa/config.yaml
+          echo "== 顶层结构 =="
+          grep -nE '^[a-zA-Z0-9_-]+:' $F | head -20
+          echo "== 二级结构（provider 名称） =="
+          grep -nE '^  [a-zA-Z0-9_-]+:' $F | head -40
+          echo "== 含 api-key / base-url 的行（值掩码） =="
+          grep -nE 'api-key|base-url|api_key|base_url' $F | sed -E 's/(api-key|api_key)([[:space:]]*:[[:space:]]*).*/\1\2***/' | head -40
           REMOTE
           ssh -p "$PORT" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new \
             -i "$KEY" "$CLOUD_USER@$CLOUD_HOST" 'bash -s' < /tmp/remote.sh
