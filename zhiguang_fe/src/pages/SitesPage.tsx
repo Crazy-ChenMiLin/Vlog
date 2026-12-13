@@ -173,9 +173,6 @@ const SitesPage = () => {
         <div className={styles.heroCard}>
           <div className={styles.heroBadge}>🌐 chenmilin.xyz 矩阵导航</div>
           <h2 className={styles.heroTitle}>站长生态站点与服务</h2>
-          <p className={styles.heroDesc}>
-            欢迎探索陈米林旗下的全部在线网站与服务！涵盖个人网盘、AI 对话工具、自动化审批流、个人技术博客与云端系统服务，点击卡片即可直接跳转访问。
-          </p>
         </div>
 
         <div className={styles.filterBar}>
