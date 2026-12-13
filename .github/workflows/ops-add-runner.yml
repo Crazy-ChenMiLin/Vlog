@@ -1,0 +1,75 @@
+name: Ops · Add Second Runner
+
+# 一次性操作：在同一台机器上再起一个 runner 实例，让门禁与流水线可以并行。
+# 复用已安装的 runner 目录，避免重新下载安装包。
+on:
+  workflow_dispatch:
+
+jobs:
+  add-runner:
+    runs-on: self-hosted
+    timeout-minutes: 15
+    steps:
+      - name: Get registration token
+        env:
+          ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+        run: |
+          set -e
+          RESP=$(curl -fsS -m 20 -X POST \
+            -H "Authorization: Bearer $ADMIN_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/runners/registration-token")
+          TOKEN=$(echo "$RESP" | python3 -c "import json,sys;print(json.load(sys.stdin)['token'])")
+          if [ -z "$TOKEN" ]; then echo "::error::拿不到注册令牌"; exit 1; fi
+          echo "::add-mask::$TOKEN"
+          echo "$TOKEN" > /tmp/runner-token
+
+      - name: Register second runner
+        env:
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
+        run: |
+          set -e
+          echo "$SUDO_PASSWORD" | sudo -S true
+          TOKEN=$(cat /tmp/runner-token)
+
+          SRC="$HOME/actions-runner"
+          DST="$HOME/actions-runner-2"
+          if [ ! -d "$SRC" ]; then echo "::error::找不到已安装的 runner 目录 $SRC"; exit 1; fi
+
+          if [ -f "$DST/.runner" ]; then
+            echo "runner-2 已配置过，跳过注册"
+          else
+            rm -rf "$DST"
+            cp -a "$SRC" "$DST"
+            cd "$DST"
+            rm -f .runner .credentials .credentials_rsaparams 2>/dev/null || true
+            rm -rf _work _diag bin 2>/dev/null || true
+            ./config.sh --unattended --replace \
+              --url "https://github.com/${{ github.repository }}" \
+              --token "$TOKEN" \
+              --name "chenmilin-2" \
+              --labels "self-hosted,Linux,X64" \
+              --work "$DST/_work"
+          fi
+
+          cd "$DST"
+          if [ -f .service ]; then
+            echo "服务已安装"
+          else
+            sudo ./svc.sh install "$USER"
+            sudo ./svc.sh start
+          fi
+          sudo ./svc.sh status || true
+
+      - name: Verify runners
+        env:
+          ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+        run: |
+          sleep 10
+          curl -fsS -m 20 -H "Authorization: Bearer $ADMIN_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/runners" \
+            | python3 -c "
+import json,sys
+for r in json.load(sys.stdin)['runners']:
+    print(f\"{r['name']}: {r['status']} busy={r['busy']} labels={','.join(l['name'] for l in r['labels'])}\")
+"
