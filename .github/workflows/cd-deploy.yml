@@ -163,13 +163,12 @@ jobs:
         with:
           # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
           clean: false
+          fetch-depth: 1
+          persist-credentials: false
         env:
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: http.version
           GIT_CONFIG_VALUE_0: HTTP/1.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
 
       - name: Run backend trade pipeline against zhiguang_auth_test
         env:
@@ -239,13 +238,12 @@ jobs:
         with:
           # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
           clean: false
+          fetch-depth: 1
+          persist-credentials: false
         env:
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: http.version
           GIT_CONFIG_VALUE_0: HTTP/1.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
 
       - name: Set up Node
         timeout-minutes: 5
@@ -334,7 +332,6 @@ jobs:
         with:
           # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
           clean: false
-        with:
           fetch-depth: 2
           fetch-tags: false
 
@@ -384,13 +381,12 @@ jobs:
         with:
           # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
           clean: false
+          fetch-depth: 1
+          persist-credentials: false
         env:
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: http.version
           GIT_CONFIG_VALUE_0: HTTP/1.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
 
       - name: Deploy backend container on internal server
         env:
@@ -429,13 +425,12 @@ jobs:
         with:
           # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
           clean: false
+          fetch-depth: 1
+          persist-credentials: false
         env:
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: http.version
           GIT_CONFIG_VALUE_0: HTTP/1.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
 
       - name: Set up Node
         timeout-minutes: 5
@@ -485,13 +480,12 @@ jobs:
         with:
           # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
           clean: false
+          fetch-depth: 1
+          persist-credentials: false
         env:
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: http.version
           GIT_CONFIG_VALUE_0: HTTP/1.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
 
       - name: Post-deploy GEO/SEO smoke check & IndexNow ping
         env:
@@ -543,13 +537,12 @@ jobs:
         with:
           # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
           clean: false
+          fetch-depth: 1
+          persist-credentials: false
         env:
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: http.version
           GIT_CONFIG_VALUE_0: HTTP/1.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
 
       - name: Set up Python
         id: setup-python
