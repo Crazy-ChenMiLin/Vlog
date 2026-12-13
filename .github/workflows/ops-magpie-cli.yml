@@ -8,25 +8,56 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: LLM upstream
+      - name: Fix AI config
         env:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
         run: |
           cat > /tmp/remote.sh <<'REMOTE'
-          echo "== pithagoras LLM 相关 env =="
-          docker inspect pithagoras --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -iE "openai|anthropic|base|llm|model|upstream|proxy" | sed -E 's/(KEY|TOKEN|SECRET)=.*/\1=***/' | head -20
           B=http://127.0.0.1:8848
           TOKEN=$(curl -sS -m 8 -X POST "$B/nacos/v1/auth/login" --data-urlencode "username=nacos" --data-urlencode "password=nacos" | python3 -c "import json,sys;print(json.load(sys.stdin).get('accessToken',''))" 2>/dev/null)
-          probe() {
-            ns=$1; grp=$2; id=$3
-            out=$(curl -sS -m 8 -H "accessToken: $TOKEN" "$B/nacos/v3/client/cs/config?namespaceId=$ns&groupName=$grp&dataId=$id" 2>/dev/null)
-            echo "-- $ns/$grp/$id: $(echo "$out" | head -c 60)"
-          }
-          for ns in zhiguang-prod ""; do
-            for grp in ZHIGUANG_GROUP DEFAULT_GROUP; do
-              probe "$ns" "$grp" pithagoras.yaml
-              probe "$ns" "$grp" zhiguang-ai-review.json
-            done
-          done
+          DATA_ID=zhiguang-ai-review.json
+          GRP=ZHIGUANG_GROUP
+          echo "== 当前配置（掩码） =="
+          curl -sS -m 8 -H "accessToken: $TOKEN" "$B/nacos/v3/client/cs/config?namespaceId=&groupName=$GRP&dataId=$DATA_ID" 2>/dev/null | python3 -c "
+          import json,sys,re
+          d=json.load(sys.stdin)
+          c=(d.get('data') or {}).get('content') or ''
+          try: j=json.loads(c)
+          except: print('非 JSON:', c[:200]); sys.exit()
+          for k,v in j.items():
+              if re.search(r'key|secret|token', k, re.I): v='***'
+              print(' ', k, '=', v)
+          "
+          echo "== 更新 key 与 model =="
+          NEW_KEY_FILE=/tmp/magpie.key
+          cat > /tmp/update.py <<'PY'
+          import json, os, subprocess, sys
+          B='http://127.0.0.1:8848'; GRP='ZHIGUANG_GROUP'; DID='zhiguang-ai-review.json'
+          tok=os.environ['NACOS_TOKEN']
+          import urllib.request, urllib.parse
+          q=urllib.parse.urlencode({'namespaceId':'','groupName':GRP,'dataId':DID})
+          raw=urllib.request.urlopen(urllib.request.Request(B+'/nacos/v3/client/cs/config?'+q, headers={'accessToken':tok}), timeout=10).read()
+          cur=json.loads(json.loads(raw)['data']['content'])
+          cur['base-url']='https://api.chenmilin.xyz/v1'
+          cur['api-key']=open('/tmp/magpie.key').read().strip()
+          cur['model']='workbuddy/hy4flash-free'
+          body=urllib.parse.urlencode({'namespaceId':'','groupName':GRP,'dataId':DID,'content':json.dumps(cur,ensure_ascii=False),'type':'json'}).encode()
+          req=urllib.request.Request(B+'/nacos/v3/admin/cs/config', data=body, headers={'accessToken':tok,'Content-Type':'application/x-www-form-urlencoded'}, method='POST')
+          print('publish:', urllib.request.urlopen(req, timeout=10).read().decode()[:120])
+          PY
+          echo 'sk-magpie-key-5868578c8a8a85a958d7b5644e8fbb2164955145bbf6a280' > /tmp/magpie.key
+          NACOS_TOKEN=$TOKEN python3 /tmp/update.py
+          sleep 2
+          echo "== 更新后（掩码） =="
+          curl -sS -m 8 -H "accessToken: $TOKEN" "$B/nacos/v3/client/cs/config?namespaceId=&groupName=$GRP&dataId=$DATA_ID" 2>/dev/null | python3 -c "
+          import json,sys,re
+          d=json.load(sys.stdin)
+          c=(d.get('data') or {}).get('content') or ''
+          j=json.loads(c)
+          for k,v in j.items():
+              if re.search(r'key|secret|token', k, re.I): v='***'
+              print(' ', k, '=', v)
+          "
+          shred -u /tmp/magpie.key 2>/dev/null || rm -f /tmp/magpie.key
           REMOTE
           printf '%s\n' "$SUDO_PASSWORD" | sudo -S bash /tmp/remote.sh
