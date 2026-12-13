@@ -13,6 +13,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import reactor.core.publisher.Mono;
 
 /**
@@ -25,6 +29,7 @@ import reactor.core.publisher.Mono;
 @RequestMapping("/api/internal/rag-benchmark")
 @Validated
 @RequiredArgsConstructor
+@Tag(name = "评测 · RAG 基准", description = "供评测脚本与 CI 调用的固定 Gold 题单次 RAG 基准接口")
 public class BenchmarkController {
 
     private static final String DEFAULT_DATASET_VERSION = "t2-automotive-maintenance-v1";
@@ -35,6 +40,7 @@ public class BenchmarkController {
     /**
      * 执行一道固定 Gold 题，返回同一次真实 RAG 调用生成的完整评测 Transcript。
      */
+    @Operation(summary = "执行单题 RAG 评测", description = "内部接口；默认 JWT 鉴权，CI 可用 X-Benchmark-Token，caseId 不存在返回 404。")
     @PostMapping("/single-case")
     public Mono<RagTranscriptDTO> executeSingleCase(
             @Valid @RequestBody BenchmarkSingleCaseRequest request) {

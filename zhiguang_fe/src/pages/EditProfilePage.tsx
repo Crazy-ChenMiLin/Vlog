@@ -6,6 +6,7 @@ import TagInput from "@/components/common/TagInput";
 import AuthStatus from "@/features/auth/AuthStatus";
 import { useAuth } from "@/context/AuthContext";
 import { profileService } from "@/services/profileService";
+import { ApiError } from "@/services/apiClient";
 import { authService } from "@/services/authService";
 import type { Gender, ProfileUpdateRequest } from "@/types/profile";
 import styles from "./EditProfilePage.module.css";
@@ -69,12 +70,18 @@ const EditProfilePage = () => {
     if (nickname.trim()) payload.nickname = nickname.trim();
     if (bio.trim()) payload.bio = bio.trim();
     if (zgId.trim()) payload.zgId = zgId.trim();
+    // 知光号规则与后端 ProfilePatchRequest 保持一致，先在本地拦一次，避免白跑一趟
+    if (payload.zgId && !/^[a-zA-Z0-9_]{4,32}$/.test(payload.zgId)) {
+      setSaveMessage("知光号仅支持字母、数字、下划线，长度 4-32");
+      setIsSaving(false);
+      return;
+    }
     const genderNormalized: Gender | undefined =
       genderText === "男" ? "MALE" : genderText === "女" ? "FEMALE" : undefined;
     if (genderNormalized) payload.gender = genderNormalized;
     if (birthday.trim()) payload.birthday = birthday.trim();
     if (school.trim()) payload.school = school.trim();
-    if (phone.trim()) payload.phone = phone.trim();
+    // 注意：后端 ProfilePatchRequest 没有 phone 字段，手机号不能走这个接口，别提交
     if (skills.length > 0) payload.tagJson = JSON.stringify(skills);
 
     try {
@@ -86,7 +93,8 @@ const EditProfilePage = () => {
       } catch {}
     } catch (error) {
       console.error(error);
-      setSaveMessage("保存失败，请稍后重试");
+      // 直接展示后端 message（如「未提交任何更新字段」「知光号仅支持…」），否则用户只看到泛泛的失败
+      setSaveMessage(error instanceof ApiError ? error.message : "保存失败，请稍后重试");
     } finally {
       setIsSaving(false);
     }
@@ -191,7 +199,16 @@ const EditProfilePage = () => {
             </div>
             <div className={styles.field}>
               <label className={styles.label} htmlFor="phone">手机</label>
-              <input id="phone" className={styles.input} value={phone} onChange={e => setPhone(e.target.value)} placeholder="绑定手机号方便联系" />
+              <input
+                id="phone"
+                className={styles.input}
+                value={phone}
+                readOnly
+                aria-readonly="true"
+                placeholder="未绑定"
+                title="手机号用于登录，暂不支持在此修改"
+              />
+              <span className={styles.hint}>手机号用于登录，暂不支持在此修改（需走验证码重新绑定）</span>
             </div>
             <div className={styles.field}>
               <label className={styles.label} htmlFor="zgId">知光 ID</label>

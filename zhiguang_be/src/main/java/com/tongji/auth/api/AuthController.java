@@ -27,6 +27,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /**
  * 认证 API 控制器。
  * <p>
@@ -37,6 +40,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/v1/auth")
+@Tag(name = "认证 · 登录与令牌", description = "验证码、注册、登录、令牌刷新/登出与当前用户信息查询")
 @RequiredArgsConstructor
 @Validated
 public class AuthController {
@@ -53,6 +57,7 @@ public class AuthController {
      *                - scene：验证码使用场景（REGISTER/LOGIN/RESET_PASSWORD）。
      * @return 响应体，包含目标标识、场景以及验证码过期秒数。
      */
+    @Operation(summary = "发送短信或邮箱验证码", description = "公开接口；按 identifierType 发送 PHONE/EMAIL 验证码，scene 决定 REGISTER/LOGIN/RESET_PASSWORD 场景，返回过期秒数。")
     @PostMapping("/send-code")
     public SendCodeResponse sendCode(@Valid @RequestBody SendCodeRequest request) {
         return authService.sendCode(request);
@@ -67,6 +72,7 @@ public class AuthController {
      * @param httpRequest 用于解析客户端信息（IP 与 User-Agent），记录审计日志。
      * @return 认证响应，包含用户信息与令牌对。
      */
+    @Operation(summary = "注册新用户并自动登录", description = "公开接口；校验验证码后创建用户，可选密码需通过复杂度校验，成功后直接签发 Access/Refresh Token。")
     @PostMapping("/register")
     public AuthResponse register(@Valid @RequestBody RegisterRequest request, HttpServletRequest httpRequest) {
         return authService.register(request, resolveClient(httpRequest));
@@ -82,6 +88,7 @@ public class AuthController {
      * @param httpRequest 用于解析客户端信息（IP 与 User-Agent），记录审计日志。
      * @return 认证响应，包含用户信息与令牌对。
      */
+    @Operation(summary = "登录获取令牌对", description = "公开接口；支持密码或验证码两种通道，成功后签发 Access/Refresh Token 并记录客户端审计信息。")
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
         LoginCommand cmd = new LoginCommand(
@@ -105,6 +112,7 @@ public class AuthController {
      * @param request 请求体，包含：refreshToken（刷新令牌）。
      * @return 新的令牌响应（accessToken/refreshToken 及其过期时间）。
      */
+    @Operation(summary = "刷新访问令牌", description = "公开接口；校验 Refresh Token 合法性与白名单后签发新令牌对，并撤销旧刷新令牌。")
     @PostMapping("/token/refresh")
     public TokenResponse refresh(@Valid @RequestBody TokenRefreshRequest request) {
         return authService.refresh(request);
@@ -118,6 +126,7 @@ public class AuthController {
      * @param request 请求体，包含：refreshToken（欲撤销的刷新令牌）。
      * @return 空响应，HTTP 204 No Content。
      */
+    @Operation(summary = "登出并撤销刷新令牌", description = "公开接口；传入合法 Refresh Token 即撤销其白名单记录，成功返回 204 无响应体。")
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(@Valid @RequestBody LogoutRequest request) {
         authService.logout(request.refreshToken());
@@ -132,6 +141,7 @@ public class AuthController {
      * @param request 请求体，包含：标识类型与值、验证码、新密码。
      * @return 空响应，HTTP 204 No Content。
      */
+    @Operation(summary = "重置密码", description = "公开接口；验证码校验通过后更新密码哈希，并撤销该用户全部刷新令牌强制下线。")
     @PostMapping("/password/reset")
     public ResponseEntity<Void> resetPassword(@Valid @RequestBody PasswordResetRequest request) {
         authService.resetPassword(request);
@@ -146,6 +156,7 @@ public class AuthController {
      * @param jwt 当前请求绑定的 JWT 令牌（来自 `Authorization: Bearer`）。
      * @return 用户信息响应。
      */
+    @Operation(summary = "查询当前登录用户信息", description = "需 Bearer 令牌；从 JWT 解析用户 ID，返回当前用户概要信息。")
     @GetMapping("/me")
     public AuthUserResponse me(@AuthenticationPrincipal Jwt jwt) {
         long userId = jwtService.extractUserId(jwt);

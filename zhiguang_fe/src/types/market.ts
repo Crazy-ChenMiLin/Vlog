@@ -33,6 +33,21 @@ export type MarketNotice = {
   title: string;
   event: "APPROVAL_APPROVED" | "APPROVAL_REJECTED" | "ORDER_PAID";
   remark?: string | null;
+  createdAt?: string | null;
+};
+
+export type MarketNoticePage = {
+  items: MarketNotice[];
+  total: number;
+  unreadCount: number;
+  lastReadId: string;
+  page: number;
+  size: number;
+};
+
+export type MarketNoticeStatus = {
+  unreadCount: number;
+  lastReadId: string;
 };
 
 export type MarketOrder = {

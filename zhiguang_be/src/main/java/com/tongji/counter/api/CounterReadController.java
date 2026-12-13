@@ -7,6 +7,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import java.util.*;
 
 /**
@@ -15,6 +18,7 @@ import java.util.*;
 @RestController
 @RequestMapping("/api/v1/counter")
 @RequiredArgsConstructor
+@Tag(name = "计数 · 指标读取", description = "按实体类型与实体 ID 读取汇总计数（SDS）")
 public class CounterReadController {
 
     // 注入只读服务，Controller 不依赖写能力
@@ -26,6 +30,7 @@ public class CounterReadController {
      * @param entityId 实体ID
      * @param metricsStr 指标列表（逗号分隔），为空则返回全部支持指标
      */
+    @Operation(summary = "查询实体计数汇总", description = "需登录；metrics 为逗号分隔指标，缺省返回全部支持指标，未知指标自动忽略。")
     @GetMapping("/{etype}/{eid}")
     public ResponseEntity<CounterReadResponse> getCounts(@PathVariable("etype") String entityType,
                                                          @PathVariable("eid") String entityId,

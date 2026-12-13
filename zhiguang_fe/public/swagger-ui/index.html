@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>知光 · API 接口文档</title>
+    <meta
+      name="description"
+      content="知光知识社区后端 HTTP 接口文档，按业务模块分组的 OpenAPI 契约，支持在线调试与令牌自动注入。"
+    />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png" />
+    <link rel="stylesheet" href="./swagger-ui.css" />
+    <style>
+      :root {
+        --zg-bg: #f7f4ec;
+        --zg-surface: #fffdf7;
+        --zg-primary: #c35f2f;
+        --zg-primary-strong: #9f4823;
+        --zg-text: #36322d;
+        --zg-text-strong: #191817;
+        --zg-muted: #746f67;
+        --zg-border: rgba(83, 75, 64, 0.16);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--zg-bg);
+        color: var(--zg-text);
+        font-family: "Inter", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+          "Helvetica Neue", Arial, sans-serif;
+      }
+
+      .zg-bar {
+        position: sticky;
+        top: 0;
+        z-index: 1000;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 16px;
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--zg-border);
+        background: rgba(255, 253, 247, 0.94);
+        backdrop-filter: blur(10px);
+      }
+
+      .zg-bar__brand {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .zg-bar__title {
+        font-family: "LXGW WenKai Screen", "LXGW WenKai", "霞鹜文楷", serif;
+        font-size: 17px;
+        font-weight: 600;
+        color: var(--zg-text-strong);
+      }
+
+      .zg-bar__sub {
+        font-size: 12.5px;
+        color: var(--zg-muted);
+      }
+
+      .zg-bar__actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+      }
+
+      .zg-chip {
+        display: inline-flex;
+        align-items: center;
+        height: 32px;
+        padding: 0 12px;
+        border: 1px solid var(--zg-border);
+        border-radius: 999px;
+        background: var(--zg-surface);
+        color: var(--zg-text-muted, #746f67);
+        font-size: 12.5px;
+        font-weight: 500;
+        text-decoration: none;
+        white-space: nowrap;
+        transition: background 0.16s ease, color 0.16s ease;
+      }
+
+      .zg-chip:hover {
+        background: #f1eee6;
+        color: var(--zg-text-strong);
+      }
+
+      .zg-chip--accent {
+        border-color: rgba(195, 95, 47, 0.35);
+        color: var(--zg-primary-strong);
+      }
+
+      .zg-chip--state {
+        cursor: default;
+      }
+
+      #swagger-ui {
+        background: var(--zg-bg);
+      }
+
+      /* 去掉默认的黑色顶栏，改用站点风格的自定义头部 */
+      .swagger-ui .topbar {
+        display: none;
+      }
+
+      .swagger-ui .info {
+        margin: 24px 0 18px;
+      }
+
+      .swagger-ui .info .title,
+      .swagger-ui .info .title small,
+      .swagger-ui .scheme-container {
+        font-family: "LXGW WenKai Screen", "LXGW WenKai", "霞鹜文楷", serif;
+      }
+
+      .swagger-ui .info .title {
+        color: var(--zg-text-strong);
+      }
+
+      .swagger-ui .scheme-container {
+        background: transparent;
+        box-shadow: none;
+        padding: 0 0 12px;
+      }
+
+      .swagger-ui .info .title small.version-stamp {
+        background: var(--zg-primary);
+      }
+
+      .swagger-ui .btn.authorize {
+        border-color: var(--zg-primary);
+        color: var(--zg-primary-strong);
+      }
+
+      .swagger-ui .btn.authorize svg {
+        fill: var(--zg-primary-strong);
+      }
+
+      .swagger-ui .opblock-tag {
+        font-family: "LXGW WenKai Screen", "LXGW WenKai", "霞鹜文楷", serif;
+      }
+
+      .zg-error {
+        max-width: 680px;
+        margin: 72px auto;
+        padding: 26px 28px;
+        border: 1px solid var(--zg-border);
+        border-radius: 16px;
+        background: var(--zg-surface);
+        box-shadow: 0 18px 46px rgba(44, 39, 33, 0.06);
+      }
+
+      .zg-error h1 {
+        margin: 0 0 10px;
+        font-family: "LXGW WenKai Screen", "LXGW WenKai", "霞鹜文楷", serif;
+        font-size: 20px;
+        color: var(--zg-text-strong);
+      }
+
+      .zg-error p {
+        margin: 0 0 8px;
+        font-size: 14px;
+        line-height: 1.7;
+        color: var(--zg-text);
+      }
+
+      .zg-error code {
+        padding: 2px 6px;
+        border-radius: 6px;
+        background: #eeebe3;
+        font-size: 12.5px;
+        word-break: break-all;
+      }
+
+      @media (max-width: 640px) {
+        .zg-bar {
+          padding: 10px 14px;
+        }
+
+        .zg-bar__sub {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="zg-bar">
+      <div class="zg-bar__brand">
+        <span class="zg-bar__title">知光知识社区 · API 接口文档</span>
+        <span class="zg-bar__sub" id="zg-meta">正在加载接口契约…</span>
+      </div>
+      <div class="zg-bar__actions">
+        <span class="zg-chip zg-chip--state" id="zg-auth-state">未检测到登录态</span>
+        <a class="zg-chip" id="zg-spec-link" href="./../openapi.json" target="_blank" rel="noopener noreferrer">
+          原始 JSON
+        </a>
+        <a class="zg-chip zg-chip--accent" href="/">返回知光</a>
+      </div>
+    </header>
+
+    <div id="swagger-ui"></div>
+
+    <script src="./swagger-ui-bundle.js"></script>
+    <script src="./swagger-ui-standalone-preset.js"></script>
+    <script>
+      (function () {
+        "use strict";
+
+        var TOKEN_STORAGE_KEY = "zhiguang_auth_tokens";
+        var container = document.getElementById("swagger-ui");
+        var metaEl = document.getElementById("zg-meta");
+        var authStateEl = document.getElementById("zg-auth-state");
+        var specLinkEl = document.getElementById("zg-spec-link");
+
+        var params = new URLSearchParams(window.location.search);
+        // ?spec= 可指定其它契约地址；默认使用随前端一起发布的快照 /openapi.json
+        // 注意：不要放在 /api-docs 下，会与前端 /api 同源代理前缀冲突
+        var specUrl = params.get("spec") || new URL("../openapi.json", window.location.href).toString();
+        // ?server= 可覆盖服务地址；默认指向当前站点（生产环境 /api 由同源反向代理转发到后端）
+        var serverOverride = params.get("server");
+
+        if (specLinkEl) {
+          specLinkEl.href = specUrl;
+        }
+
+        /** 读取站点自身的登录令牌，让「Try it out」无需手工粘贴。 */
+        function readAccessToken() {
+          try {
+            var raw = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+            if (!raw) return null;
+            var parsed = JSON.parse(raw);
+            var token = parsed && parsed.accessToken;
+            return typeof token === "string" && token.length > 0 ? token : null;
+          } catch (err) {
+            return null;
+          }
+        }
+
+        function renderError(title, message, detail) {
+          container.innerHTML = "";
+          var box = document.createElement("div");
+          box.className = "zg-error";
+
+          var heading = document.createElement("h1");
+          heading.textContent = title;
+
+          var text = document.createElement("p");
+          text.textContent = message;
+
+          box.appendChild(heading);
+          box.appendChild(text);
+
+          if (detail) {
+            var line = document.createElement("p");
+            var code = document.createElement("code");
+            code.textContent = detail;
+            line.appendChild(code);
+            box.appendChild(line);
+          }
+
+          container.appendChild(box);
+          if (metaEl) metaEl.textContent = "接口契约加载失败";
+        }
+
+        function applyServerOverride(spec) {
+          var url = serverOverride || window.location.origin;
+          if (!url) return;
+          spec.servers = [
+            {
+              url: url,
+              description: serverOverride
+                ? "由 ?server= 参数指定"
+                : "当前站点（/api 由同源反向代理转发到后端）"
+            }
+          ];
+          var schemes = document.querySelectorAll(".swagger-ui .scheme-container");
+          if (schemes.length === 0) return;
+        }
+
+        function summarize(spec) {
+          var pathCount = spec && spec.paths ? Object.keys(spec.paths).length : 0;
+          var schemaCount =
+            spec && spec.components && spec.components.schemas ? Object.keys(spec.components.schemas).length : 0;
+          var title = (spec && spec.info && spec.info.title) || "接口契约";
+          var version = (spec && spec.info && spec.info.version) || "";
+          if (metaEl) {
+            metaEl.textContent =
+              title +
+              (version ? " " + version : "") +
+              " · " +
+              pathCount +
+              " 个路径 / " +
+              schemaCount +
+              " 个数据模型 · 契约快照由 Docs · API 流水线每日同步";
+          }
+        }
+
+        function bindAuthState(token) {
+          if (!authStateEl) return;
+          if (token) {
+            authStateEl.textContent = "已识别站点登录态，自动附带 Bearer 令牌";
+            authStateEl.title = "Try it out 会自动带上当前浏览器已登录用户的 accessToken";
+          } else {
+            authStateEl.textContent = "未检测到登录态（匿名调用）";
+            authStateEl.title = "登录知光后刷新本页，调试请求会自动带上令牌；也可点击右上角 Authorize 手动填入";
+          }
+        }
+
+        function start(spec) {
+          var token = readAccessToken();
+          applyServerOverride(spec);
+          summarize(spec);
+          bindAuthState(token);
+
+          window.ui = SwaggerUIBundle({
+            spec: spec,
+            dom_id: "#swagger-ui",
+            deepLinking: true,
+            docExpansion: "none",
+            defaultModelsExpandDepth: 1,
+            displayRequestDuration: true,
+            persistAuthorization: true,
+            tryItOutEnabled: true,
+            filter: true,
+            tagsSorter: "alpha",
+            operationsSorter: "method",
+            presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+            plugins: [SwaggerUIBundle.plugins.DownloadUrl],
+            layout: "StandaloneLayout",
+            oauth2RedirectUrl: new URL("./oauth2-redirect.html", window.location.href).toString(),
+            requestInterceptor: function (req) {
+              var headers = req.headers || (req.headers = {});
+              var hasAuthorization = Object.keys(headers).some(function (key) {
+                return key.toLowerCase() === "authorization";
+              });
+              if (!hasAuthorization) {
+                var live = readAccessToken();
+                if (live) headers.Authorization = "Bearer " + live;
+              }
+              return req;
+            }
+          });
+
+          if (token && window.ui && typeof window.ui.preauthorizeApiKey === "function") {
+            window.ui.preauthorizeApiKey("bearerAuth", token);
+          }
+        }
+
+        fetch(specUrl, { cache: "no-cache" })
+          .then(function (res) {
+            if (!res.ok) {
+              throw new Error("HTTP " + res.status + " " + res.statusText);
+            }
+            return res.json();
+          })
+          .then(function (spec) {
+            if (!spec || !spec.paths) {
+              renderError(
+                "接口契约格式异常",
+                "返回内容不是合法的 OpenAPI 文档，请确认文件地址是否正确。",
+                specUrl
+              );
+              return;
+            }
+            start(spec);
+          })
+          .catch(function (err) {
+            var message =
+              "无法读取接口契约快照，请确认文件已随站点一起发布；若在本地开发，请确认 public/openapi.json 存在。";
+            renderError("接口契约加载失败", message, String((err && err.message) || err) + " · " + specUrl);
+          });
+      })();
+    </script>
+  </body>
+</html>

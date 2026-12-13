@@ -36,7 +36,8 @@ public class MarketRepository {
                          String approvalStatus, String rejectReason, Long requestedPriceFen,
                          long soldCount, long revenueFen) {}
 
-    public record Notice(String id, String postId, String title, String event, String remark) {}
+    public record Notice(String id, String postId, String title, String event, String remark,
+                         LocalDateTime createdAt) {}
 
     public record MyApplication(long id, long listingId, long postId, String title,
                                 long requestedPriceFen, Integer requestedTotalStock,
@@ -396,7 +397,7 @@ public class MarketRepository {
 
     List<Notice> nextNotice(long viewer, long after) {
         return jdbc.sql("""
-                SELECT CAST(a.id AS CHAR) AS id, CAST(l.post_id AS CHAR) AS post_id, p.title, a.event, a.remark
+                SELECT CAST(a.id AS CHAR) AS id, CAST(l.post_id AS CHAR) AS post_id, p.title, a.event, a.remark, a.created_at AS created_at
                   FROM market_listing_log_line a
                   JOIN market_listing l ON l.id=a.listing_id
                   JOIN know_posts p ON p.id=l.post_id
@@ -407,5 +408,65 @@ public class MarketRepository {
                  )
                  ORDER BY a.id LIMIT 1
                 """).param("after", after).param("viewer", viewer).query(Notice.class).list();
+    }
+
+    /** 消息中心列表：同一可见性规则，倒序（最新在前）分页。 */
+    List<Notice> listNotices(long viewer, long offset, long limit) {
+        return jdbc.sql("""
+                SELECT CAST(a.id AS CHAR) AS id, CAST(l.post_id AS CHAR) AS post_id, p.title, a.event, a.remark, a.created_at AS created_at
+                  FROM market_listing_log_line a
+                  JOIN market_listing l ON l.id=a.listing_id
+                  JOIN know_posts p ON p.id=l.post_id
+                  LEFT JOIN market_listing_order_line o ON a.biz_type='ORDER_LINE' AND o.id=a.biz_id
+                 WHERE (
+                     (a.event IN ('APPROVAL_APPROVED', 'APPROVAL_REJECTED') AND l.seller_id=:viewer)
+                     OR (a.event='ORDER_PAID' AND o.buyer_id=:viewer)
+                 )
+                 ORDER BY a.id DESC LIMIT :limit OFFSET :offset
+                """).param("viewer", viewer).param("limit", limit).param("offset", offset).query(Notice.class).list();
+    }
+
+    long countNotices(long viewer) {
+        Long total = jdbc.sql("""
+                SELECT COUNT(1)
+                  FROM market_listing_log_line a
+                  JOIN market_listing l ON l.id=a.listing_id
+                  LEFT JOIN market_listing_order_line o ON a.biz_type='ORDER_LINE' AND o.id=a.biz_id
+                 WHERE (
+                     (a.event IN ('APPROVAL_APPROVED', 'APPROVAL_REJECTED') AND l.seller_id=:viewer)
+                     OR (a.event='ORDER_PAID' AND o.buyer_id=:viewer)
+                 )
+                """).param("viewer", viewer).query(Long.class).single();
+        return total == null ? 0 : total;
+    }
+
+    /** 未读消息数：id 大于已读位置。 */
+    long countUnreadNotices(long viewer) {
+        Long unread = jdbc.sql("""
+                SELECT COUNT(1)
+                  FROM market_listing_log_line a
+                  JOIN market_listing l ON l.id=a.listing_id
+                  LEFT JOIN market_listing_order_line o ON a.biz_type='ORDER_LINE' AND o.id=a.biz_id
+                 WHERE a.id > (SELECT COALESCE(MAX(r.last_read_id), 0) FROM market_notice_read r WHERE r.viewer=:viewer)
+                   AND (
+                     (a.event IN ('APPROVAL_APPROVED', 'APPROVAL_REJECTED') AND l.seller_id=:viewer)
+                     OR (a.event='ORDER_PAID' AND o.buyer_id=:viewer)
+                 )
+                """).param("viewer", viewer).query(Long.class).single();
+        return unread == null ? 0 : unread;
+    }
+
+    long noticeLastReadId(long viewer) {
+        Long id = jdbc.sql("SELECT MAX(last_read_id) FROM market_notice_read WHERE viewer=:viewer")
+                .param("viewer", viewer).query(Long.class).single();
+        return id == null ? 0 : id;
+    }
+
+    /** 推进已读位置（只增不减，避免并发回退）。 */
+    void markNoticesRead(long viewer, long lastReadId) {
+        jdbc.sql("""
+                INSERT INTO market_notice_read(viewer, last_read_id) VALUES (:viewer, :lastReadId)
+                ON DUPLICATE KEY UPDATE last_read_id = GREATEST(last_read_id, VALUES(last_read_id))
+                """).param("viewer", viewer).param("lastReadId", lastReadId).update();
     }
 }

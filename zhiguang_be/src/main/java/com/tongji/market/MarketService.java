@@ -246,9 +246,48 @@ public class MarketService {
 
     public record ListingStatusView(String id, String postId, String status, LocalDateTime updatedAt) {}
     public record ApplicationRules(boolean available, long minPriceFen, long maxPriceFen) {}
+    public record NoticePage(List<MarketRepository.Notice> items, long total, long unreadCount,
+                             String lastReadId, int page, int size) {}
+    public record NoticeStatus(long unreadCount, String lastReadId) {}
 
     List<MarketRepository.Notice> nextNotice(long viewer, long after) {
         return repository.nextNotice(viewer, Math.max(after, 0));
+    }
+
+    /** 消息中心：倒序分页 + 总条数 + 未读数 + 已读位置。 */
+    NoticePage notices(long viewer, int page, int size) {
+        int safeSize = Math.min(Math.max(size, 1), 50);
+        int safePage = Math.max(page, 1);
+        long offset = (long) (safePage - 1) * safeSize;
+        return new NoticePage(
+                repository.listNotices(viewer, offset, safeSize),
+                repository.countNotices(viewer),
+                repository.countUnreadNotices(viewer),
+                Long.toString(repository.noticeLastReadId(viewer)),
+                safePage,
+                safeSize);
+    }
+
+    NoticeStatus noticeStatus(long viewer) {
+        return new NoticeStatus(repository.countUnreadNotices(viewer),
+                Long.toString(repository.noticeLastReadId(viewer)));
+    }
+
+    /** 推进已读位置；null 表示全部标记为已读（取当前最新一条的 id）。 */
+    NoticeStatus markNoticesRead(long viewer, Long lastReadId) {
+        long target = lastReadId == null ? latestNoticeId(viewer) : Math.max(lastReadId, 0);
+        if (target > 0) repository.markNoticesRead(viewer, target);
+        return noticeStatus(viewer);
+    }
+
+    private long latestNoticeId(long viewer) {
+        List<MarketRepository.Notice> latest = repository.listNotices(viewer, 0, 1);
+        if (latest.isEmpty()) return 0;
+        try {
+            return Long.parseLong(latest.get(0).id());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     public ApplicationRules applicationRules() {

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import UserBadge from "@/components/common/UserBadge";
-import { ChatBubbleIcon, GitHubIcon } from "@/components/icons/Icon";
+import { ApiIcon, ChatBubbleIcon, GitHubIcon } from "@/components/icons/Icon";
 import styles from "./MainHeader.module.css";
 
 export type HeaderTab = {
@@ -63,6 +63,16 @@ const MainHeader = ({ headline, subtitle, tabs, filters, rightSlot, children, us
             title="知光 · GitHub"
           >
             <GitHubIcon width={20} height={20} aria-hidden="true" />
+          </a>
+          <a
+            className="header-chip header-chip--icon"
+            href="/swagger-ui/index.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="在新标签页打开 API 接口文档"
+            title="API 接口文档（Swagger UI）"
+          >
+            <ApiIcon width={20} height={20} aria-hidden="true" />
           </a>
           <Link
             className="header-chip header-chip--icon"

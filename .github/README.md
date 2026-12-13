@@ -40,6 +40,54 @@
 | `ci-pr-gate.yml`（CI/CD · PR Gate） | `pull_request` | PR 门禁：后端单元测试、前端类型检查+构建+单测、pipeline E2E。全绿是合并的前提之一 |
 | `cd-deploy.yml`（CI/CD · Zhiguang） | `push` 到 main（忽略文档路径）、手动 | **正式流水线**：ci-backend → ci-frontend → pipeline-backend → pipeline-e2e → **ai-gate** → cd-backend。AI Gate 从 Nacos 读模型配置、diff 本次提交、调大模型审查，REJECT 直接阻止部署 |
 
+**主流程只有 `cd-deploy.yml` 一条**——其余 16 条 workflow 都是独立触发的辅助工具（PR 门禁、AI 开发链路、文档生成、数据同步、评测），不在主流程上。
+
+### 主流程执行图（Runner 分工）
+
+绿色 = GitHub 托管 Runner（无状态 CI，不占内网服务器）；橙色 = 自托管 runner `chenmilin`（需要内网凭据/测试库/部署权限）。
+
+```mermaid
+flowchart LR
+    push(["push main / 手动触发"]):::trigger
+
+    subgraph HOSTED ["GitHub 托管 Runner"]
+        direction LR
+        cib["CI Backend · 单元测试<br/>mvn test + maven 缓存"]:::hosted
+        cif["CI Frontend · 类型检查构建单测<br/>npm ci + npm 缓存"]:::hosted
+    end
+
+    subgraph SELF ["自托管 runner · chenmilin"]
+        direction TB
+        gate["Gate · AI 审批<br/>diff + 大模型，REJECT 阻止上线"]:::self
+        pipe["Pipeline Backend · 交易全链路<br/>zhiguang_auth_test"]:::self
+        e2e["Pipeline E2E · 双角色交易闭环"]:::self
+        cdb["CD Backend · 容器发布<br/>部署到内网服务器"]:::self
+        cdf["CD Frontend · 静态发布"]:::self
+        cdv["CD Verify · 线上巡检"]:::self
+    end
+
+    push --> cib
+    push --> cif
+    cib --> gate
+    cif --> gate
+    cif --> pipe
+    cib --> pipe
+    gate --> cdb
+    pipe --> e2e
+    e2e --> cdb
+    e2e --> cdf
+    gate --> cdf
+    cdb --> cdv
+    cdf --> cdv
+    cdv --> done(["部署完成 / 按需 Benchmark"]):::trigger
+
+    classDef trigger fill:#e8eaf6,stroke:#3f51b5
+    classDef hosted fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    classDef self fill:#fff3e0,stroke:#ef6c00,color:#e65100
+```
+
+依赖关系（`needs`）已经设计了并行：`ai-gate` 与 `pipeline-backend` 可同时跑、`cd-backend` 与 `cd-frontend` 可同时跑。当前实际串行的原因是**自托管 runner 只有一个**，四个内网 job 在排队——再加一个 runner 即可解锁。
+
 部署目标：后端部署到内网服务器（100.83.242.114），前端另行发布。
 
 ---

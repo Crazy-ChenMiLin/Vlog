@@ -14,10 +14,14 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/comments")
+@Tag(name = "评论 · 帖子评论", description = "帖子评论的创建与按帖子分页查询")
 @Validated
 @RequiredArgsConstructor
 public class CommentController {
@@ -26,6 +30,7 @@ public class CommentController {
     private final JwtService jwtService;
     private final com.tongji.agent.service.AgentTriggerService agentTriggerService;
 
+    @Operation(summary = "发表评论", description = "需 Bearer 令牌；postId 需为合法数字，评论提交成功后触发 Agent 处理，成功返回 204。")
     @PostMapping
     public ResponseEntity<Void> create(@Valid @RequestBody CreateCommentRequest request,
                                        @AuthenticationPrincipal Jwt jwt) {
@@ -42,6 +47,7 @@ public class CommentController {
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(summary = "分页查询帖子评论", description = "公开接口；按 postId 分页返回评论，page 从 1 开始，size 默认 20。")
     @GetMapping
     public List<CommentResponse> list(@RequestParam("postId") long postId,
                                 @RequestParam(value = "page", defaultValue = "1") int page,

@@ -1,4 +1,4 @@
-﻿# zhiguang 项目开发规范（AI 编码必读）
+# zhiguang 项目开发规范（AI 编码必读）
 
 > 适用范围：`zhiguang_be`（Spring Boot 后端）与 `zhiguang_fe`（前端）。
 > 开发新模块、修改现有模块、新增或修改 HTTP 接口时，必须遵守本文件。
@@ -48,48 +48,112 @@ com.tongji.<module>/
 6. **包名全小写**，无下划线、无大写、无数字后缀。
 7. **复用优先**：限流、缓存、工具类先找 `common` / `limit` / `cache` 包，能复用不重写；
    新的跨模块公共能力沉到 `common`。
+8. **OpenAPI 注解必写**：每个 Controller 类必须加 `@Tag`，每个映射方法（`@GetMapping` /
+   `@PostMapping` / `@PutMapping` / `@DeleteMapping` / `@PatchMapping`）必须加 `@Operation`。
+   否则 `/v3/api-docs` 与站点顶部 `<>` 入口打开的 Swagger UI 会退化成 `xxx-controller` 自动分组、说明为空。
+   具体要求见第三节「OpenAPI 注解」小节。
 
-## 三、接口文档（完成后必须写，不是可选项）
+## 三、接口文档（契约自动生成，人只写契约表达不了的知识）
 
-**新增或修改任何 HTTP 接口后，必须同步更新两处文档：**
+**分三层，各管一件事，严禁互相抄：**
 
-| 文档 | 路径 | 定位 |
+| 层级 | 载体 | 谁产出 | 内容 |
+| --- | --- | --- | --- |
+| ① 契约 | `/v3/api-docs`、Swagger UI、`openapi.json` | **注解自动生成** | 路径、方法、参数、请求/响应字段、校验约束、鉴权、分组、一句话说明 |
+| ② 模块说明 | `docs/API interface/模块说明_<模块>.md`（前后端各一份） | 人手写 | 错误码矩阵、限流/配额、状态机与时序、服务端内部行为、配置项、curl 示例、坑 |
+| ③ 决策记录 | `docs/architecture design/<主题>.md` | 人手写 | 为什么这么设计、放弃了什么、遗留问题 |
+
+决策背景与取舍见 `zhiguang_be/docs/architecture design/接口文档策略.md`。
+
+### 3.1 契约：注解就是文档（唯一真相来源）
+
+`/v3/api-docs` 由 springdoc 反射 Controller 生成，站点顶部 `<>` 入口（`/swagger-ui/index.html`）与
+`docs/API interface/openapi.json` 直接渲染它。注解负责「路径、参数、Schema、分组、一句话说明」，
+模块说明负责「错误码语义、服务端行为、curl 示例」，两者不可互相替代。
+
+| 位置 | 注解 | 要求 |
 | --- | --- | --- |
-| 后端（契约源头） | `zhiguang_be/docs/API interface/API接口文档_<模块名>.md` | 完整契约：路径、鉴权、字段、校验规则、全部错误码、服务端行为、curl 示例 |
-| 前端（对接视角） | `zhiguang_fe/docs/API interface/API接口文档_<模块名>.md` | 前端怎么用：字段映射、校验规则镜像、错误处理与提示文案、联调注意事项 |
+| Controller 类 | `@Tag(name = "中文分组", description = "一句话职责")` | 分组名必须是中文业务语义（如「市集 · 商品与订单」），禁止留 `xxx-controller` 自动名 |
+| 每个映射方法 | `@Operation(summary = "动词短句 ≤20 字", description = "鉴权要求 + 关键业务规则")` | 内部接口以「内部 · 」开头，评测接口以「评测 · 」开头 |
+| 出参 / 入参 DTO 字段（可选） | `@Schema(description = "…")` | 字段含义不直观时补 |
 
-规则：
+```java
+@Tag(name = "市集 · 商品与订单", description = "商品申请、下单、订单状态流转")
+@RestController
+@RequestMapping("/api/v1/market")
+public class MarketController {
 
-1. **后端文档是唯一契约源头**。前端文档头部标注契约出处，内容冲突时以后端为准。
-2. **只写增量**：新模块新建 `<模块名>` 文件；已有模块改接口，在对应文件追加/修改小节，不整篇重写。
-3. **格式沿用现有文档**：方法与路径 → 请求体 JSON → 响应体 JSON → 字段含义 → 可能错误 → curl 示例。
-4. 错误响应体统一为 `{"code": "<错误码或状态码>", "message": "<提示>"}`（见 `GlobalExceptionHandler`）。
-
-### 后端文档单接口模板
-
-```markdown
-## <接口名>
-
-- 方法与路径：`POST /api/v1/<模块>/...`
-- 鉴权：需要 Bearer 令牌 / 公开
-- 请求体（JSON）：
-- 响应体（JSON，200）：
-- 字段含义：
-- 可能错误：
-- 示例：（curl）
+    @Operation(summary = "创建商品申请", description = "需登录；同一商品重复申请会复用未完成记录")
+    @PostMapping("/applications")
+    public MarketApplicationResponse apply(...) { ... }
+}
 ```
 
-### 前端文档单接口模板
+- 契约快照由 `.github/workflows/docs-api.yml` 每日抓取，自动更新
+  `zhiguang_be/docs/API interface/openapi.json`、`自动生成_API接口总览.md` 与
+  `zhiguang_fe/public/openapi.json`；**这三份文件由流水线生成，禁止手工编辑**。
+- 页面入口、配置项与已知限制见 `zhiguang_be/docs/API interface/API文档页面说明.md`。
+- 前端入口只有顶部栏的 `<>` 图标（`MainHeader`，原生 `<a>` 打开 `/swagger-ui/index.html`），不另做
+  React 文档页；静态文件不要放 `/api-docs/` 下——会被 Vite 的 `/api` 代理前缀吞掉。
+
+### 3.2 模块说明：只写契约表达不了的内容
+
+**禁止**在模块说明里重复：接口列表、请求体/响应体 JSON、逐字段含义表——这些 Swagger 里实时可查，抄一份必然漂移。
+
+**必须**写：错误码矩阵（HTTP + code + 场景 + 前端建议处理）、限流/配额、状态机与时序、幂等与一致性窗口、服务端内部行为（如 GitHub issue 正文格式、label 映射）、配置项（Nacos / 环境变量）、2~3 个关键流程 curl、踩过的坑。
+
+后端模板（`docs/API interface/模块说明_<模块>.md`）：
 
 ```markdown
-## <接口名>
+# <模块> 模块说明
 
-- 契约源头：zhiguang_be/docs/API interface/API接口文档_<模块名>.md#<接口小节>
-- 调用方式：（请求头、请求体构造）
-- 前端校验镜像：（提交前本地校验规则，与后端一致）
-- 错误处理：（每个错误码对应的 UI 行为/提示文案）
-- 联调注意：（幂等、时序、边界）
+> 接口契约由注解自动生成，实时页面：Swagger UI `/swagger-ui/index.html`；原始契约：`docs/API interface/openapi.json`。
+> 本文件只记录契约表达不了的内容：错误码、限流、状态机、服务端行为、配置项、示例与坑。
+
+## 一、鉴权与限流
+## 二、错误码
+| HTTP | code | 触发场景 | 前端建议处理 |
+## 三、状态机 / 时序
+## 四、契约外的业务规则
+## 五、服务端配置项
+## 六、示例（curl）
+## 七、注意事项与坑
+## 变更记录
 ```
+
+前端模板（`docs/API interface/模块说明_<模块>.md`）：
+
+```markdown
+# <模块> 模块说明（前端对接视角）
+
+> 契约源头：Swagger UI `/swagger-ui/index.html` 与 `openapi.json`（由后端注解自动生成，不要手抄字段）。
+> 本文件只记录前端怎么调、错了怎么提示、联调要注意什么。
+
+## 一、调用入口
+## 二、错误码 → UI 行为
+## 三、提交前本地校验
+## 四、时序、幂等与边界
+## 五、联调坑
+## 变更记录
+```
+
+按实际内容裁剪小节，没有内容的小节直接删掉，不要留空标题。
+
+### 3.3 公共约定与快照
+
+- 跨模块约定（鉴权头、统一错误体、分页、时间/ID 格式、幂等）：`zhiguang_be/docs/API interface/公共约定.md`。
+- 错误响应体统一为 `{"code": "<错误码或状态码>", "message": "<提示>"}`（见 `GlobalExceptionHandler`）。
+- 页面与入口说明：`zhiguang_be/docs/API interface/API文档页面说明.md`。
+
+### 3.4 什么变更该动哪一层
+
+| 变更 | ① 注解 | ② 模块说明 | ③ ADR |
+| --- | --- | --- | --- |
+| 新增接口 / 改路由 / 改字段 | ✅ 必改 | 有新的错误码或时序才增量 | — |
+| 改校验规则 | ✅ 用 Bean Validation，别写死在 Service | 规则有业务语义（默认值、空串语义、单位）时补一句 | — |
+| 新增错误码 | ✅ 可选 `@ApiResponse` | ✅ 进错误码表 | — |
+| 改跨接口流程 / 一致性 / 缓存策略 | — | ✅ 状态机与时序 | — |
+| 引入新的架构取舍 | — | — | ✅ |
 
 ## 四、完成定义（DoD）
 
@@ -98,4 +162,6 @@ com.tongji.<module>/
 1. 包结构符合第一节模板，命名符合第二节规则；
 2. 分层干净：Controller 无业务逻辑、无跨层调用、无数据库对象泄露；
 3. `mvn compile` 通过；
-4. 第三节的 **两处 API 文档均已更新**（缺一不算完成）。
+4. **契约完整**：所在 Controller 有 `@Tag`、每个映射方法有 `@Operation`，部署后 `/v3/api-docs` 能查到对应中文分组与说明（见 3.1）；漏标注解等于没写文档；
+5. **知识增量**：涉及新错误码、新状态流转、新配置项或跨接口时序时，`模块说明_<模块>.md` 已补对应小节（见 3.2）；纯字段调整不用动模块说明；
+6. **取舍留痕**：有架构层面的取舍时，`docs/architecture design/` 下补一份决策记录（见 3.4）。

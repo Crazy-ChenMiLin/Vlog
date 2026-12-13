@@ -31,6 +31,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import reactor.core.publisher.Flux;
 
 import java.util.function.LongFunction;
@@ -39,6 +43,7 @@ import java.util.function.LongFunction;
 @RequestMapping("/api/v1/knowposts")
 @Validated
 @RequiredArgsConstructor
+@Tag(name = "知文 · RAG 问答", description = "知文检索增强问答、检索调试与向量索引重建接口")
 public class KnowPostRagController {
 
     private final RagIndexService indexService;
@@ -52,6 +57,7 @@ public class KnowPostRagController {
     /**
      * 单篇知文 RAG 问答，保持默认 SSE message 以兼容现有前端。
      */
+    @Operation(summary = "单篇知文问答流", description = "需登录且具备 VIP 权限，付费知文需已购买；以 SSE 流式返回。")
     @GetMapping(value = "/{id}/qa/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public ResponseEntity<Flux<String>> qaStream(
             @PathVariable("id") @Positive long id,
@@ -65,6 +71,7 @@ public class KnowPostRagController {
     /**
      * 全知识库 RAG 问答，不限制具体知文。
      */
+    @Operation(summary = "全库问答流", description = "需登录且具备 VIP 权限；不限定具体知文，以 SSE 流式返回。")
     @GetMapping(value = "/qa/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public ResponseEntity<Flux<String>> globalQaStream(
             @RequestParam("question") @NotBlank @Size(max = 500) String question,
@@ -74,6 +81,7 @@ public class KnowPostRagController {
         return streamForVip(jwt, null, buyerId -> ragQueryService.streamGlobalAnswerFlux(question.trim(), topK, evalRunId, buyerId));
     }
 
+    @Operation(summary = "多轮对话问答流", description = "需登录且具备 VIP 权限；经限流后以 SSE 返回，触发限流时推送 error 事件。")
     @PostMapping(value = "/qa/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public ResponseEntity<Flux<ServerSentEvent<String>>> chatStream(
             @Valid @RequestBody RagChatStreamRequest request,
@@ -129,6 +137,7 @@ public class KnowPostRagController {
         ).doFinally(signal -> rateLimiter.release());
     }
 
+    @Operation(summary = "单篇知文检索调试", description = "无需登录即可调用，付费知文需已购买；返回检索命中的调试片段。")
     @GetMapping("/{id}/qa/debug")
     public RagRetrievalDebugDTO qaDebug(
             @PathVariable("id") @Positive long id,
@@ -143,6 +152,7 @@ public class KnowPostRagController {
         return ragDebugService.debugPostRetrieval(id, question.trim(), topK);
     }
 
+    @Operation(summary = "全库检索调试", description = "公开接口，无需登录；返回全库检索命中的调试片段。")
     @GetMapping("/qa/debug")
     public RagRetrievalDebugDTO globalQaDebug(
             @RequestParam("question") @NotBlank @Size(max = 500) String question,
@@ -153,6 +163,7 @@ public class KnowPostRagController {
     /**
      * 手动触发单篇索引重建（返回重建的切片数）。
      */
+    @Operation(summary = "重建单篇知文索引", description = "手动触发指定知文的分片索引重建，返回本次重建的切片数。")
     @PostMapping("/{id}/rag/reindex")
     public int reindex(@PathVariable("id") @Positive long id) {
         return indexService.reindexSinglePost(id);

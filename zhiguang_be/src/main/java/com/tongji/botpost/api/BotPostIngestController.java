@@ -10,6 +10,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /**
  * 资讯入库内部接口。
  * <p>
@@ -19,10 +22,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/internal/botpost")
 @RequiredArgsConstructor
+@Tag(name = "内部 · 资讯入库", description = "采集器写入抓取资讯的内部接口，由内部令牌鉴权")
 public class BotPostIngestController {
 
     private final BotPostIngestService botPostIngestService;
 
+    @Operation(summary = "批量写入抓取资讯", description = "由 X-Agent-Internal-Token 内部令牌鉴权；按 (channel, messageId) 去重，重复条目直接跳过。")
     @PostMapping("/ingest")
     public BotPostIngestResponse ingest(@Valid @RequestBody BotPostIngestRequest request) {
         return botPostIngestService.ingest(request);

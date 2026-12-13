@@ -537,7 +537,7 @@ const HomePage = () => {
                   className={`${styles.tabButton} ${tab === "posts" ? styles.tabButtonActive : ""}`}
                   onClick={() => switchTab("posts")}
                 >
-                  精选知文
+                  原创文章
                 </button>
                 <button
                   type="button"

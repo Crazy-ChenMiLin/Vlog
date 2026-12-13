@@ -20,6 +20,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import java.util.List;
 
 /**
@@ -35,6 +38,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/api/v1/auth/oauth")
+@Tag(name = "认证 · 第三方登录", description = "按配置动态暴露第三方渠道列表、授权页地址与回调换令牌")
 @RequiredArgsConstructor
 public class OAuthController {
 
@@ -44,6 +48,7 @@ public class OAuthController {
     /**
      * 列出当前可用的第三方登录方式。
      */
+    @Operation(summary = "列出可用登录渠道", description = "公开接口；返回 auth.oauth.providers 中已启用的渠道列表，前端据此渲染登录按钮。")
     @GetMapping("/providers")
     public OAuthProvidersResponse providers() {
         List<OAuthProviderView> providers = oauthChannelRegistry.all().stream()
@@ -55,6 +60,7 @@ public class OAuthController {
     /**
      * 获取指定渠道的授权页地址。
      */
+    @Operation(summary = "获取指定渠道授权地址", description = "公开接口；provider 需为已启用渠道的 key，返回可直接跳转的授权页 URL。")
     @GetMapping("/{provider}/login-url")
     public OAuthLoginUrlResponse loginUrl(@PathVariable String provider) {
         return new OAuthLoginUrlResponse(10001, "需要授权", authService.getOAuthLoginUrl(provider));
@@ -63,6 +69,7 @@ public class OAuthController {
     /**
      * 授权回调：用 code 换本地令牌。
      */
+    @Operation(summary = "用授权码完成登录", description = "公开接口；code 必填，state 透传给渠道校验，成功后返回与密码登录一致的令牌对。")
     @GetMapping("/{provider}/callback")
     public AuthResponse callback(@PathVariable String provider,
                                  @RequestParam(required = false) String code,

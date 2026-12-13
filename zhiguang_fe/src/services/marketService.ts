@@ -5,6 +5,8 @@ import type {
   ApplyForSale,
   MarketListing,
   MarketNotice,
+  MarketNoticePage,
+  MarketNoticeStatus,
   MarketOrder,
   MyApplicationsPage,
   MyOrdersPage,
@@ -19,6 +21,15 @@ export const marketService = {
     apiFetch<ApplicationRules>("/api/v1/market/application-rules", { signal }),
   nextNotice: (after: string, signal: AbortSignal) =>
     apiFetch<MarketNotice[]>(`/api/v1/market/notices?after=${encodeURIComponent(after)}`, { signal }),
+  noticesPage: (page = 1, size = 20, signal?: AbortSignal) =>
+    apiFetch<MarketNoticePage>(`/api/v1/market/notices/page?page=${page}&size=${size}`, { signal }),
+  noticeStatus: (signal?: AbortSignal) =>
+    apiFetch<MarketNoticeStatus>("/api/v1/market/notices/status", { signal }),
+  markNoticesRead: (lastReadId?: string) =>
+    apiFetch<MarketNoticeStatus>("/api/v1/market/notices/read", {
+      method: "POST",
+      body: lastReadId ? { lastReadId } : {}
+    }),
   apply: (postId: string, body: ApplyForSale) =>
     apiFetch<ApplicationLine>(`/api/v1/knowposts/${postId}/apply-lines`, {
       method: "POST",

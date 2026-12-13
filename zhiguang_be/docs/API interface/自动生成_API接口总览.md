@@ -1,21 +1,185 @@
-# OpenAPI definition 接口文档
+# 知光知识社区 API 接口文档
 
 > 本文件由 `Docs · API` 流水线自动生成，请勿手工编辑。
 
-- 版本：`v0`
+- 版本：`v1`
+- 说明：知光知识社区（zhiguang）后端 HTTP 接口契约，由 springdoc 从 Controller 自动生成。  - 鉴权：除登录、公开 Feed 等少数接口外，均需在请求头携带 `Authorization: Bearer <accessToken>`；   点击右上角 Authorize 填入令牌后，Try it out 会自动附带。 - 错误响应：统一为 `{"code": "<错误
 - 服务地址：http://127.0.0.1:18080
-- 生成时间：2026-12-12 18:10:20 UTC
+- 生成时间：2026-12-13 05:15:30 UTC
 
 共 **74** 个路径，**71** 个数据模型。
 
-## admin-product-controller
+## GEO · 内容输出
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `GET` | `/api/v1/admin/products` | — |
-| `DELETE` | `/api/v1/admin/products/{id}` | — |
+| `GET` | `/api/v1/geo/llms.txt` | 输出 llms.txt 站点目录 |
+| `GET` | `/api/v1/geo/posts/{id}.md` | 输出知文 Markdown 原文 |
+| `GET` | `/api/v1/geo/render/post/{id}` | 输出爬虫直出 HTML |
+| `GET` | `/api/v1/geo/sitemap.xml` | 输出站点地图 XML |
+| `GET` | `/llms.txt` | 输出 llms.txt 站点目录 |
+| `GET` | `/sitemap.xml` | 输出站点地图 XML |
+
+### GET /api/v1/geo/llms.txt
+
+输出 llms.txt 站点目录
+
+公开访问、无需鉴权；按 llmstxt.org 规范输出站点导航与最新公开知文，响应缓存 5 分钟。
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/geo/posts/{id}.md
+
+输出知文 Markdown 原文
+
+公开访问、无需鉴权；非公开知文返回 404，付费未解锁仅输出摘要与获取提示。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/geo/render/post/{id}
+
+输出爬虫直出 HTML
+
+公开访问、无需鉴权；服务端渲染语义化 HTML 并内嵌 TechArticle JSON-LD，响应缓存 5 分钟。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/geo/sitemap.xml
+
+输出站点地图 XML
+
+公开访问、无需鉴权；仅收录已公开发布的知文，响应缓存 5 分钟。
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /llms.txt
+
+输出 llms.txt 站点目录
+
+公开访问、无需鉴权；按 llmstxt.org 规范输出站点导航与最新公开知文，响应缓存 5 分钟。
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /sitemap.xml
+
+输出站点地图 XML
+
+公开访问、无需鉴权；仅收录已公开发布的知文，响应缓存 5 分钟。
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 内部 · Agent 帖子读取
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/internal/agent/posts/{id}` | 读取知文详情 |
+
+### GET /api/internal/agent/posts/{id}
+
+读取知文详情
+
+需 X-Agent-Internal-Token 内部令牌；付费知文仅返回简介，帖子不存在返回 400。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 内部 · 资讯入库
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `POST` | `/api/internal/botpost/ingest` | 批量写入抓取资讯 |
+
+### POST /api/internal/botpost/ingest
+
+批量写入抓取资讯
+
+由 X-Agent-Internal-Token 内部令牌鉴权；按 (channel, messageId) 去重，重复条目直接跳过。
+
+**请求体**：`BotPostIngestRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 反馈 · 站内反馈
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `POST` | `/api/v1/feedback/issues` | 提交站内反馈 |
+
+### POST /api/v1/feedback/issues
+
+提交站内反馈
+
+需登录；服务层按用户限流，直接创建 GitHub issue，超限时返回错误提示。
+
+**请求体**：`FeedbackCreateRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 后台 · 商品管理
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/v1/admin/products` | 分页查询知文商品 |
+| `DELETE` | `/api/v1/admin/products/{id}` | 删除知文商品 |
 
 ### GET /api/v1/admin/products
+
+分页查询知文商品
+
+仅管理员可访问；page 从 1 开始，size 上限 50，keyword 可选模糊过滤。
 
 **参数**
 
@@ -33,25 +197,9 @@
 
 ### DELETE /api/v1/admin/products/{id}
 
-**参数**
+删除知文商品
 
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | path | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## agent-internal-post-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `GET` | `/api/internal/agent/posts/{id}` | — |
-
-### GET /api/internal/agent/posts/{id}
+仅管理员可访问；执行软删除，商品不存在或已删除返回 400。
 
 **参数**
 
@@ -65,21 +213,19 @@
 | --- | --- | --- |
 | 200 | OK | — |
 
-## auth-controller
+## 存储 · 预签名直传
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `POST` | `/api/v1/auth/login` | — |
-| `POST` | `/api/v1/auth/logout` | — |
-| `GET` | `/api/v1/auth/me` | — |
-| `POST` | `/api/v1/auth/password/reset` | — |
-| `POST` | `/api/v1/auth/register` | — |
-| `POST` | `/api/v1/auth/send-code` | — |
-| `POST` | `/api/v1/auth/token/refresh` | — |
+| `POST` | `/api/v1/storage/presign` | 生成直传预签名 URL |
 
-### POST /api/v1/auth/login
+### POST /api/v1/storage/presign
 
-**请求体**：`LoginRequest`
+生成直传预签名 URL
+
+需登录；postId 必须属于当前用户且未删除，scene 决定对象路径与 Content-Type，URL 有效期 10 分钟。
+
+**请求体**：`StoragePresignRequest`
 
 **响应**
 
@@ -87,655 +233,28 @@
 | --- | --- | --- |
 | 200 | OK | — |
 
-### POST /api/v1/auth/logout
-
-**请求体**：`LogoutRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/auth/me
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/auth/password/reset
-
-**请求体**：`PasswordResetRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/auth/register
-
-**请求体**：`RegisterRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/auth/send-code
-
-**请求体**：`SendCodeRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/auth/token/refresh
-
-**请求体**：`TokenRefreshRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## benchmark-controller
+## 市集 · 商品与订单
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `POST` | `/api/internal/rag-benchmark/single-case` | — |
-
-### POST /api/internal/rag-benchmark/single-case
-
-**请求体**：`BenchmarkSingleCaseRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## bot-post-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `GET` | `/api/v1/botposts/channels` | — |
-| `GET` | `/api/v1/botposts/feed` | — |
-
-### GET /api/v1/botposts/channels
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/botposts/feed
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `page` | query | 否 |  |
-| `size` | query | 否 |  |
-| `channel` | query | 否 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## bot-post-ingest-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `POST` | `/api/internal/botpost/ingest` | — |
-
-### POST /api/internal/botpost/ingest
-
-**请求体**：`BotPostIngestRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## campus-o-auth-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `GET` | `/api/v1/auth/campus/callback` | — |
-| `GET` | `/api/v1/auth/campus/login-url` | — |
-
-### GET /api/v1/auth/campus/callback
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | query | 是 |  |
-| `state` | query | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/auth/campus/login-url
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## comment-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `GET` | `/api/v1/comments` | — |
-| `POST` | `/api/v1/comments` | — |
-
-### GET /api/v1/comments
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `postId` | query | 是 |  |
-| `page` | query | 否 |  |
-| `size` | query | 否 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/comments
-
-**请求体**：`CreateCommentRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## counter-read-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `GET` | `/api/v1/counter/{etype}/{eid}` | — |
-
-### GET /api/v1/counter/{etype}/{eid}
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `etype` | path | 是 |  |
-| `eid` | path | 是 |  |
-| `metrics` | query | 否 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## counter-write-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `POST` | `/api/v1/action/fav` | — |
-| `POST` | `/api/v1/action/like` | — |
-| `POST` | `/api/v1/action/unfav` | — |
-| `POST` | `/api/v1/action/unlike` | — |
-
-### POST /api/v1/action/fav
-
-**请求体**：`CounterWriteRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/action/like
-
-**请求体**：`CounterWriteRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/action/unfav
-
-**请求体**：`CounterWriteRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/action/unlike
-
-**请求体**：`CounterWriteRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## feedback-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `POST` | `/api/v1/feedback/issues` | — |
-
-### POST /api/v1/feedback/issues
-
-**请求体**：`FeedbackCreateRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## geo-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `GET` | `/api/v1/geo/llms.txt` | — |
-| `GET` | `/api/v1/geo/posts/{id}.md` | — |
-| `GET` | `/api/v1/geo/render/post/{id}` | — |
-| `GET` | `/api/v1/geo/sitemap.xml` | — |
-| `GET` | `/llms.txt` | — |
-| `GET` | `/sitemap.xml` | — |
-
-### GET /api/v1/geo/llms.txt
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/geo/posts/{id}.md
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | path | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/geo/render/post/{id}
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | path | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/geo/sitemap.xml
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /llms.txt
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /sitemap.xml
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## git-hub-o-auth-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `GET` | `/api/v1/auth/github/callback` | — |
-| `GET` | `/api/v1/auth/github/login-url` | — |
-
-### GET /api/v1/auth/github/callback
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | query | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/auth/github/login-url
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## know-post-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `GET` | `/api/v1/knowposts/detail/{id}` | — |
-| `POST` | `/api/v1/knowposts/drafts` | — |
-| `GET` | `/api/v1/knowposts/feed` | — |
-| `GET` | `/api/v1/knowposts/mine` | — |
-| `PATCH` | `/api/v1/knowposts/{id}` | — |
-| `DELETE` | `/api/v1/knowposts/{id}` | — |
-| `POST` | `/api/v1/knowposts/{id}/content/confirm` | — |
-| `POST` | `/api/v1/knowposts/{id}/publish` | — |
-| `PATCH` | `/api/v1/knowposts/{id}/top` | — |
-| `PATCH` | `/api/v1/knowposts/{id}/visibility` | — |
-
-### GET /api/v1/knowposts/detail/{id}
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | path | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/knowposts/drafts
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/knowposts/feed
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `page` | query | 否 |  |
-| `size` | query | 否 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/knowposts/mine
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `page` | query | 否 |  |
-| `size` | query | 否 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### PATCH /api/v1/knowposts/{id}
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | path | 是 |  |
-
-**请求体**：`KnowPostPatchRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### DELETE /api/v1/knowposts/{id}
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | path | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/knowposts/{id}/content/confirm
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | path | 是 |  |
-
-**请求体**：`KnowPostContentConfirmRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/knowposts/{id}/publish
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | path | 是 |  |
-
-**请求体**：`MarketApplyRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### PATCH /api/v1/knowposts/{id}/top
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | path | 是 |  |
-
-**请求体**：`KnowPostTopPatchRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### PATCH /api/v1/knowposts/{id}/visibility
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | path | 是 |  |
-
-**请求体**：`KnowPostVisibilityPatchRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## know-post-rag-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `POST` | `/api/v1/knowposts/qa/chat/stream` | — |
-| `GET` | `/api/v1/knowposts/qa/debug` | — |
-| `GET` | `/api/v1/knowposts/qa/stream` | — |
-| `GET` | `/api/v1/knowposts/{id}/qa/debug` | — |
-| `GET` | `/api/v1/knowposts/{id}/qa/stream` | — |
-| `POST` | `/api/v1/knowposts/{id}/rag/reindex` | — |
-
-### POST /api/v1/knowposts/qa/chat/stream
-
-**请求体**：`RagChatStreamRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/knowposts/qa/debug
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `question` | query | 是 |  |
-| `topK` | query | 否 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/knowposts/qa/stream
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `question` | query | 是 |  |
-| `topK` | query | 否 |  |
-| `evalRunId` | query | 否 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/knowposts/{id}/qa/debug
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | path | 是 |  |
-| `question` | query | 是 |  |
-| `topK` | query | 否 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/knowposts/{id}/qa/stream
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | path | 是 |  |
-| `question` | query | 是 |  |
-| `topK` | query | 否 |  |
-| `evalRunId` | query | 否 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/knowposts/{id}/rag/reindex
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | path | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## market-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `POST` | `/api/v1/knowposts/{postId}/apply-lines` | — |
-| `GET` | `/api/v1/market/application-rules` | — |
-| `POST` | `/api/v1/market/listings/{listingId}/order-lines` | — |
-| `PATCH` | `/api/v1/market/listings/{listingId}/status` | — |
-| `GET` | `/api/v1/market/my-applications` | — |
-| `GET` | `/api/v1/market/my-applications/pending-count` | — |
-| `GET` | `/api/v1/market/my-orders` | — |
-| `GET` | `/api/v1/market/my-works` | — |
-| `GET` | `/api/v1/market/notices` | — |
-| `GET` | `/api/v1/market/order-lines/{orderNo}` | — |
-| `POST` | `/api/v1/market/order-lines/{orderNo}/refresh` | — |
-| `POST` | `/api/v1/webhooks/approval-gateway` | — |
+| `POST` | `/api/v1/knowposts/{postId}/apply-lines` | 提交商品上架申请 |
+| `GET` | `/api/v1/market/application-rules` | 获取市集申请规则 |
+| `POST` | `/api/v1/market/listings/{listingId}/order-lines` | 创建商品订单 |
+| `PATCH` | `/api/v1/market/listings/{listingId}/status` | 切换商品上下架 |
+| `GET` | `/api/v1/market/my-applications` | 分页查询我的申请 |
+| `GET` | `/api/v1/market/my-applications/pending-count` | 统计待处理申请数 |
+| `GET` | `/api/v1/market/my-orders` | 分页查询我的订单 |
+| `GET` | `/api/v1/market/my-works` | 查询我的市集作品 |
+| `GET` | `/api/v1/market/notices` | 轮询市集公告 |
+| `GET` | `/api/v1/market/order-lines/{orderNo}` | 查询订单详情 |
+| `POST` | `/api/v1/market/order-lines/{orderNo}/refresh` | 刷新订单状态 |
+| `POST` | `/api/v1/webhooks/approval-gateway` | 接收审批网关回调 |
 
 ### POST /api/v1/knowposts/{postId}/apply-lines
+
+提交商品上架申请
+
+需登录；为指定知文提交上架市集的申请并返回申请视图。
 
 **参数**
 
@@ -753,6 +272,10 @@
 
 ### GET /api/v1/market/application-rules
 
+获取市集申请规则
+
+需登录访问，返回上架商品需遵循的申请规则说明。
+
 **响应**
 
 | 状态码 | 说明 | 类型 |
@@ -760,6 +283,10 @@
 | 200 | OK | — |
 
 ### POST /api/v1/market/listings/{listingId}/order-lines
+
+创建商品订单
+
+需登录；对指定商品下单并返回订单视图。
 
 **参数**
 
@@ -774,6 +301,10 @@
 | 200 | OK | — |
 
 ### PATCH /api/v1/market/listings/{listingId}/status
+
+切换商品上下架
+
+需登录；仅支持在 ON_SALE 与 OFF_SALE 之间切换。
 
 **参数**
 
@@ -790,6 +321,10 @@
 | 200 | OK | — |
 
 ### GET /api/v1/market/my-applications
+
+分页查询我的申请
+
+需登录；可按审批状态、上架状态与关键词筛选，默认第 1 页、每页 20 条。
 
 **参数**
 
@@ -809,6 +344,10 @@
 
 ### GET /api/v1/market/my-applications/pending-count
 
+统计待处理申请数
+
+需登录；返回本人待处理上架申请的条数。
+
 **响应**
 
 | 状态码 | 说明 | 类型 |
@@ -816,6 +355,10 @@
 | 200 | OK | — |
 
 ### GET /api/v1/market/my-orders
+
+分页查询我的订单
+
+需登录；可按订单状态与关键词筛选，默认第 1 页、每页 20 条。
 
 **参数**
 
@@ -834,6 +377,10 @@
 
 ### GET /api/v1/market/my-works
 
+查询我的市集作品
+
+需登录；不传 page/size 时返回数组，传分页参数时返回分页结果。
+
 **参数**
 
 | 名称 | 位置 | 必填 | 说明 |
@@ -849,6 +396,10 @@
 
 ### GET /api/v1/market/notices
 
+轮询市集公告
+
+需登录；按 after 游标增量返回公告，供前端轮询拉取。
+
 **参数**
 
 | 名称 | 位置 | 必填 | 说明 |
@@ -862,6 +413,10 @@
 | 200 | OK | — |
 
 ### GET /api/v1/market/order-lines/{orderNo}
+
+查询订单详情
+
+需登录；按订单号返回本人订单视图。
 
 **参数**
 
@@ -877,6 +432,10 @@
 
 ### POST /api/v1/market/order-lines/{orderNo}/refresh
 
+刷新订单状态
+
+需登录；按订单号重新拉取最新订单状态。
+
 **参数**
 
 | 名称 | 位置 | 必填 | 说明 |
@@ -890,6 +449,10 @@
 | 200 | OK | — |
 
 ### POST /api/v1/webhooks/approval-gateway
+
+接收审批网关回调
+
+公开回调；校验时间戳与签名请求头，重复回调按幂等处理。
 
 **参数**
 
@@ -906,188 +469,18 @@
 | --- | --- | --- |
 | 200 | OK | — |
 
-## o-auth-controller
+## 搜索 · 全文检索
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `GET` | `/api/v1/auth/oauth/providers` | — |
-| `GET` | `/api/v1/auth/oauth/{provider}/callback` | — |
-| `GET` | `/api/v1/auth/oauth/{provider}/login-url` | — |
-
-### GET /api/v1/auth/oauth/providers
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/auth/oauth/{provider}/callback
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `provider` | path | 是 |  |
-| `code` | query | 否 |  |
-| `state` | query | 否 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/auth/oauth/{provider}/login-url
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `provider` | path | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## profile-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `PATCH` | `/api/v1/profile` | — |
-| `POST` | `/api/v1/profile/avatar` | — |
-
-### PATCH /api/v1/profile
-
-**请求体**：`ProfilePatchRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/profile/avatar
-
-**请求体**：内联对象
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## relation-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `GET` | `/api/v1/relation/counter` | — |
-| `POST` | `/api/v1/relation/follow` | — |
-| `GET` | `/api/v1/relation/followers` | — |
-| `GET` | `/api/v1/relation/following` | — |
-| `GET` | `/api/v1/relation/status` | — |
-| `POST` | `/api/v1/relation/unfollow` | — |
-
-### GET /api/v1/relation/counter
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `userId` | query | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/relation/follow
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `toUserId` | query | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/relation/followers
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `userId` | query | 是 |  |
-| `limit` | query | 否 |  |
-| `offset` | query | 否 |  |
-| `cursor` | query | 否 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/relation/following
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `userId` | query | 是 |  |
-| `limit` | query | 否 |  |
-| `offset` | query | 否 |  |
-| `cursor` | query | 否 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### GET /api/v1/relation/status
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `toUserId` | query | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/relation/unfollow
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `toUserId` | query | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## search-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `GET` | `/api/v1/search` | — |
-| `GET` | `/api/v1/search/suggest` | — |
+| `GET` | `/api/v1/search` | 关键词检索知文 |
+| `GET` | `/api/v1/search/suggest` | 查询检索联想建议 |
 
 ### GET /api/v1/search
+
+关键词检索知文
+
+公开访问、无需鉴权；支持标签过滤与 Base64URL 游标分页，登录后按已解锁付费内容返回。
 
 **参数**
 
@@ -1106,6 +499,10 @@
 
 ### GET /api/v1/search/suggest
 
+查询检索联想建议
+
+公开访问、无需鉴权；基于 Completion Suggester 按前缀返回联想词，size 默认 10。
+
 **参数**
 
 | 名称 | 位置 | 必填 | 说明 |
@@ -1119,30 +516,18 @@
 | --- | --- | --- |
 | 200 | OK | — |
 
-## storage-controller
+## 支付 · 权益查询
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `POST` | `/api/v1/storage/presign` | — |
-
-### POST /api/v1/storage/presign
-
-**请求体**：`StoragePresignRequest`
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-## vibe-pay-controller
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `GET` | `/api/v1/payment/consult` | — |
-| `GET` | `/api/v1/payment/product` | — |
+| `GET` | `/api/v1/payment/consult` | 查询当前用户购买权益 |
+| `GET` | `/api/v1/payment/product` | 查询 Vibe 商品信息 |
 
 ### GET /api/v1/payment/consult
+
+查询当前用户购买权益
+
+需登录；按当前用户查询支付宝权益决策，待购买时附带购买链接或二维码。
 
 **响应**
 
@@ -1151,6 +536,926 @@
 | 200 | OK | — |
 
 ### GET /api/v1/payment/product
+
+查询 Vibe 商品信息
+
+需登录（access 令牌）；透传支付宝商品名称、能力状态与计费模式，支付未配置时返回 503。
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 用户关系 · 关注与粉丝
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/v1/relation/counter` | 查询用户维度计数 |
+| `POST` | `/api/v1/relation/follow` | 关注目标用户 |
+| `GET` | `/api/v1/relation/followers` | 分页查询粉丝列表 |
+| `GET` | `/api/v1/relation/following` | 分页查询关注列表 |
+| `GET` | `/api/v1/relation/status` | 查询关系三态 |
+| `POST` | `/api/v1/relation/unfollow` | 取消关注目标用户 |
+
+### GET /api/v1/relation/counter
+
+查询用户维度计数
+
+需 Bearer 令牌；返回关注/粉丝/发文/获赞/获藏计数，SDS 缺失或异常时自动重建，重建失败兜底返回 0。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `userId` | query | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/relation/follow
+
+关注目标用户
+
+需 Bearer 令牌；当前登录用户关注 toUserId，返回是否关注成功。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `toUserId` | query | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/relation/followers
+
+分页查询粉丝列表
+
+需 Bearer 令牌；limit 会被限制在 1~100，cursor 为空时按 offset 偏移分页。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `userId` | query | 是 |  |
+| `limit` | query | 否 |  |
+| `offset` | query | 否 |  |
+| `cursor` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/relation/following
+
+分页查询关注列表
+
+需 Bearer 令牌；limit 会被限制在 1~100，cursor 为空时按 offset 偏移分页。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `userId` | query | 是 |  |
+| `limit` | query | 否 |  |
+| `offset` | query | 否 |  |
+| `cursor` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/relation/status
+
+查询关系三态
+
+需 Bearer 令牌；返回当前用户与 toUserId 的 following/followedBy/mutual 三个布尔值。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `toUserId` | query | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/relation/unfollow
+
+取消关注目标用户
+
+需 Bearer 令牌；当前登录用户取消对 toUserId 的关注，返回是否取消成功。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `toUserId` | query | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 用户资料 · 个人主页
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `PATCH` | `/api/v1/profile` | 更新个人资料 |
+| `POST` | `/api/v1/profile/avatar` | 上传头像 |
+
+### PATCH /api/v1/profile
+
+更新个人资料
+
+需 Bearer 令牌；请求体支持部分字段更新，用户 ID 从 JWT 解析以避免越权。
+
+**请求体**：`ProfilePatchRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/profile/avatar
+
+上传头像
+
+需 Bearer 令牌；multipart/form-data 上传文件，先写入对象存储再把 URL 回写到资料。
+
+**请求体**：内联对象
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 知文 · RAG 问答
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `POST` | `/api/v1/knowposts/qa/chat/stream` | 多轮对话问答流 |
+| `GET` | `/api/v1/knowposts/qa/debug` | 全库检索调试 |
+| `GET` | `/api/v1/knowposts/qa/stream` | 全库问答流 |
+| `GET` | `/api/v1/knowposts/{id}/qa/debug` | 单篇知文检索调试 |
+| `GET` | `/api/v1/knowposts/{id}/qa/stream` | 单篇知文问答流 |
+| `POST` | `/api/v1/knowposts/{id}/rag/reindex` | 重建单篇知文索引 |
+
+### POST /api/v1/knowposts/qa/chat/stream
+
+多轮对话问答流
+
+需登录且具备 VIP 权限；经限流后以 SSE 返回，触发限流时推送 error 事件。
+
+**请求体**：`RagChatStreamRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/knowposts/qa/debug
+
+全库检索调试
+
+公开接口，无需登录；返回全库检索命中的调试片段。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `question` | query | 是 |  |
+| `topK` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/knowposts/qa/stream
+
+全库问答流
+
+需登录且具备 VIP 权限；不限定具体知文，以 SSE 流式返回。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `question` | query | 是 |  |
+| `topK` | query | 否 |  |
+| `evalRunId` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/knowposts/{id}/qa/debug
+
+单篇知文检索调试
+
+无需登录即可调用，付费知文需已购买；返回检索命中的调试片段。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+| `question` | query | 是 |  |
+| `topK` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/knowposts/{id}/qa/stream
+
+单篇知文问答流
+
+需登录且具备 VIP 权限，付费知文需已购买；以 SSE 流式返回。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+| `question` | query | 是 |  |
+| `topK` | query | 否 |  |
+| `evalRunId` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/knowposts/{id}/rag/reindex
+
+重建单篇知文索引
+
+手动触发指定知文的分片索引重建，返回本次重建的切片数。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 知文 · 创作与发布
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/v1/knowposts/detail/{id}` | 查询知文详情 |
+| `POST` | `/api/v1/knowposts/drafts` | 创建知文草稿 |
+| `GET` | `/api/v1/knowposts/feed` | 查询首页知文流 |
+| `GET` | `/api/v1/knowposts/mine` | 查询我的已发布知文 |
+| `PATCH` | `/api/v1/knowposts/{id}` | 更新知文元数据 |
+| `DELETE` | `/api/v1/knowposts/{id}` | 删除知文 |
+| `POST` | `/api/v1/knowposts/{id}/content/confirm` | 确认内容上传结果 |
+| `POST` | `/api/v1/knowposts/{id}/publish` | 发布知文 |
+| `PATCH` | `/api/v1/knowposts/{id}/top` | 设置知文置顶 |
+| `PATCH` | `/api/v1/knowposts/{id}/visibility` | 设置知文可见性 |
+
+### GET /api/v1/knowposts/detail/{id}
+
+查询知文详情
+
+公开知文可匿名访问；非公开知文仅作者本人可见，响应头禁用缓存。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/knowposts/drafts
+
+创建知文草稿
+
+需登录；新建草稿并返回其 ID，默认类型为 image_text。
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/knowposts/feed
+
+查询首页知文流
+
+公开接口；返回已发布公开知文的分页流，默认每页 20、最大 50。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `page` | query | 否 |  |
+| `size` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/knowposts/mine
+
+查询我的已发布知文
+
+需登录；分页返回当前用户已发布的知文，默认每页 20、最大 50。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `page` | query | 否 |  |
+| `size` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### PATCH /api/v1/knowposts/{id}
+
+更新知文元数据
+
+需登录；按字段增量更新标题、标签、可见性、置顶与媒体列表。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**请求体**：`KnowPostPatchRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### DELETE /api/v1/knowposts/{id}
+
+删除知文
+
+需登录；对指定知文做软删除，成功返回 204。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/knowposts/{id}/content/confirm
+
+确认内容上传结果
+
+需登录；上传成功后回传对象存储信息并写入记录，成功返回 204。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**请求体**：`KnowPostContentConfirmRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/knowposts/{id}/publish
+
+发布知文
+
+需登录；状态置为 published，携带申请信息时同步提交市集上架申请。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**请求体**：`MarketApplyRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### PATCH /api/v1/knowposts/{id}/top
+
+设置知文置顶
+
+需登录；更新指定知文的置顶状态，成功返回 204。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**请求体**：`KnowPostTopPatchRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### PATCH /api/v1/knowposts/{id}/visibility
+
+设置知文可见性
+
+需登录；更新指定知文的可见性权限，成功返回 204。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**请求体**：`KnowPostVisibilityPatchRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 计数 · 互动写入
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `POST` | `/api/v1/action/fav` | 收藏实体 |
+| `POST` | `/api/v1/action/like` | 点赞实体 |
+| `POST` | `/api/v1/action/unfav` | 取消收藏实体 |
+| `POST` | `/api/v1/action/unlike` | 取消点赞实体 |
+
+### POST /api/v1/action/fav
+
+收藏实体
+
+需登录；幂等写入，changed 表示本次是否真正改变状态，返回 faved 当前状态。
+
+**请求体**：`CounterWriteRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/action/like
+
+点赞实体
+
+需登录；幂等写入，changed 表示本次是否真正改变状态，返回 liked 当前状态。
+
+**请求体**：`CounterWriteRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/action/unfav
+
+取消收藏实体
+
+需登录；重复取消不报错，changed 标识状态是否变化，返回 faved 当前状态。
+
+**请求体**：`CounterWriteRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/action/unlike
+
+取消点赞实体
+
+需登录；重复取消不报错，changed 标识状态是否变化，返回 liked 当前状态。
+
+**请求体**：`CounterWriteRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 计数 · 指标读取
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/v1/counter/{etype}/{eid}` | 查询实体计数汇总 |
+
+### GET /api/v1/counter/{etype}/{eid}
+
+查询实体计数汇总
+
+需登录；metrics 为逗号分隔指标，缺省返回全部支持指标，未知指标自动忽略。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `etype` | path | 是 |  |
+| `eid` | path | 是 |  |
+| `metrics` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 认证 · GitHub 登录
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/v1/auth/github/callback` | 用授权码登录 GitHub 账号 |
+| `GET` | `/api/v1/auth/github/login-url` | 获取 GitHub 授权页地址 |
+
+### GET /api/v1/auth/github/callback
+
+用授权码登录 GitHub 账号
+
+公开接口；code 必填，换取 JWT 后返回与验证码登录一致的认证响应。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | query | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/auth/github/login-url
+
+获取 GitHub 授权页地址
+
+公开接口；返回 GitHub 授权页 URL，前端跳转授权后由 GitHub 回调带回 code。
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 认证 · 校园账号登录
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/v1/auth/campus/callback` | 用授权码登录校园账号 |
+| `GET` | `/api/v1/auth/campus/login-url` | 获取校园授权页地址 |
+
+### GET /api/v1/auth/campus/callback
+
+用授权码登录校园账号
+
+公开接口；code 与 state 均必填，换取令牌后返回与验证码登录一致的认证响应。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | query | 是 |  |
+| `state` | query | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/auth/campus/login-url
+
+获取校园授权页地址
+
+公开接口；返回校园认证授权页 URL，前端需跳转该地址发起 OIDC 授权。
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 认证 · 登录与令牌
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `POST` | `/api/v1/auth/login` | 登录获取令牌对 |
+| `POST` | `/api/v1/auth/logout` | 登出并撤销刷新令牌 |
+| `GET` | `/api/v1/auth/me` | 查询当前登录用户信息 |
+| `POST` | `/api/v1/auth/password/reset` | 重置密码 |
+| `POST` | `/api/v1/auth/register` | 注册新用户并自动登录 |
+| `POST` | `/api/v1/auth/send-code` | 发送短信或邮箱验证码 |
+| `POST` | `/api/v1/auth/token/refresh` | 刷新访问令牌 |
+
+### POST /api/v1/auth/login
+
+登录获取令牌对
+
+公开接口；支持密码或验证码两种通道，成功后签发 Access/Refresh Token 并记录客户端审计信息。
+
+**请求体**：`LoginRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/auth/logout
+
+登出并撤销刷新令牌
+
+公开接口；传入合法 Refresh Token 即撤销其白名单记录，成功返回 204 无响应体。
+
+**请求体**：`LogoutRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/auth/me
+
+查询当前登录用户信息
+
+需 Bearer 令牌；从 JWT 解析用户 ID，返回当前用户概要信息。
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/auth/password/reset
+
+重置密码
+
+公开接口；验证码校验通过后更新密码哈希，并撤销该用户全部刷新令牌强制下线。
+
+**请求体**：`PasswordResetRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/auth/register
+
+注册新用户并自动登录
+
+公开接口；校验验证码后创建用户，可选密码需通过复杂度校验，成功后直接签发 Access/Refresh Token。
+
+**请求体**：`RegisterRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/auth/send-code
+
+发送短信或邮箱验证码
+
+公开接口；按 identifierType 发送 PHONE/EMAIL 验证码，scene 决定 REGISTER/LOGIN/RESET_PASSWORD 场景，返回过期秒数。
+
+**请求体**：`SendCodeRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/auth/token/refresh
+
+刷新访问令牌
+
+公开接口；校验 Refresh Token 合法性与白名单后签发新令牌对，并撤销旧刷新令牌。
+
+**请求体**：`TokenRefreshRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 认证 · 第三方登录
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/v1/auth/oauth/providers` | 列出可用登录渠道 |
+| `GET` | `/api/v1/auth/oauth/{provider}/callback` | 用授权码完成登录 |
+| `GET` | `/api/v1/auth/oauth/{provider}/login-url` | 获取指定渠道授权地址 |
+
+### GET /api/v1/auth/oauth/providers
+
+列出可用登录渠道
+
+公开接口；返回 auth.oauth.providers 中已启用的渠道列表，前端据此渲染登录按钮。
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/auth/oauth/{provider}/callback
+
+用授权码完成登录
+
+公开接口；code 必填，state 透传给渠道校验，成功后返回与密码登录一致的令牌对。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `provider` | path | 是 |  |
+| `code` | query | 否 |  |
+| `state` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/auth/oauth/{provider}/login-url
+
+获取指定渠道授权地址
+
+公开接口；provider 需为已启用渠道的 key，返回可直接跳转的授权页 URL。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `provider` | path | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 评测 · RAG 基准
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `POST` | `/api/internal/rag-benchmark/single-case` | 执行单题 RAG 评测 |
+
+### POST /api/internal/rag-benchmark/single-case
+
+执行单题 RAG 评测
+
+内部接口；默认 JWT 鉴权，CI 可用 X-Benchmark-Token，caseId 不存在返回 404。
+
+**请求体**：`BenchmarkSingleCaseRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 评论 · 帖子评论
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/v1/comments` | 分页查询帖子评论 |
+| `POST` | `/api/v1/comments` | 发表评论 |
+
+### GET /api/v1/comments
+
+分页查询帖子评论
+
+公开接口；按 postId 分页返回评论，page 从 1 开始，size 默认 20。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `postId` | query | 是 |  |
+| `page` | query | 否 |  |
+| `size` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/comments
+
+发表评论
+
+需 Bearer 令牌；postId 需为合法数字，评论提交成功后触发 Agent 处理，成功返回 204。
+
+**请求体**：`CreateCommentRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 资讯 · 抓取 Feed
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/v1/botposts/channels` | 查询资讯来源频道 |
+| `GET` | `/api/v1/botposts/feed` | 分页查询资讯 Feed |
+
+### GET /api/v1/botposts/channels
+
+查询资讯来源频道
+
+公开访问、无需鉴权；返回已发布资讯的来源频道及各自条数。
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/botposts/feed
+
+分页查询资讯 Feed
+
+公开访问、无需鉴权；默认每页 20 条、上限 50，可按 channel 筛选。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `page` | query | 否 |  |
+| `size` | query | 否 |  |
+| `channel` | query | 否 |  |
 
 **响应**
 
@@ -1383,6 +1688,8 @@
 | `body` | string | 是 |  |
 | `kind` | string | 否 |  |
 | `pageUrl` | string | 否 |  |
+| `expectation` | string | 否 |  |
+| `steps` | string | 否 |  |
 
 ### FeedbackCreateResponse
 

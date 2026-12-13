@@ -26,7 +26,7 @@ jobs:
         run: |
           set -e
           mkdir -p /tmp/docs-scripts
-          for f in gen_api_docs.py commit_docs.py; do
+          for f in gen_api_docs.py commit_docs.py api_smoke.py; do
             curl -fsS -m 20 \
               -H "Authorization: Bearer $GITHUB_TOKEN" \
               -H "Accept: application/vnd.github.raw" \
@@ -62,5 +62,20 @@ jobs:
           DOCS_FILES: >-
             zhiguang_be/docs/API interface/openapi.json=/tmp/openapi.json,
             zhiguang_be/docs/API interface/自动生成_API接口总览.md=/tmp/api-docs.md,
-            zhiguang_fe/public/api-docs/openapi.json=/tmp/openapi.json
+            zhiguang_fe/public/openapi.json=/tmp/openapi.json
         run: python3 /tmp/docs-scripts/commit_docs.py
+
+      # 契约冒烟（放在提交文档之后：冒烟失败不丢当天的契约快照）
+      #   route：文档里有、实际 404/405 —— 路由/方法漂移
+      #   cors ：用真实前端 Origin 发预检被拒 —— 浏览器侧会报 "Invalid CORS request"，
+      #          单测/E2E（全 mock）和匿名直连冒烟都发现不了，只有这里能抓
+      # 5xx 只打印不拦，避免历史遗留问题卡死文档流水线；要收紧改成 --fail-on route,cors,any
+      - name: API smoke（契约 ↔ 真实接口 + CORS 预检）
+        run: |
+          set -e
+          python3 /tmp/docs-scripts/api_smoke.py \
+            --base http://127.0.0.1:18080 \
+            --spec /tmp/openapi.json \
+            --json /tmp/api-smoke.json \
+            --cors-origin "${SMOKE_CORS_ORIGINS:-https://web.chenmilin.xyz,http://localhost:5173}" \
+            --fail-on route,cors

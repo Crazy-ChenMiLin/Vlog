@@ -130,6 +130,15 @@ export const ExternalLinkIcon = createIcon(
   </>
 );
 
+// 接口文档入口：左右花括号 + 斜杠，暗示 API / 代码契约
+export const ApiIcon = createIcon(
+  <>
+    <path d="M9 4.5 4.5 12 9 19.5" />
+    <path d="m15 4.5 4.5 7.5L15 19.5" />
+    <path d="M13.4 4.8 10.6 19.2" />
+  </>
+);
+
 // GitHub mark from Primer Octicons (mark-github-24).
 export const GitHubIcon = (props: IconProps) => (
   <svg width={24} height={24} viewBox="0 0 24 24" fill="currentColor" {...props}>

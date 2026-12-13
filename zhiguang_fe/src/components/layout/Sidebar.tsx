@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { isAdmin } from "@/utils/permission";
 import { marketService } from "@/services/marketService";
 import {
+  ChatBubbleIcon,
   CreateIcon,
   GlobeIcon,
   HomeIcon,
@@ -52,6 +53,7 @@ const navGroups: NavGroup[] = [
     title: "我的",
     items: [
       { to: "/profile", label: "我的文章", Icon: ProfileIcon },
+      { to: "/messages", label: "我的消息", Icon: ChatBubbleIcon },
       { to: "/admin/products", label: "商品管理", Icon: ProposalIcon, adminOnly: true }
     ]
   }
@@ -60,6 +62,7 @@ const navGroups: NavGroup[] = [
 const Sidebar = () => {
   const { tokens, user } = useAuth();
   const [pendingCount, setPendingCount] = useState(0);
+  const [unreadCount, setUnreadCount] = useState(0);
   const admin = isAdmin(user);
   const groups = navGroups
     .map(group => ({ ...group, items: group.items.filter(item => !item.adminOnly || admin) }))
@@ -76,6 +79,31 @@ const Sidebar = () => {
       .then(resp => setPendingCount(resp?.count ?? 0))
       .catch(() => setPendingCount(0));
     return () => controller.abort();
+  }, [tokens?.accessToken]);
+
+  // 未读消息：60s 轮询一次，未登录不请求
+  useEffect(() => {
+    if (!tokens?.accessToken) {
+      setUnreadCount(0);
+      return;
+    }
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const status = await marketService.noticeStatus(controller.signal);
+        if (controller.signal.aborted) return;
+        setUnreadCount(status?.unreadCount ?? 0);
+      } catch {
+        if (controller.signal.aborted) return;
+      }
+      timer = setTimeout(poll, 60000);
+    };
+    void poll();
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [tokens?.accessToken]);
 
   return (
@@ -98,6 +126,8 @@ const Sidebar = () => {
                 <span className={styles.label}>{label}</span>
                 {label === "商品申请" && pendingCount > 0 ? (
                   <span className={styles.badge}>{pendingCount > 99 ? "99+" : pendingCount}</span>
+                ) : label === "我的消息" && unreadCount > 0 ? (
+                  <span className={styles.badge}>{unreadCount > 99 ? "99+" : unreadCount}</span>
                 ) : null}
               </NavLink>
             ))}

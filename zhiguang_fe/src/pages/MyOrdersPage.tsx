@@ -125,13 +125,7 @@ const MyOrdersPage = () => {
         <header className={styles.header}>
           <div>
             <h1 className={styles.title}>我的购买</h1>
-            <p className={styles.subtitle}>
-              共 {total} 笔订单 · 已购付费知文支持永久阅读
-            </p>
           </div>
-          <Link className={styles.exploreLink} to="/">
-            逛逛知识广场
-          </Link>
         </header>
 
         <div className={styles.stats}>
@@ -295,9 +289,7 @@ const MyOrdersPage = () => {
                     <span className={clsx(styles.badge, styles[orderTone(item.status)])}>
                       {item.statusLabel || ORDER_LABELS[item.status] || item.status}
                     </span>
-                    {item.hasEntitlement ? (
-                      <span className={styles.muted}>已获永久阅读权</span>
-                    ) : item.status === "PENDING_PAYMENT" && item.listingStatus === "OFF_SALE" ? (
+                    {!item.hasEntitlement && item.status === "PENDING_PAYMENT" && item.listingStatus === "OFF_SALE" ? (
                       <span className={styles.muted}>商品已停售</span>
                     ) : null}
                   </div>

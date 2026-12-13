@@ -18,6 +18,9 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /**
  * 个人资料接口。
  *
@@ -26,6 +29,7 @@ import org.springframework.web.multipart.MultipartFile;
  */
 @RestController
 @RequestMapping("/api/v1/profile")
+@Tag(name = "用户资料 · 个人主页", description = "当前登录用户资料的部分更新与头像上传")
 @Validated
 @RequiredArgsConstructor
 public class ProfileController {
@@ -44,6 +48,7 @@ public class ProfileController {
      * @param request 待更新字段集合（允许部分字段为空）
      * @return 更新后的个人资料快照
      */
+    @Operation(summary = "更新个人资料", description = "需 Bearer 令牌；请求体支持部分字段更新，用户 ID 从 JWT 解析以避免越权。")
     @PatchMapping
     public ProfileResponse patch(@AuthenticationPrincipal Jwt jwt,
                                  @Valid @RequestBody ProfilePatchRequest request) {
@@ -61,6 +66,7 @@ public class ProfileController {
      * @param file 头像文件（multipart/form-data）
      * @return 更新后的个人资料快照（包含新头像 URL）
      */
+    @Operation(summary = "上传头像", description = "需 Bearer 令牌；multipart/form-data 上传文件，先写入对象存储再把 URL 回写到资料。")
     @PostMapping("/avatar")
     public ProfileResponse uploadAvatar(@AuthenticationPrincipal Jwt jwt,
                                         @RequestPart("file") MultipartFile file) {

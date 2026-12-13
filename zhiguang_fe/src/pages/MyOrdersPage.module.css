@@ -64,22 +64,6 @@
   color: var(--color-text-strong);
 }
 
-.subtitle {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: var(--color-text-muted);
-}
-
-.exploreLink {
-  flex-shrink: 0;
-  padding: 8px 16px;
-  border-radius: 999px;
-  background: var(--color-primary);
-  color: #fff;
-  font-size: 13px;
-  text-decoration: none;
-}
-
 .filters {
   display: flex;
   flex-wrap: wrap;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { marketService } from "@/services/marketService";
 import type { MarketNotice } from "@/types/market";
@@ -11,19 +11,23 @@ const messages = {
   ORDER_PAID: "付款成功，知文已解锁"
 };
 
+const AUTO_DISMISS_MS = 8000;
+
+/**
+ * 新消息轻提示：只做「有新消息」的即时提醒，自动消失、不挡内容；
+ * 完整消息列表在「我的消息」页（/messages）。
+ */
 export default function MarketNotices() {
   const { user, tokens } = useAuth();
+  const navigate = useNavigate();
   const storageKey = user?.id ? `zhiguang-market-notice-${user.id}` : null;
   const [notice, setNotice] = useState<{ ownerKey: string; data: MarketNotice }>();
-  const [cursor, setCursor] = useState<{ ownerKey: string; id: string }>();
 
   useEffect(() => {
     if (!storageKey || !tokens?.accessToken || notice?.ownerKey === storageKey) return;
     const controller = new AbortController();
-    let lastSeen = cursor?.ownerKey === storageKey ? cursor.id : "0";
-    if (lastSeen === "0") {
-      try { lastSeen = localStorage.getItem(storageKey) ?? "0"; } catch { /* storage is optional */ }
-    }
+    let lastSeen = "0";
+    try { lastSeen = localStorage.getItem(storageKey) ?? "0"; } catch { /* storage is optional */ }
     if (!/^\d+$/.test(lastSeen)) lastSeen = "0";
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
@@ -44,23 +48,44 @@ export default function MarketNotices() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [storageKey, tokens?.accessToken, notice?.ownerKey, cursor]);
+  }, [storageKey, tokens?.accessToken, notice?.ownerKey]);
+
+  // 轻提示：8 秒后自动消失，避免长期遮挡页面内容
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => {
+      if (storageKey) {
+        try { localStorage.setItem(storageKey, notice.data.id); } catch { /* storage is optional */ }
+      }
+      setNotice(undefined);
+    }, AUTO_DISMISS_MS);
+    return () => clearTimeout(timer);
+  }, [notice, storageKey]);
 
   if (!storageKey || !tokens?.accessToken || !notice || notice.ownerKey !== storageKey) return null;
   const { data } = notice;
-  function dismiss() {
-    if (!storageKey) return;
-    try { localStorage.setItem(storageKey, data.id); } catch { /* storage is optional */ }
-    setCursor({ ownerKey: storageKey, id: data.id });
+
+  const dismiss = () => {
+    if (storageKey) {
+      try { localStorage.setItem(storageKey, data.id); } catch { /* storage is optional */ }
+    }
     setNotice(undefined);
-  }
+  };
+
   return (
-    <aside className={styles.notice} aria-label="收费通知" aria-live="polite">
+    <aside className={styles.notice} aria-label="新消息提示" aria-live="polite">
       <strong>{messages[data.event]}</strong>
       <span>{data.title}{data.remark ? ` · ${data.remark}` : ""}</span>
       <div>
+        <button
+          type="button"
+          className={styles.primary}
+          onClick={() => { dismiss(); navigate("/messages"); }}
+        >
+          查看消息
+        </button>
         <Link to={`/post/${data.postId}`} onClick={dismiss}>查看知文</Link>
-        <button type="button" onClick={dismiss}>关闭</button>
+        <button type="button" onClick={dismiss}>忽略</button>
       </div>
     </aside>
   );

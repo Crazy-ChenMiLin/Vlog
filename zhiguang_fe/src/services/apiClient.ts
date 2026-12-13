@@ -113,9 +113,18 @@ export async function apiFetch<TResponse>(path: string, options: ApiFetchOptions
         window.location.replace("/login");
       }
     }
-    const message = typeof errorData === "object" && errorData !== null && "message" in errorData
-      ? (errorData as { message: string }).message
-      : rawText || fallbackMessage;
+    const message =
+      typeof errorData === "object" && errorData !== null && "message" in errorData
+        ? (errorData as { message: string }).message
+        : rawText || fallbackMessage;
+    // Spring 的 CORS 过滤器拒绝时返回纯文本 "Invalid CORS request"，直接抛给用户看不懂
+    if (typeof message === "string" && message.includes("Invalid CORS request")) {
+      throw new ApiError(
+        response.status,
+        "请求被跨域策略拦截：后端 CORS 未放行当前域名，请联系管理员把该域名加入白名单",
+        errorData
+      );
+    }
     throw new ApiError(response.status, message, errorData);
   }
 

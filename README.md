@@ -228,26 +228,33 @@ npm run build
 
 ## 主要接口文档
 
-后端接口文档集中在：
+**接口契约不再手写，由注解自动生成**（决策见 `zhiguang_be/docs/architecture design/接口文档策略.md`）：
+
+- 实时契约：后端直连 <http://127.0.0.1:8080/swagger-ui/index.html>，或站点顶部 `<>` 图标（公网读快照）。
+- 原始契约：`zhiguang_be/docs/API interface/openapi.json`（由 `Docs · API` 流水线每日同步）。
+- 机器可读总览：`zhiguang_be/docs/API interface/自动生成_API接口总览.md`。
+
+手写文档只记录契约表达不了的内容，位于：
 
 ```text
-zhiguang_be/docs/API interface
+zhiguang_be/docs/API interface      # 后端：模块说明 + 公共约定
+zhiguang_fe/docs/API interface      # 前端：对接视角的模块说明
 ```
 
-重点接口文档：
+重点模块说明：
 
-- `API接口.md`：认证、资料、对象存储、知识内容、点赞收藏、关注、搜索等接口。
-- `API接口文档_knowpost.md`：知识内容发布流程、Feed、详情、RAG 问答和索引重建接口。
-- `API接口文档_用户关系.md`：关注、粉丝、关系状态等接口。
-- `API接口文档_计数.md`：点赞、收藏、计数查询接口。
+- `公共约定.md`：鉴权头、统一错误体、分页、时间/ID 格式等跨模块约定。
+- `模块说明_认证.md`：验证码与令牌流程、错误码矩阵、OAuth 接入、密码策略。
+- `模块说明_知文.md`：发布状态机、预签名直传时序、RAG 流式问答与限流。
+- `模块说明_资讯.md`、`模块说明_反馈.md`、`模块说明_用户关系.md`、`模块说明_计数.md`：缓存、限流、幂等与一致性问题。
+- `API文档页面说明.md`：入口、配置项与已知限制。
 
 另有面向具体专题的设计文档，位于 `zhiguang_be/docs/architecture design/`：
 
+- `接口文档策略.md`：接口文档分层（注解 / 模块说明 / ADR）的取舍。
 - `计数系统设计方案.md`、`用户关系设计方案.md`：对应模块的设计说明。
 - `RAG多轮记忆改造方案.md`、`知光知识社区_全库RAG问答改造计划.md`：RAG 检索链路的设计文档。
 - `oauth-providers.md`、`vibe-pay设计方案.md`：登录与支付方案。
-
-前端接口契约另维护在 `zhiguang_fe/docs/API interface`（认证 / 搜索 / 知文 / 用户关系 / 计数）。
 
 典型接口前缀：
 

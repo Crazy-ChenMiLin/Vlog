@@ -62,7 +62,7 @@ curl -H "Authorization: Bearer <SYNC_TOKEN>" "https://news.chenmilin.xyz/items?a
 
 ## 二、配置拉取入库
 
-后端需要先重启到包含 `/api/internal/botpost/ingest` 的版本（见 `zhiguang_be/docs/API interface/API接口文档_botpost.md`）。
+后端需要先重启到包含 `/api/internal/botpost/ingest` 的版本（契约见 Swagger UI `/swagger-ui/index.html`，知识见 `zhiguang_be/docs/API interface/模块说明_资讯.md`）。
 
 ```bash
 export NEWS_WORKER_URL="https://news.chenmilin.xyz"

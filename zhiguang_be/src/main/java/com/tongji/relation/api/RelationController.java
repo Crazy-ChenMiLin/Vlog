@@ -11,6 +11,9 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +27,7 @@ import java.nio.charset.StandardCharsets;
  */
 @RestController
 @RequestMapping("/api/v1/relation")
+@Tag(name = "用户关系 · 关注与粉丝", description = "关注/取消关注、关系三态、关注与粉丝列表及用户维度计数")
 @RequiredArgsConstructor
 public class RelationController {
     private final RelationService relationService;
@@ -38,6 +42,7 @@ public class RelationController {
      * @param jwt 认证令牌
      * @return 是否关注成功
      */
+    @Operation(summary = "关注目标用户", description = "需 Bearer 令牌；当前登录用户关注 toUserId，返回是否关注成功。")
     @PostMapping("/follow")
     public boolean follow(@RequestParam("toUserId") long toUserId, @AuthenticationPrincipal Jwt jwt) {
         long uid = jwtService.extractUserId(jwt);
@@ -50,6 +55,7 @@ public class RelationController {
      * @param jwt 认证令牌
      * @return 是否取消成功
      */
+    @Operation(summary = "取消关注目标用户", description = "需 Bearer 令牌；当前登录用户取消对 toUserId 的关注，返回是否取消成功。")
     @PostMapping("/unfollow")
     public boolean unfollow(@RequestParam("toUserId") long toUserId, @AuthenticationPrincipal Jwt jwt) {
         long uid = jwtService.extractUserId(jwt);
@@ -62,6 +68,7 @@ public class RelationController {
      * @param jwt 认证令牌
      * @return following/followedBy/mutual 三态
      */
+    @Operation(summary = "查询关系三态", description = "需 Bearer 令牌；返回当前用户与 toUserId 的 following/followedBy/mutual 三个布尔值。")
     @GetMapping("/status")
     public Map<String, Boolean> status(@RequestParam("toUserId") long toUserId, @AuthenticationPrincipal Jwt jwt) {
         long uid = jwtService.extractUserId(jwt);
@@ -76,6 +83,7 @@ public class RelationController {
      * @param cursor 游标（毫秒时间戳）
      * @return 关注用户ID列表
      */
+    @Operation(summary = "分页查询关注列表", description = "需 Bearer 令牌；limit 会被限制在 1~100，cursor 为空时按 offset 偏移分页。")
     @GetMapping("/following")
     public List<ProfileResponse> following(@RequestParam("userId") long userId,
                                 @RequestParam(value = "limit", defaultValue = "20") int limit,
@@ -93,6 +101,7 @@ public class RelationController {
      * @param cursor 游标（毫秒时间戳）
      * @return 粉丝用户ID列表
      */
+    @Operation(summary = "分页查询粉丝列表", description = "需 Bearer 令牌；limit 会被限制在 1~100，cursor 为空时按 offset 偏移分页。")
     @GetMapping("/followers")
     public List<ProfileResponse> followers(@RequestParam("userId") long userId,
                                           @RequestParam(value = "limit", defaultValue = "20") int limit,
@@ -108,6 +117,7 @@ public class RelationController {
      * @param userId 用户ID
      * @return 各计数指标的值
      */
+    @Operation(summary = "查询用户维度计数", description = "需 Bearer 令牌；返回关注/粉丝/发文/获赞/获藏计数，SDS 缺失或异常时自动重建，重建失败兜底返回 0。")
     @GetMapping("/counter")
     public Map<String, Long> counter(@RequestParam("userId") long userId) {
         // 从 Redis 读取用户计数字符串（SDS，键：ucnt:{userId}）

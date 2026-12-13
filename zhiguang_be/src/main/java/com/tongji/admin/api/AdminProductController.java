@@ -17,18 +17,23 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /**
  * 管理员商品管理接口。
  */
 @RestController
 @RequestMapping("/api/v1/admin/products")
 @RequiredArgsConstructor
+@Tag(name = "后台 · 商品管理", description = "管理员对知文商品的分页检索与删除接口")
 public class AdminProductController {
 
     private final AdminProductService adminProductService;
     private final AdminAccessService adminAccessService;
     private final JwtService jwtService;
 
+    @Operation(summary = "分页查询知文商品", description = "仅管理员可访问；page 从 1 开始，size 上限 50，keyword 可选模糊过滤。")
     @GetMapping
     public AdminProductPage list(
             @RequestParam(value = "page", defaultValue = "1") int page,
@@ -40,6 +45,7 @@ public class AdminProductController {
         return adminProductService.list(page, size, keyword);
     }
 
+    @Operation(summary = "删除知文商品", description = "仅管理员可访问；执行软删除，商品不存在或已删除返回 400。")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable("id") long id,
                                        @AuthenticationPrincipal Jwt jwt) {

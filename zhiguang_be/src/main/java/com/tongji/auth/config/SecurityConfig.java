@@ -17,6 +17,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -86,6 +87,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                         // OpenAPI：仅后端直连可达（Nginx 只反代 /api/*），供文档流水线抓取
                         .requestMatchers("/v3/api-docs/**", "/v3/api-docs.yaml").permitAll()
+                        // Swagger UI 静态页面：只在内网/本地直连可达，公网仍经 Nginx 白名单挡在 /api/* 之外
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**").permitAll()
                         // GEO / SEO 公开端点：Sitemap、LLMs 目录、公开知文 Markdown 与爬虫直出 HTML
                         .requestMatchers(
                                 org.springframework.http.HttpMethod.GET,
@@ -126,19 +129,27 @@ public class SecurityConfig {
     }
 
     /**
-     * 定义并提供 CORS 配置源。
+     * 定义并提供 CORS 配置源（全站唯一一份，避免与其它 CorsFilter 重复下发同名响应头）。
      *
-     * <p>当前允许所有来源（后续建议替换为产品白名单），允许常见方法与请求头，且不携带凭证。</p>
+     * <p>来源白名单通过 {@code zhiguang.cors.allowed-origins}（逗号分隔）配置；
+     * 方法必须包含 {@code PATCH}——编辑资料、知文元数据、商品上下架都是 PATCH，
+     * 漏掉会导致预检 403、前端整体「保存失败」。</p>
      *
+     * @param allowedOrigins 逗号分隔的前端来源白名单
      * @return {@link CorsConfigurationSource}，用于为所有路径注册 CORS 规则。
      */
     @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
+    public CorsConfigurationSource corsConfigurationSource(
+            @Value("${zhiguang.cors.allowed-origins:http://47.108.66.230,https://web.chenmilin.xyz,http://localhost:5173,http://127.0.0.1:5173}")
+            String allowedOrigins
+    ) {
         CorsConfiguration configuration = new CorsConfiguration();
-        // 产品前端域名白名单；若后续绑定新域名或启用 HTTPS，需同步更新此处的 Origin
-        configuration.setAllowedOrigins(List.of("http://47.108.66.230"));
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With"));
+        configuration.setAllowedOrigins(Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toList());
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(false);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

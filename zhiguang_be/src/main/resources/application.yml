@@ -161,6 +161,22 @@ logging:
     root: INFO
     '[com.tongji]': DEBUG
 
+# OpenAPI 接口文档：机器契约 /v3/api-docs，交互页面 /swagger-ui/index.html
+# 页面只对后端直连方可见（公网 Nginx 仅反代 /api/*），前端展示走 zhiguang_fe 内置的静态 Swagger UI。
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: method
+    display-request-duration: true
+    persist-authorization: true
+    try-it-out-enabled: true
+    doc-expansion: none
+    default-models-expand-depth: 1
+    filter: true
+
 rag:
   prompt:
     server-addr: "${NACOS_SERVER_ADDR:100.83.242.114:8848}"
@@ -226,4 +242,8 @@ zhiguang:
   admin:
     user-ids: "${ZHIGUANG_ADMIN_USER_IDS:}"
     emails: "${ZHIGUANG_ADMIN_EMAILS:}"
+  # OpenAPI 文档元信息：Swagger UI 顶部的服务地址下拉项（逗号分隔，可放本地/内网/公网）
+  openapi:
+    version: "v1"
+    server-urls: "${ZHIGUANG_OPENAPI_SERVER_URLS:http://127.0.0.1:18080}"
 

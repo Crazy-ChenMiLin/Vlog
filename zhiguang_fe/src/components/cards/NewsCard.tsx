@@ -24,7 +24,7 @@ export type NewsCardProps = {
 
 /**
  * 资讯卡片：整卡点击跳原文（新窗口），不进站内详情页；频道标签支持点击速筛。
- * 契约：zhiguang_be/docs/API interface/API接口文档_botpost.md
+ * 契约：Swagger UI（/swagger-ui/index.html）或 zhiguang_be/docs/API interface/模块说明_资讯.md
  */
 const NewsCard = ({ item, activeChannel, onChannelClick }: NewsCardProps) => {
   const isChannelActive = Boolean(activeChannel && item.channel && activeChannel === item.channel);

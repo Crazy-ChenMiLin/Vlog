@@ -144,6 +144,13 @@
   font-size: 13px;
   color: var(--color-primary-strong);
 }
+
+/* 只读字段的说明文案（如手机号暂不支持在线修改） */
+.hint {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
 .selectCompact :global(.label) {
   margin-bottom: 0; /* 由 .field 的 gap 控制间距 */
 }

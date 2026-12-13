@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /**
  * GitHub OAuth 登录 API 控制器。
  * <p>
@@ -32,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/v1/auth/github")
+@Tag(name = "认证 · GitHub 登录", description = "GitHub OAuth 授权登录（兼容旧接口，新渠道请用通用 OAuth 接口）")
 @RequiredArgsConstructor
 public class GitHubOAuthController {
 
@@ -42,6 +46,7 @@ public class GitHubOAuthController {
      *
      * @return 引导响应，code=10001 + loginUrl。
      */
+    @Operation(summary = "获取 GitHub 授权页地址", description = "公开接口；返回 GitHub 授权页 URL，前端跳转授权后由 GitHub 回调带回 code。")
     @GetMapping("/login-url")
     public GitHubLoginUrlResponse getLoginUrl() {
         return new GitHubLoginUrlResponse(10001, "需要 GitHub 授权", authService.getOAuthLoginUrl("github"));
@@ -54,6 +59,7 @@ public class GitHubOAuthController {
      * @param httpRequest 用于解析客户端信息。
      * @return 认证响应（与验证码登录格式一致）。
      */
+    @Operation(summary = "用授权码登录 GitHub 账号", description = "公开接口；code 必填，换取 JWT 后返回与验证码登录一致的认证响应。")
     @GetMapping("/callback")
     public AuthResponse callback(@RequestParam String code, HttpServletRequest httpRequest) {
         if (!StringUtils.hasText(code)) {

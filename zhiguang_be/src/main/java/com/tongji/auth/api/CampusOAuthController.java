@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /**
  * 校园账号（CQUT-Auth OIDC）登录 API 控制器。
  * <p>
@@ -31,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/v1/auth/campus")
+@Tag(name = "认证 · 校园账号登录", description = "CQUT-Auth OIDC 校园账号授权登录（兼容旧接口）")
 @RequiredArgsConstructor
 public class CampusOAuthController {
 
@@ -41,6 +45,7 @@ public class CampusOAuthController {
      *
      * @return 引导响应，code=10001 + loginUrl。
      */
+    @Operation(summary = "获取校园授权页地址", description = "公开接口；返回校园认证授权页 URL，前端需跳转该地址发起 OIDC 授权。")
     @GetMapping("/login-url")
     public CampusLoginUrlResponse getLoginUrl() {
         return new CampusLoginUrlResponse(10001, "需要校园账号授权", authService.getOAuthLoginUrl("campus"));
@@ -54,6 +59,7 @@ public class CampusOAuthController {
      * @param httpRequest 用于解析客户端信息。
      * @return 认证响应（与验证码登录格式一致）。
      */
+    @Operation(summary = "用授权码登录校园账号", description = "公开接口；code 与 state 均必填，换取令牌后返回与验证码登录一致的认证响应。")
     @GetMapping("/callback")
     public AuthResponse callback(@RequestParam String code,
                                  @RequestParam String state,

@@ -11,6 +11,9 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import java.util.Map;
 
 /**
@@ -21,6 +24,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/action")
 @RequiredArgsConstructor
+@Tag(name = "计数 · 互动写入", description = "登录用户对实体的点赞、取消点赞、收藏、取消收藏写入接口")
 public class CounterWriteController {
 
     private final CounterWriteService counterWriteService;
@@ -30,6 +34,7 @@ public class CounterWriteController {
     /**
      * 点赞操作。
      */
+    @Operation(summary = "点赞实体", description = "需登录；幂等写入，changed 表示本次是否真正改变状态，返回 liked 当前状态。")
     @PostMapping("/like")
     public ResponseEntity<Map<String, Object>> like(@Valid @RequestBody CounterWriteRequest req,
                                                     @AuthenticationPrincipal Jwt jwt) {
@@ -44,6 +49,7 @@ public class CounterWriteController {
     /**
      * 取消点赞操作。
      */
+    @Operation(summary = "取消点赞实体", description = "需登录；重复取消不报错，changed 标识状态是否变化，返回 liked 当前状态。")
     @PostMapping("/unlike")
     public ResponseEntity<Map<String, Object>> unlike(@Valid @RequestBody CounterWriteRequest req,
                                                       @AuthenticationPrincipal Jwt jwt) {
@@ -58,6 +64,7 @@ public class CounterWriteController {
     /**
      * 收藏操作。
      */
+    @Operation(summary = "收藏实体", description = "需登录；幂等写入，changed 表示本次是否真正改变状态，返回 faved 当前状态。")
     @PostMapping("/fav")
     public ResponseEntity<Map<String, Object>> fav(@Valid @RequestBody CounterWriteRequest req,
                                                    @AuthenticationPrincipal Jwt jwt) {
@@ -72,6 +79,7 @@ public class CounterWriteController {
     /**
      * 取消收藏操作。
      */
+    @Operation(summary = "取消收藏实体", description = "需登录；重复取消不报错，changed 标识状态是否变化，返回 faved 当前状态。")
     @PostMapping("/unfav")
     public ResponseEntity<Map<String, Object>> unfav(@Valid @RequestBody CounterWriteRequest req,
                                                      @AuthenticationPrincipal Jwt jwt) {

@@ -455,18 +455,46 @@ export const runPreflightChecks = (changedPaths, env = process.env) => {
 
 // ---------- 交付：commit / push / PR / merge ----------
 
+/**
+ * 这台 runner 的出网策略：github.com 直连超时，只有 api.github.com 可达；
+ * fetch 靠只读镜像（v4.gh-proxy.org 之类）能过，push 必然被拒。
+ * 所以分支与提交改为走 Git Data API（全部经 api.github.com），不再依赖 git push。
+ */
 export const pushBranchAndOpenPr = async ({ api, branch, title, body }) => {
-  git(["config", "user.email", "ai-dev@users.noreply.github.com"]);
-  git(["config", "user.name", "zhiguang-ai-dev"]);
-  git(["checkout", "-B", branch]);
-  git(["commit", "-m", title.slice(0, 200)]);
+  const ref = await api.read(`/repos/${api.repo}/git/ref/heads/main`);
+  const baseSha = ref.object.sha;
+  const baseCommit = await api.read(`/repos/${api.repo}/git/commits/${baseSha}`);
 
-  const pushToken = process.env.PUSH_TOKEN || process.env.GITHUB_TOKEN;
-  // 镜像改写（insteadOf）会让 push 落到代理域名，checkout 写入的 extraheader 只对 github.com 生效，
-  // 所以这里用全局 http.extraHeader 把 PAT 带给任意目标主机，并禁止交互式凭据输入。
-  git(["-c", `http.extraHeader=AUTHORIZATION: bearer ${pushToken}`, "push", "origin", `HEAD:${branch}`], {
-    stdio: "inherit",
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }
+  const files = stagedPaths();
+  if (files.length === 0) throw new Error("没有可提交的改动");
+
+  const tree = files.map((path) => ({
+    path,
+    mode: "100644",
+    type: "blob",
+    content: readFileSync(path, "utf8")
+  }));
+
+  const createdTree = await api.write(`/repos/${api.repo}/git/trees`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ base_tree: baseCommit.tree.sha, tree })
+  });
+
+  const commit = await api.write(`/repos/${api.repo}/git/commits`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: title.slice(0, 200),
+      tree: createdTree.sha,
+      parents: [baseSha]
+    })
+  });
+
+  await api.write(`/repos/${api.repo}/git/refs`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: commit.sha })
   });
 
   return api.write(`/repos/${api.repo}/pulls`, {

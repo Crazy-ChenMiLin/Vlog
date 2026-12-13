@@ -17,6 +17,9 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -28,6 +31,7 @@ import java.util.UUID;
 @RequestMapping("/api/v1/storage")
 @Validated
 @RequiredArgsConstructor
+@Tag(name = "存储 · 预签名直传", description = "为知文正文、图片、视频与附件生成对象存储直传预签名 URL")
 public class StorageController {
 
     /** 视频直传允许的 Content-Type 白名单（对应独立视频桶）。 */
@@ -43,6 +47,7 @@ public class StorageController {
     /**
      * 获取用于直传的 PUT 预签名 URL。
      */
+    @Operation(summary = "生成直传预签名 URL", description = "需登录；postId 必须属于当前用户且未删除，scene 决定对象路径与 Content-Type，URL 有效期 10 分钟。")
     @PostMapping("/presign")
     public StoragePresignResponse presign(@Valid @RequestBody StoragePresignRequest request,
                                           @AuthenticationPrincipal Jwt jwt) {

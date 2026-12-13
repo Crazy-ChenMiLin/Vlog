@@ -1,4 +1,4 @@
-// 资讯（机器人帖子）数据结构，契约见 zhiguang_be/docs/API interface/API接口文档_botpost.md
+// 资讯（机器人帖子）数据结构，契约见 Swagger UI（/swagger-ui/index.html）或 zhiguang_be/docs/API interface/模块说明_资讯.md
 
 export type BotPostItem = {
   id: string;
