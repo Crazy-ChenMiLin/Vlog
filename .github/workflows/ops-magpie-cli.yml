@@ -8,7 +8,7 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: Probe gateway
+      - name: Gateway key
         env:
           CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
           CLOUD_USER: ${{ secrets.CLOUD_USER }}
@@ -21,17 +21,12 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           cat > /tmp/remote.sh <<'REMOTE'
           C=1Panel-magpie-HeYA
-          echo "== ports =="
-          docker port $C
-          echo "== /v1/models on 9430 =="
-          curl -sS -m 6 -o /tmp/m1.txt -w '%{http_code}\n' http://127.0.0.1:9430/v1/models || true
-          head -c 200 /tmp/m1.txt 2>/dev/null; echo
-          echo "== gateway help =="
-          docker exec $C magpie gateway --help 2>&1 | head -20
-          echo "== agents help =="
-          docker exec $C magpie agents --help 2>&1 | head -15
-          echo "== 关键: base url / key =="
-          docker exec $C sh -lc 'ls -la /root/.config/magpie 2>/dev/null | head; grep -rIl "sk-magpie\|baseURL\|gateway" /root/.config/magpie 2>/dev/null | head -5' || true
+          echo "== help 里含 key 的行 =="
+          docker exec $C magpie --help 2>&1 | grep -iE "key|token|gateway" | head -20
+          echo "== keys 命令 =="
+          docker exec $C magpie keys --help 2>&1 | head -15
+          echo "== 现有 keys =="
+          docker exec $C magpie keys 2>&1 | head -15
           REMOTE
           ssh -p "$PORT" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new \
             -i "$KEY" "$CLOUD_USER@$CLOUD_HOST" 'bash -s' < /tmp/remote.sh
