@@ -16,6 +16,9 @@ jobs:
         run: |
           echo "$SUDO_PASSWORD" | sudo -S true
 
+          echo '--- deployed revision ---'
+          sudo docker inspect zhiguang-be --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' || true
+
           echo '--- container FEEDBACK/NACOS env ---'
           sudo docker exec zhiguang-be sh -lc 'printenv | grep -E "^(FEEDBACK|NACOS)_" | while IFS="=" read -r k v; do echo "$k len=${#v}"; done' || echo "exec failed"
 
