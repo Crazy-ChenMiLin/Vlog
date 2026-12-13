@@ -8,14 +8,18 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: Backend exceptions
+      - name: Ports
         env:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
         run: |
           cat > /tmp/remote.sh <<'REMOTE'
-          echo "== 后端最近异常（前 40 行上下文） =="
-          docker logs --tail 400 zhiguang-be 2>&1 | grep -aE "ERROR|Exception|Caused by|at com\.tongji" | tail -25 | cut -c1-200
-          echo "== 最近一次 AI 请求（含 rag/qa 字样） =="
-          docker logs --tail 2000 zhiguang-be 2>&1 | grep -aE "Rag|QA|qa/|pithagoras|agent" | tail -15 | cut -c1-200
+          echo "== 监听端口 =="
+          ss -lntp 2>/dev/null | grep -E ':41[0-9][0-9]' | head
+          echo "== pithagoras 上游相关 env =="
+          docker inspect pithagoras --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -iE "openai|base|url|model|api" | sed -E 's/(KEY|TOKEN|SECRET|PASSWORD)=.*/\1=***/' | head -15
+          echo "== 端口连通性 =="
+          for p in 4100 4180; do curl -sS -m 4 -o /dev/null -w "127.0.0.1:$p -> %{http_code}\n" "http://127.0.0.1:$p/" || true; done
+          echo "== 后端 agent 配置 =="
+          docker exec zhiguang-be sh -lc 'printenv | grep -iE "AGENT|PITHAGORAS"' | sed -E 's/(KEY|TOKEN|SECRET)=.*/\1=***/'
           REMOTE
           printf '%s\n' "$SUDO_PASSWORD" | sudo -S bash /tmp/remote.sh
