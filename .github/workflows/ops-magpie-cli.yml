@@ -8,14 +8,25 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: pithagoras env
+      - name: LLM upstream
         env:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
         run: |
           cat > /tmp/remote.sh <<'REMOTE'
-          echo "== pithagoras 全部 env（敏感掩码） =="
-          docker inspect pithagoras --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -E 's/(KEY|TOKEN|SECRET|PASSWORD|PASS)=.*/\1=***/' | sort | head -40
-          echo "== compose 文件 =="
-          ls -1 /opt/1panel/docker/compose/ 2>/dev/null | head -10
+          echo "== pithagoras LLM 相关 env =="
+          docker inspect pithagoras --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -iE "openai|anthropic|base|llm|model|upstream|proxy" | sed -E 's/(KEY|TOKEN|SECRET)=.*/\1=***/' | head -20
+          B=http://127.0.0.1:8848
+          TOKEN=$(curl -sS -m 8 -X POST "$B/nacos/v1/auth/login" --data-urlencode "username=nacos" --data-urlencode "password=nacos" | python3 -c "import json,sys;print(json.load(sys.stdin).get('accessToken',''))" 2>/dev/null)
+          probe() {
+            ns=$1; grp=$2; id=$3
+            out=$(curl -sS -m 8 -H "accessToken: $TOKEN" "$B/nacos/v3/client/cs/config?namespaceId=$ns&groupName=$grp&dataId=$id" 2>/dev/null)
+            echo "-- $ns/$grp/$id: $(echo "$out" | head -c 60)"
+          }
+          for ns in zhiguang-prod ""; do
+            for grp in ZHIGUANG_GROUP DEFAULT_GROUP; do
+              probe "$ns" "$grp" pithagoras.yaml
+              probe "$ns" "$grp" zhiguang-ai-review.json
+            done
+          done
           REMOTE
           printf '%s\n' "$SUDO_PASSWORD" | sudo -S bash /tmp/remote.sh
