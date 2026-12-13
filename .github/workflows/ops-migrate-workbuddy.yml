@@ -25,13 +25,13 @@ jobs:
           echo "== install plugin =="
           docker exec $C magpie plugin add workbuddy 2>&1 | tail -5
           echo "== copy file into container =="
-          docker cp /opt/magpie-import/workbuddy-accounts.json $C:/tmp/wb.json && echo copied
+          docker cp /opt/magpie-import/workbuddy-accounts.json $C:/tmp/wb.json && docker exec -u 0 $C chmod 644 /tmp/wb.json && echo copied
           echo "== import =="
           docker exec $C magpie accounts import workbuddy /tmp/wb.json --yes 2>&1 | tail -25
           echo "== accounts list =="
-          docker exec $C magpie accounts list 2>&1 | head -20
+          docker exec $C magpie accounts workbuddy 2>&1 | head -20
           echo "== providers =="
-          docker exec $C magpie provider list 2>&1 | head -20
+          docker exec $C magpie providers 2>&1 | head -20
           echo "== cleanup =="
           docker exec $C rm -f /tmp/wb.json 2>/dev/null || true
           REMOTE
