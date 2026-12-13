@@ -36,3 +36,6 @@ jobs:
 
           echo '--- container nacos/approval logs ---'
           sudo docker logs zhiguang-be 2>&1 | grep -iE "nacos|approval|feedback" | tail -10 || true
+
+          echo '--- 审批回调与拒绝原因 ---'
+          sudo docker logs zhiguang-be 2>&1 | grep -aE "APPROVAL_REJECTED|APPROVAL_APPROVED|LISTING_ACTIVATED|知文状态或正文已变化|正文尚未迁移|商品已绑定" | tail -15 || true
