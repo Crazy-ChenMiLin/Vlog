@@ -8,7 +8,7 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: Gateway key
+      - name: Test providers
         env:
           CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
           CLOUD_USER: ${{ secrets.CLOUD_USER }}
@@ -21,12 +21,15 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           cat > /tmp/remote.sh <<'REMOTE'
           C=1Panel-magpie-HeYA
-          echo "== help 里含 key 的行 =="
-          docker exec $C magpie --help 2>&1 | grep -iE "key|token|gateway" | head -20
-          echo "== keys 命令 =="
-          docker exec $C magpie keys --help 2>&1 | head -15
-          echo "== 现有 keys =="
-          docker exec $C magpie keys 2>&1 | head -15
+          echo "== gateway --help =="
+          docker exec $C magpie gateway --help 2>&1 | head -25
+          echo "== agents =="
+          docker exec $C magpie agents 2>&1 | head -12
+          echo "== provider test =="
+          for p in openrouter nvidia opencode-go; do
+            echo "-- $p"
+            docker exec $C magpie provider test $p 2>&1 | tail -3
+          done
           REMOTE
           ssh -p "$PORT" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new \
             -i "$KEY" "$CLOUD_USER@$CLOUD_HOST" 'bash -s' < /tmp/remote.sh
