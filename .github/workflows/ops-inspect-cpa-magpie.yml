@@ -1,6 +1,5 @@
 name: Ops · Inspect CPA and Magpie
 
-# 只读：列 CPA 账号类型（掩码）与 Magpie 支持的 provider 预设。
 on:
   workflow_dispatch:
 
@@ -9,7 +8,7 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: Remote plan (korean cloud)
+      - name: Magpie CLI capabilities
         env:
           CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
           CLOUD_USER: ${{ secrets.CLOUD_USER }}
@@ -21,30 +20,21 @@ jobs:
           KEY=$(mktemp); printf '%b\n' "$CLOUD_SSH_KEY" | sed 's/\r$//' > "$KEY"; chmod 600 "$KEY"
           trap 'rm -f "$KEY"' EXIT
           cat > /tmp/remote.sh <<'REMOTE'
-          whoami
-          echo "== cpa auth files =="
-          ls -1 /opt/1panel/docker/compose/cpa/auths 2>/dev/null | head -40
-          echo "== cpa auth types =="
-          python3 - <<'PY' 2>/dev/null || echo "no python on host"
-          import json, os, glob
-          for f in sorted(glob.glob('/opt/1panel/docker/compose/cpa/auths/*.json'))[:40]:
-              try:
-                  d = json.load(open(f))
-                  t = d.get('type') or d.get('provider') or '?'
-                  email = d.get('email') or d.get('account') or ''
-                  masked = (email[:3] + '***') if email else ''
-                  print(os.path.basename(f)[:40], '|', t, '|', masked)
-              except Exception as e:
-                  print(os.path.basename(f)[:40], '| parse-error')
+          echo "== magpie help =="
+          docker exec Panel-magpie-HeYA magpie --help 2>&1 | head -40
+          echo "== magpie account help =="
+          docker exec Panel-magpie-HeYA magpie account --help 2>&1 | head -30
+          echo "== magpie provider help =="
+          docker exec Panel-magpie-HeYA magpie provider --help 2>&1 | head -30
+          echo "== magpie plugin list =="
+          docker exec Panel-magpie-HeYA magpie plugin list 2>&1 | head -20
+          echo "== cpa auth token field names (no values) =="
+          python3 - <<'PY' 2>/dev/null || true
+          import json, glob
+          for f in sorted(glob.glob('/opt/1panel/docker/compose/cpa/auths/*.json'))[:2]:
+              d = json.load(open(f))
+              print(f.split('/')[-1][:30], '->', sorted(d.keys()))
           PY
-          echo "== cpa access api-keys count =="
-          grep -c "api-keys" /opt/1panel/docker/compose/cpa/config.yaml 2>/dev/null || true
-          echo "== magpie presets =="
-          docker exec Panel-magpie-HeYA magpie provider presets 2>&1 | head -40 || true
-          echo "== magpie providers =="
-          docker exec Panel-magpie-HeYA magpie provider list 2>&1 | head -20 || true
-          echo "== magpie data dir =="
-          docker inspect Panel-magpie-HeYA --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{println}}{{end}}' 2>&1 | head -10 || true
           REMOTE
           ssh -p "$PORT" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new \
             -i "$KEY" "$CLOUD_USER@$CLOUD_HOST" 'bash -s' < /tmp/remote.sh
