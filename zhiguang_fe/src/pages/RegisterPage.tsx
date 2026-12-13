@@ -75,7 +75,9 @@ const RegisterPage = () => {
     const name = event.animationName ?? "";
     if (!name) return;
     if (name === styles.autofillStart || name.includes("autofillStart")) {
-      setAutofilled(true);
+      // 浏览器对空输入也可能触发 autofill 动画，此时不能把标签顶起
+      const target = event.target as HTMLInputElement | null;
+      setAutofilled(Boolean(target?.value));
     } else if (name === styles.autofillCancel || name.includes("autofillCancel")) {
       setAutofilled(false);
     }
