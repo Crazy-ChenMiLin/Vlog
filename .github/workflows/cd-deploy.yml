@@ -20,56 +20,20 @@ concurrency:
 jobs:
   ci-backend:
     name: CI / Backend · 单元测试
-    runs-on: self-hosted
-    timeout-minutes: 25
-
+    # 单元测试不依赖内网：交给 GitHub 托管 Runner，不占用服务器
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: Fix workspace ownership
-        env:
-          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
-        run: |
-          echo "$SUDO_PASSWORD" | sudo -S chown -R "$(id -u):$(id -g)" "${RUNNER_WORKSPACE:-$GITHUB_WORKSPACE/..}" || true
-
-      - name: Pick git mirror
-        run: |
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in https://ghfast.top/https://github.com/ \
-                   https://github.moeyy.xyz/https://github.com/ \
-                   https://v4.gh-proxy.org/https://github.com/ \
-                   https://gh-proxy.com/https://github.com/ ; do
-            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
-              git config --global url."$m".insteadOf https://github.com/
-              echo "使用镜像：$m"
-              exit 0
-            fi
-            echo "镜像不可用：$m"
-          done
-          echo "所有镜像都不可用，尝试直连"
-
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
         with:
-          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
-          clean: false
-        env:
-          GIT_CONFIG_COUNT: 1
-          GIT_CONFIG_KEY_0: http.version
-          GIT_CONFIG_VALUE_0: HTTP/1.1
-
+          distribution: temurin
+          java-version: "21"
+          cache: maven
       - name: Backend unit tests (Maven)
-        env:
-          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
-        run: |
-          echo "$SUDO_PASSWORD" | sudo -S true
-          mkdir -p "$HOME/.m2-cache"
-          sudo docker run --rm \
-            --user "$(id -u):$(id -g)" \
-            -e HOME=/tmp \
-            -v "$PWD":/repo -w /repo/zhiguang_be \
-            -v "$HOME/.m2-cache":/m2 \
-            maven:3.9.9-eclipse-temurin-21 \
-            mvn -B -ntp -Dmaven.repo.local=/m2 -Dmaven.test.failure.ignore=true -Dtest.excludedGroups=pipeline,integration test
-
+        working-directory: zhiguang_be
+        run: mvn -B -ntp -Dmaven.test.failure.ignore=true -Dtest.excludedGroups=pipeline,integration test
       - name: Summarize backend tests
         if: always()
         working-directory: zhiguang_be
@@ -77,45 +41,20 @@ jobs:
 
   ci-frontend:
     name: CI / Frontend · 类型检查与构建单测
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 15
-
     steps:
-      - name: Pick git mirror
-        run: |
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in https://ghfast.top/https://github.com/ \
-                   https://github.moeyy.xyz/https://github.com/ \
-                   https://v4.gh-proxy.org/https://github.com/ \
-                   https://gh-proxy.com/https://github.com/ ; do
-            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
-              git config --global url."$m".insteadOf https://github.com/
-              echo "使用镜像：$m"
-              exit 0
-            fi
-            echo "镜像不可用：$m"
-          done
-          echo "所有镜像都不可用，尝试直连"
-
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
-          clean: false
-        env:
-          GIT_CONFIG_COUNT: 1
-          GIT_CONFIG_KEY_0: http.version
-          GIT_CONFIG_VALUE_0: HTTP/1.1
-
-      - name: Set up Node
-        timeout-minutes: 5
-        run: bash zhiguang_be/scripts/deploy/setup-frontend-node.sh
-
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: zhiguang_fe/package-lock.json
       - name: Frontend checks (typecheck + build + unit tests)
         working-directory: zhiguang_fe
         shell: bash
         run: |
-          npm install --prefer-offline --no-audit --no-fund
+          npm ci
           set +e
           npm run lint; LINT=$?
           npm run build; BUILD=$?
@@ -125,7 +64,6 @@ jobs:
             echo "::error::前端检查失败（类型/构建/单测）"
             exit 1
           fi
-
       - name: Check frontend GEO/SEO dist artifacts
         run: bash zhiguang_be/scripts/ci/check-frontend-geo-dist.sh zhiguang_fe/dist
 
