@@ -36,14 +36,17 @@ jobs:
           DST="$HOME/actions-runner-2"
           if [ ! -d "$SRC" ]; then echo "::error::找不到已安装的 runner 目录 $SRC"; exit 1; fi
 
-          if [ -f "$DST/.runner" ]; then
-            echo "runner-2 已配置过，跳过注册"
-          else
-            rm -rf "$DST"
-            cp -a "$SRC" "$DST"
-            cd "$DST"
-            rm -f .runner .credentials .credentials_rsaparams 2>/dev/null || true
-            rm -rf _work _diag bin 2>/dev/null || true
+          # 每次都从源目录重建，避免上次失败留下的半成品
+          sudo rm -rf "$DST"
+          cp -a "$SRC" "$DST"
+          cd "$DST"
+          rm -f .runner .credentials .credentials_rsaparams 2>/dev/null || true
+          rm -rf _work _diag 2>/dev/null || true
+          if [ ! -x ./bin/Runner.Listener ]; then
+            echo "::error::copied runner 缺少 bin/Runner.Listener，源目录可能是坏的"
+            ls -la ./bin | head -5 || true
+            exit 1
+          fi
             ./config.sh --unattended --replace \
               --url "https://github.com/${{ github.repository }}" \
               --token "$TOKEN" \
