@@ -8,26 +8,28 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: Cleanup
+      - name: Diagnose AI
         env:
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
           CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
           CLOUD_USER: ${{ secrets.CLOUD_USER }}
           CLOUD_SSH_KEY: ${{ secrets.CLOUD_SSH_KEY }}
           CLOUD_PORT: ${{ secrets.CLOUD_PORT }}
         run: |
-          set -e
-          PORT="${CLOUD_PORT:-20131}"
-          KEY=$(mktemp); printf '%b\n' "$CLOUD_SSH_KEY" | sed 's/\r$//' > "$KEY"; chmod 600 "$KEY"
-          trap 'rm -f "$KEY"' EXIT
+          echo "$SUDO_PASSWORD" | sudo -S true
           cat > /tmp/remote.sh <<'REMOTE'
-          set +e
-          echo "== 关闭临时下载 =="
-          docker rm -f magpie-tmpdl 2>&1 | head -2
-          echo "== 删除临时导入文件 =="
-          rm -f /opt/magpie-import/*.json && echo "removed temp json"
-          ls -la /opt/magpie-import 2>/dev/null | head -5
-          echo "== CPA 状态（保留，可回滚） =="
-          docker ps --filter name=cli-proxy-api --format '{{.Names}} {{.Status}}'
+          echo "== Nacos 里 AI/RAG 相关键（只键名） =="
+          TOKEN=$(curl -sS -m 8 -X POST http://127.0.0.1:8848/nacos/v1/auth/login --data-urlencode "username=nacos" --data-urlencode "password=nacos" | python3 -c "import json,sys;print(json.load(sys.stdin).get('accessToken',''))" 2>/dev/null)
+          curl -sS -m 8 -H "accessToken: $TOKEN" "http://127.0.0.1:8848/nacos/v3/client/cs/config?namespaceId=zhiguang-prod&groupName=ZHIGUANG_GROUP&dataId=zhiguang-runtime.yaml" 2>/dev/null | python3 -c "
+          import json,sys,re
+          d=json.load(sys.stdin)
+          c=(d.get('data') or {}).get('content') or ''
+          for line in c.splitlines():
+              k=line.split(':',1)[0].strip()
+              if re.search(r'ai|rag|llm|model|base-url|openai|pithagoras', k, re.I):
+                  print(k)
+          " 2>/dev/null
+          echo "== 后端最近 AI/RAG 报错 =="
+          sudo docker logs --tail 4000 zhiguang-be 2>&1 | grep -aiE "rag|pithagoras|ai\.|openai|401|403|Unauthorized" | tail -15
           REMOTE
-          ssh -p "$PORT" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new \
-            -i "$KEY" "$CLOUD_USER@$CLOUD_HOST" 'bash -s' < /tmp/remote.sh
+          bash /tmp/remote.sh
