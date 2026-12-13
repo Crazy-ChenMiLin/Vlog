@@ -34,34 +34,29 @@ jobs:
 
           SRC="$HOME/actions-runner"
           DST="$HOME/actions-runner-2"
-          if [ ! -d "$SRC" ]; then echo "::error::找不到已安装的 runner 目录 $SRC"; exit 1; fi
+          [ -d "$SRC" ] || { echo "::error::找不到 $SRC"; exit 1; }
 
-          # 每次都从源目录重建，避免上次失败留下的半成品
           sudo rm -rf "$DST"
-          cp -a "$SRC" "$DST"
-          cd "$DST"
-          rm -f .runner .credentials .credentials_rsaparams 2>/dev/null || true
-          rm -rf _work _diag 2>/dev/null || true
-          if [ ! -x ./bin/Runner.Listener ]; then
-            echo "::error::copied runner 缺少 bin/Runner.Listener，源目录可能是坏的"
-            ls -la ./bin | head -5 || true
-            exit 1
-          fi
-            ./config.sh --unattended --replace \
-              --url "https://github.com/${{ github.repository }}" \
-              --token "$TOKEN" \
-              --name "chenmilin-2" \
-              --labels "self-hosted,Linux,X64" \
-              --work "$DST/_work"
-          fi
+          mkdir -p "$DST"
+          # 排除旧 runner 的注册信息，只带走二进制与依赖
+          tar -C "$SRC" -cf - \
+            --exclude='./.runner' --exclude='./.credentials' --exclude='./.credentials_rsaparams' \
+            --exclude='./.service' --exclude='./.env' --exclude='./.path' \
+            --exclude='./_work' --exclude='./_diag' . | tar -C "$DST" -xf -
 
           cd "$DST"
-          if [ -f .service ]; then
-            echo "服务已安装"
-          else
-            sudo ./svc.sh install "$USER"
-            sudo ./svc.sh start
-          fi
+          [ -x ./bin/Runner.Listener ] || { echo "::error::缺少 bin/Runner.Listener"; exit 1; }
+          [ -e .runner ] && { echo "::error::仍残留 .runner"; exit 1; }
+
+          ./config.sh --unattended --replace \
+            --url "https://github.com/${{ github.repository }}" \
+            --token "$TOKEN" \
+            --name "chenmilin-2" \
+            --labels "self-hosted,Linux,X64" \
+            --work "$DST/_work"
+
+          sudo ./svc.sh install "$USER"
+          sudo ./svc.sh start
           sudo ./svc.sh status || true
 
       - name: Verify runners
