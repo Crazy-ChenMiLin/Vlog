@@ -1,0 +1,30 @@
+name: Ops · Magpie Keys
+
+on:
+  workflow_dispatch:
+
+jobs:
+  keys:
+    runs-on: self-hosted
+    timeout-minutes: 10
+    steps:
+      - name: Inspect gateway keys
+        env:
+          CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
+          CLOUD_USER: ${{ secrets.CLOUD_USER }}
+          CLOUD_SSH_KEY: ${{ secrets.CLOUD_SSH_KEY }}
+          CLOUD_PORT: ${{ secrets.CLOUD_PORT }}
+        run: |
+          set -e
+          PORT="${CLOUD_PORT:-20131}"
+          KEY=$(mktemp); printf '%b\n' "$CLOUD_SSH_KEY" | sed 's/\r$//' > "$KEY"; chmod 600 "$KEY"
+          trap 'rm -f "$KEY"' EXIT
+          cat > /tmp/remote.sh <<'REMOTE'
+          C=1Panel-magpie-HeYA
+          echo "== keys 相关帮助 =="
+          docker exec $C magpie --help 2>&1 | grep -iE "keys?|gateway" | head -12
+          echo "== magpie keys 输出（掩码） =="
+          docker exec $C magpie keys 2>&1 | sed -E 's/(sk-[A-Za-z0-9_-]{6})[A-Za-z0-9_-]+/\1…/g' | head -15
+          REMOTE
+          ssh -p "$PORT" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new \
+            -i "$KEY" "$CLOUD_USER@$CLOUD_HOST" 'bash -s' < /tmp/remote.sh
