@@ -52,11 +52,19 @@ export const git = (args, options = {}) => exec("git", args, options);
 
 export const stripAnsi = (text) => String(text ?? "").replace(/\x1b\[[0-9;]*m/g, "").replace(/\r/g, "");
 
-export const redact = (line) =>
-  String(line).replace(
+export const redact = (line) => {
+  let text = String(line ?? "");
+  // 已知的令牌格式先整体抹掉，避免 "Authorization: Bearer ***" 只遮住 bearer 后仍泄露
+  text = text.replace(/ghp_[A-Za-z0-9]{20,}/g, "***");
+  text = text.replace(/github_pat_[A-Za-z0-9_]{20,}/g, "***");
+  text = text.replace(/ghs_[A-Za-z0-9]{20,}/g, "***");
+  text = text.replace(/x-access-token:[^@\s]+@/gi, "***@");
+  text = text.replace(/Bearer\s+[A-Za-z0-9._~+/=-]{16,}/g, "Bearer ***");
+  return text.replace(
     /((?:password|passwd|token|secret|authorization|api[_-]?key)\s*[=:]\s*)(\S+)/gi,
     "$1***"
   );
+};
 
 export const sanitize = (value, limit = 4000) =>
   stripAnsi(String(value ?? ""))
