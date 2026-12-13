@@ -1,0 +1,51 @@
+name: Ops · Inspect CPA and Magpie
+
+# 只读盘点：CPA 容器里有什么凭据文件、韩国云的 Magpie 怎么跑的。
+# 不打印任何凭据内容，只列出文件名和结构。
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: self-hosted
+    timeout-minutes: 10
+    steps:
+      - name: Inspect CPA container
+        env:
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
+        run: |
+          echo "$SUDO_PASSWORD" | sudo -S true
+          echo '--- containers ---'
+          sudo docker ps --format '{{.Names}}\t{{.Image}}\t{{.Ports}}' | head -20
+
+          echo '--- cpa container ---'
+          C=$(sudo docker ps --format '{{.Names}}' | grep -iE 'cli-proxy|cpa' | head -1)
+          echo "container=$C"
+          [ -n "$C" ] || { echo "没找到 CPA 容器"; exit 0; }
+          sudo docker inspect "$C" --format 'image={{.Config.Image}} cmd={{join .Config.Cmd " "}}' || true
+          sudo docker inspect "$C" --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{println}}{{end}}' || true
+
+          echo '--- files (names only) ---'
+          sudo docker exec "$C" sh -lc 'ls -la / 2>/dev/null | head -20; echo "== data =="; for d in /data /app /root/.cli-proxy-api /root/.config; do [ -d "$d" ] && { echo "-- $d"; find "$d" -maxdepth 2 -type f 2>/dev/null | head -20; }; done' || true
+
+      - name: Inspect Korean cloud Magpie
+        env:
+          CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
+          CLOUD_USER: ${{ secrets.CLOUD_USER }}
+          CLOUD_SSH_KEY: ${{ secrets.CLOUD_SSH_KEY }}
+          CLOUD_PORT: ${{ secrets.CLOUD_PORT }}
+        run: |
+          set -e
+          PORT="${CLOUD_PORT:-20131}"
+          KEY=$(mktemp); printf '%b\n' "$CLOUD_SSH_KEY" | sed 's/\r$//' > "$KEY"; chmod 600 "$KEY"
+          trap 'rm -f "$KEY"' EXIT
+          SSH_OPTS=(-p "$PORT" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new -i "$KEY")
+
+          echo '--- magpie containers ---'
+          ssh "${SSH_OPTS[@]}" "$CLOUD_USER@$CLOUD_HOST" "docker ps --format '{{.Names}}\t{{.Image}}\t{{.Ports}}' | head -20" || true
+
+          echo '--- magpie process / ports ---'
+          ssh "${SSH_OPTS[@]}" "$CLOUD_USER@$CLOUD_HOST" "command -v magpie || ls -l /usr/local/bin/magpie 2>/dev/null; ss -lntp 2>/dev/null | grep -E ':(80|443|8[0-9]{3}|9[0-9]{3})' | head -10" || true
+
+          echo '--- magpie config dir ---'
+          ssh "${SSH_OPTS[@]}" "$CLOUD_USER@$CLOUD_HOST" "ls -la ~/.config/magpie 2>/dev/null | head -20; ls -la /root/.config/magpie 2>/dev/null | head -20" || true
