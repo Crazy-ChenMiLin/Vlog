@@ -89,7 +89,9 @@ describe("LoginPage 浮动标签与自动填充交互", () => {
     dispatchAnimationStart(passwordInput, "_autofillStart_test", "Secret123");
     expect(submitBtn).toBeEnabled();
 
-    dispatchAnimationStart(passwordInput, "_autofillCancel_test");
+    // 真实浏览器 cancel 时字段已被清空
+    dispatchAnimationStart(emailInput, "_autofillCancel_test", "");
+    dispatchAnimationStart(passwordInput, "_autofillCancel_test", "");
     expect(submitBtn).toBeDisabled();
   });
 });
