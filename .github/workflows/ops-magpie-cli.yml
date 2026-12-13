@@ -8,36 +8,14 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: AI config
+      - name: Backend exceptions
         env:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
         run: |
           cat > /tmp/remote.sh <<'REMOTE'
-          B=http://127.0.0.1:8848
-          TOKEN=$(curl -sS -m 8 -X POST "$B/nacos/v1/auth/login" --data-urlencode "username=nacos" --data-urlencode "password=nacos" | python3 -c "import json,sys;print(json.load(sys.stdin).get('accessToken',''))" 2>/dev/null)
-          show() {
-            ns=$1; id=$2
-            echo "-- $ns/$id"
-            curl -sS -m 8 -H "accessToken: $TOKEN" "$B/nacos/v3/client/cs/config?namespaceId=$ns&groupName=ZHIGUANG_GROUP&dataId=$id" 2>/dev/null | python3 -c "
-          import json,sys,re
-          try: d=json.load(sys.stdin)
-          except: print('  (无法解析)'); sys.exit()
-          c=(d.get('data') or {}).get('content') or ''
-          if not c: print('  (空)'); sys.exit()
-          for line in c.splitlines():
-              if re.search(r'url|base|key|model', line, re.I):
-                  k=line.split(':',1)[0].strip()
-                  v=line.split(':',1)[1].strip() if ':' in line else ''
-                  if re.search(r'key|secret|token', k, re.I): v='***'
-                  print('  ', k, '=', v[:70])
-          " 2>/dev/null
-          }
-          show zhiguang-prod zhiguang-ai-review.json
-          show "" pithagoras.yaml
-          show zhiguang-prod pithagoras.yaml
-          echo "== pithagoras 存活 =="
-          curl -sS -m 5 -o /dev/null -w '127.0.0.1:4100 -> %{http_code}\n' http://127.0.0.1:4100/ || true
-          echo "== 后端日志尾部 =="
-          docker logs --tail 30 zhiguang-be 2>&1 | tail -15
+          echo "== 后端最近异常（前 40 行上下文） =="
+          docker logs --tail 400 zhiguang-be 2>&1 | grep -aE "ERROR|Exception|Caused by|at com\.tongji" | tail -25 | cut -c1-200
+          echo "== 最近一次 AI 请求（含 rag/qa 字样） =="
+          docker logs --tail 2000 zhiguang-be 2>&1 | grep -aE "Rag|QA|qa/|pithagoras|agent" | tail -15 | cut -c1-200
           REMOTE
           printf '%s\n' "$SUDO_PASSWORD" | sudo -S bash /tmp/remote.sh
