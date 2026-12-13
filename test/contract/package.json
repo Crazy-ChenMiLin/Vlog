@@ -1,0 +1,16 @@
+{
+  "name": "zhiguang-contract",
+  "private": true,
+  "version": "0.1.0",
+  "description": "契约测试工具链：Spectral（规范质量）+ openapi-typescript（类型对齐）+ oasdiff（破坏性变更）+ 路由静态对齐",
+  "scripts": {
+    "lint:spec": "spectral lint --ruleset .spectral.yaml \"../../zhiguang_be/docs/API interface/openapi.json\"",
+    "gen:types": "openapi-typescript \"../../zhiguang_be/docs/API interface/openapi.json\" -o src/openapi.d.ts",
+    "check": "bash run.sh",
+    "gen:types:to-fe": "npm run gen:types && cp src/openapi.d.ts ../../zhiguang_fe/src/types/generated/openapi.d.ts"
+  },
+  "devDependencies": {
+    "@stoplight/spectral-cli": "6.17.1",
+    "openapi-typescript": "7.13.0"
+  }
+}

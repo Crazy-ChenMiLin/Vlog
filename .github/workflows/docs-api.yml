@@ -33,6 +33,14 @@ jobs:
               "https://api.github.com/repos/${{ github.repository }}/contents/.github/scripts/docs/$f?ref=main" \
               -o "/tmp/docs-scripts/$f"
           done
+          # 契约工具与规则集放在 test/contract/，与部署流水线的 contract job 共用同一份
+          for f in check_breaking_changes.py; do
+            curl -fsS -m 20 \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              -H "Accept: application/vnd.github.raw" \
+              "https://api.github.com/repos/${{ github.repository }}/contents/test/contract/$f?ref=main" \
+              -o "/tmp/docs-scripts/$f"
+          done
           ls -l /tmp/docs-scripts
 
       - name: Fetch OpenAPI
@@ -65,12 +73,13 @@ jobs:
             zhiguang_fe/public/openapi.json=/tmp/openapi.json
         run: python3 /tmp/docs-scripts/commit_docs.py
 
-      # 契约冒烟（放在提交文档之后：冒烟失败不丢当天的契约快照）
+      # 契约驱动的集成测试（放在提交文档之后：失败不丢当天的契约快照）
       #   route：文档里有、实际 404/405 —— 路由/方法漂移
-      #   cors ：用真实前端 Origin 发预检被拒 —— 浏览器侧会报 "Invalid CORS request"，
-      #          单测/E2E（全 mock）和匿名直连冒烟都发现不了，只有这里能抓
-      # 5xx 只打印不拦，避免历史遗留问题卡死文档流水线；要收紧改成 --fail-on route,cors,any
-      - name: API smoke（契约 ↔ 真实接口 + CORS 预检）
+      #   cors ：用真实前端 Origin 发预检被拒 —— 浏览器侧报 "Invalid CORS request"，
+      #          单测/E2E（全 mock）和匿名直连都发现不了，只有这里能抓
+      #   neg  ：缺必填参数 / 空请求体必须回 4xx —— 抓「校验没生效」
+      # 5xx 只打印不拦，避免历史遗留问题卡死文档流水线；要收紧改成 --fail-on route,cors,neg,any
+      - name: API 契约集成测试（路由 + CORS 预检 + 负例）
         run: |
           set -e
           python3 /tmp/docs-scripts/api_smoke.py \
@@ -78,4 +87,22 @@ jobs:
             --spec /tmp/openapi.json \
             --json /tmp/api-smoke.json \
             --cors-origin "${SMOKE_CORS_ORIGINS:-https://web.chenmilin.xyz,http://localhost:5173}" \
-            --fail-on route,cors
+            --negative \
+            --fail-on route,cors,neg
+
+      # 破坏性变更（唯一「可信」的时机：这里的 openapi.json 是从运行中的后端新抓的，
+      # 不是人工同步的快照；baseline 取仓库里上一次提交的版本）
+      - name: 破坏性变更检测（新契约 vs 上次提交）
+        run: |
+          set -e
+          code=$(curl -sS -o /tmp/openapi-prev.json -w "%{http_code}" -m 20 \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github.raw" \
+            "https://api.github.com/repos/${{ github.repository }}/contents/zhiguang_be/docs/API%20interface/openapi.json?ref=main" || true)
+          if [ "$code" != "200" ] || [ ! -s /tmp/openapi-prev.json ]; then
+            echo "::warning::取不到上一次的 openapi.json，本轮跳过破坏性变更检测"
+            exit 0
+          fi
+          python3 /tmp/docs-scripts/check_breaking_changes.py \
+            --baseline /tmp/openapi-prev.json \
+            --current /tmp/openapi.json

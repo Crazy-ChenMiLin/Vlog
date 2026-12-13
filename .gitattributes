@@ -1,3 +1,13 @@
+# 统一换行，避免 Windows 本地（core.autocrlf=true）与 Linux CI 之间产生假差异。
+# 尤其是「生成物比对」类检查：CRLF vs LF 会让 diff 误报「已过期」。
+
+# 生成物：必须与 openapi-typescript 的输出逐字节一致（它输出 LF）
+zhiguang_fe/src/types/generated/*.d.ts text eol=lf
+
+# Shell 脚本：CRLF 会导致 Linux 上 shebang 失效
 *.sh text eol=lf
-*.yml text eol=lf
-*.yaml text eol=lf
+.githooks/* text eol=lf
+
+# Python 脚本
+test/contract/*.py text eol=lf
+zhiguang_be/scripts/**/*.py text eol=lf

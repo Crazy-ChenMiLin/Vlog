@@ -5,7 +5,10 @@ on:
     branches: [main]
     paths-ignore:
       - 'docs/**'
-      - 'zhiguang_be/docs/**'
+      # 注意：不能整目录忽略 zhiguang_be/docs/**，否则只改 openapi.json 时不会触发本流水线，
+      # 静态契约检查也不会跑。markdown 已由下面的 **/*.md 覆盖，这里仅忽略图片等静态资源。
+      - 'zhiguang_be/docs/**/*.png'
+      - 'zhiguang_be/docs/**/*.jpg'
       - 'zhiguang_fe/docs/**'
       - '**/*.md'
       - '.github/workflows/docs-api.yml'
@@ -67,9 +70,74 @@ jobs:
       - name: Check frontend GEO/SEO dist artifacts
         run: bash zhiguang_be/scripts/ci/check-frontend-geo-dist.sh zhiguang_fe/dist
 
+  # ══ 静态契约检查（Spectral / 路由对齐 / 生成类型 / 破坏性变更）══
+  # 纯静态、不启服务，约 1~2 分钟；失败则阻断后续 pipeline 与部署。
+  # 细则见 test/contract/README.md
+  contract-static:
+    name: Contract · 静态契约检查（规范/路由/类型/破坏性）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # 破坏性变更需要上一个提交作为 baseline
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install contract tooling
+        working-directory: test/contract
+        run: npm ci --no-audit --no-fund
+
+      # 官方 oasdiff（Go 二进制）：比内置精简比较器覆盖更全
+      - name: Install oasdiff
+        run: |
+          set -e
+          VERSION=1.43.0
+          curl -fsSL -o /tmp/oasdiff.tgz \
+            "https://github.com/oasdiff/oasdiff/releases/download/v${VERSION}/oasdiff_${VERSION}_linux_amd64.tar.gz"
+          tar -xzf /tmp/oasdiff.tgz -C /tmp oasdiff
+          sudo install -m 0755 /tmp/oasdiff /usr/local/bin/oasdiff
+          oasdiff --version
+
+      # 主分支 push：baseline 用上一个提交；手动触发同样适用
+      - name: 静态契约四项
+        run: |
+          set -e
+          bash test/contract/run.sh --baseline-ref "HEAD~1" || {
+            echo "::error title=静态契约检查失败::Spectral / 路由对齐 / 生成类型 / 破坏性变更 有一项未通过，已阻断部署"
+            exit 1
+          }
+
+  # ══ 动态契约检查（待接入：真发请求 / CORS 预检 / 鉴权与参数校验负例）══
+  # 与上面的静态检查互补：静态管「文档与代码是否一致」，动态管「接口是否真的能用」。
+  # 必须用 self-hosted runner——它要访问内网后端（100.83.242.114:18080），
+  # GitHub 托管 Runner 到不了内网/Tailscale。复用 zhiguang_be/scripts/ci/api_smoke.py。
+  # 接入时取消下面注释，并把 pipeline-backend 的 needs 补上 contract-dynamic。
+  #
+  # contract-dynamic:
+  #   name: Contract · 动态契约检查（运行时接口 + CORS 预检）
+  #   runs-on: self-hosted
+  #   needs: [contract-static]
+  #   timeout-minutes: 15
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - name: 运行时契约冒烟（路由 / CORS 预检 / 负例）
+  #       run: |
+  #         python3 zhiguang_be/scripts/ci/api_smoke.py \
+  #           --base "${BACKEND_BASE_URL:-http://127.0.0.1:18080}" \
+  #           --spec "zhiguang_be/docs/API interface/openapi.json" \
+  #           --cors-origin "${SMOKE_CORS_ORIGINS:-https://web.chenmilin.xyz,http://localhost:5173}" \
+  #           --negative --fail-on route,cors,neg
+
   pipeline-backend:
     name: Pipeline / Backend · 交易全链路 (zhiguang_auth_test)
-    needs: [ci-backend, ci-frontend]
+    needs: [ci-backend, ci-frontend, contract-static]
     runs-on: self-hosted
     timeout-minutes: 20
 
@@ -459,9 +527,67 @@ jobs:
             mcr.microsoft.com/playwright:v1.49.1-jammy \
             bash -lc '[ -d /pw-node/node_modules/playwright ] || npm --prefix /pw-node install --no-save --registry=https://registry.npmmirror.com playwright@1.49.1; node /check.cjs'
 
+  # ══ 契约模糊测试（Schemathesis）：发布后拿真实接口做边界值探测 ══════════════
+  # 放在 CD / Verify 之后：测的是「刚发布的这个 build」，不是上一版。
+  # 只测公开、只读的 GET 接口，白名单见 test/contract/fuzz.sh（不碰下单 / 反馈建 issue / RAG 流）。
+  # 观察期先不阻断：稳定 2~4 周、噪声清零后，删掉 continue-on-error 这行即变成门禁。
+  api-fuzz:
+    name: Contract / API · 契约模糊测试（Schemathesis）
+    needs: [cd-verify]
+    runs-on: self-hosted
+    timeout-minutes: 20
+    continue-on-error: true
+
+    steps:
+      - name: Pick git mirror
+        run: |
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          for m in https://ghfast.top/https://github.com/ \
+                   https://github.moeyy.xyz/https://github.com/ \
+                   https://v4.gh-proxy.org/https://github.com/ \
+                   https://gh-proxy.com/https://github.com/ ; do
+            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
+              git config --global url."$m".insteadOf https://github.com/
+              echo "使用镜像：$m"
+              exit 0
+            fi
+            echo "镜像不可用：$m"
+          done
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
+          clean: false
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Schemathesis
+        run: python -m pip install --quiet "schemathesis==4.35.3"
+
+      - name: Run contract fuzz (read-only endpoints only)
+        env:
+          FUZZ_BASE_URL: ${{ vars.BENCHMARK_BASE_URL || 'http://127.0.0.1:18080' }}
+          FUZZ_MAX_TIME: "600"
+        run: bash test/contract/fuzz.sh --strict
+
+      - name: Upload fuzz report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-fuzz-report
+          path: .tmp/api-fuzz
+          retention-days: 14
+          if-no-files-found: ignore
+
   cd-benchmark:
     name: CD / Benchmark · RAG 五场景评测
-    needs: cd-verify
+    needs: [api-fuzz]
     if: >-
       github.event_name == 'workflow_dispatch' ||
       contains(github.event.head_commit.message, '[run-bench]')

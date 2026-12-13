@@ -18,6 +18,37 @@ else
   frontend_status=0
 fi
 
+# ── 契约测试（Spectral / 路由对齐 / 生成类型 / 破坏性变更）────────────────
+# 纯静态，秒级；契约与代码漂移会在这里先拦住，不用等部署后才发现「接口不可用」
+echo "▶ pre-push: 契约测试（Spectral + 路由对齐 + 类型 + 破坏性变更）"
+if [ "${SKIP_CONTRACT:-0}" = "1" ]; then
+  echo "⚠ SKIP_CONTRACT=1，跳过契约检查"
+  contract_status=0
+elif [ -f "$repo_root/test/contract/run.sh" ]; then
+  # 有 origin/main 就拿它当 baseline（更能发现破坏性变更）；否则退回 HEAD
+  baseline_ref="HEAD"
+  if git -C "$repo_root" rev-parse --verify origin/main >/dev/null 2>&1; then
+    baseline_ref="origin/main"
+  fi
+  bash "$repo_root/test/contract/run.sh" --baseline-ref "$baseline_ref"
+  contract_status=$?
+else
+  echo "⚠ 未找到 test/contract/run.sh，跳过契约检查"
+  contract_status=0
+fi
+
+# ── 契约模糊测试（Schemathesis，第 5 项：动态）──────────────────────────────
+# 只有后端已经在本地起着、且装了 schemathesis 才真跑；否则自动跳过，不卡 push。
+# 想让它变成硬门禁：把下面的调用改成 `bash .../fuzz.sh --strict`。
+echo "▶ pre-push: 契约模糊测试（Schemathesis，后端未起则自动跳过）"
+if [ "${SKIP_CONTRACT:-0}" = "1" ]; then
+  echo "⚠ SKIP_CONTRACT=1，跳过模糊测试"
+elif [ -f "$repo_root/test/contract/fuzz.sh" ]; then
+  bash "$repo_root/test/contract/fuzz.sh"
+else
+  echo "⚠ 未找到 test/contract/fuzz.sh，跳过模糊测试"
+fi
+
 cd "$repo_root/zhiguang_be" || exit 1
 
 echo "▶ pre-push: 后端 编译 + 打包(mvn package) + 全量测试（跑完再判定）"
@@ -30,7 +61,7 @@ if command -v python3 >/dev/null 2>&1; then PY=python3; else PY=python; fi
 "$PY" scripts/ci/summarize_tests.py target/surefire-reports
 summary=$?
 
-if [ $frontend_status -ne 0 ] || [ $status -ne 0 ] || [ $summary -ne 0 ]; then
+if [ $frontend_status -ne 0 ] || [ $contract_status -ne 0 ] || [ $status -ne 0 ] || [ $summary -ne 0 ]; then
   echo
   echo "✗ 编译/打包/测试未通过，已阻止 push。修好再推，或临时跳过：git push --no-verify"
   exit 1

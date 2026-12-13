@@ -129,6 +129,33 @@ def classify(status, raw, error, elapsed, is_stream):
     return "OK_ROUTE", f"{status}"
 
 
+def resolve_required(spec, schema):
+    """拿到请求体 schema 的 required 字段（支持 $ref 一层解析）。"""
+    if not schema:
+        return []
+    if "$ref" in schema:
+        name = schema["$ref"].split("/")[-1]
+        schema = (spec.get("components", {}).get("schemas", {}) or {}).get(name, {})
+    return schema.get("required") or []
+
+
+def classify_negative(status, raw, error, is_stream):
+    """负例断言：缺必填参数 / 空请求体时，服务端必须给 4xx，不能 5xx、不能 2xx。"""
+    if error:
+        return ("SKIP_STREAM" if is_stream else "TIMEOUT"), "超时"
+    if status is None:
+        return "TIMEOUT", ""
+    if status >= 500:
+        return "FAIL_NEG", f"缺参/空体时返回 {status}，应回 4xx：{raw[:100].replace(chr(10), ' ')}"
+    if status == 404 and is_spring_default_404(raw):
+        return "FAIL_ROUTE", "路由不存在"
+    if status in (405, 501):
+        return "FAIL_ROUTE", f"{status}"
+    if 200 <= status < 300:
+        return "FAIL_NEG", f"缺参/空体仍返回 {status}（校验没生效）"
+    return "OK_NEG", f"{status}"
+
+
 def preflight(base, path, method, origin, timeout):
     """发一次浏览器式的 CORS 预检，返回 (verdict, note)。
 
@@ -195,9 +222,14 @@ def main():
     )
     ap.add_argument(
         "--fail-on",
-        choices=["route", "cors", "route,cors", "any"],
+        choices=["route", "cors", "neg", "route,cors", "route,cors,neg", "any"],
         default="route",
-        help="route=路由/方法缺失才失败；cors=预检失败才失败；route,cors=两者都拦；any=再加 5xx",
+        help="route=路由/方法缺失；cors=CORS 预检失败；neg=缺参/空体没回 4xx；any=再加 5xx",
+    )
+    ap.add_argument(
+        "--negative",
+        action="store_true",
+        help="额外做负例断言：缺必填 query / 空请求体时必须是 4xx（抓「校验没生效」）",
     )
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
@@ -234,8 +266,8 @@ def main():
                     "tag": (op.get("tags") or ["-"])[0],
                 }
             )
+            pre_path = re.sub(r"\{[^}]+\}", "1", path)
             if origins:
-                pre_path = re.sub(r"\{[^}]+\}", "1", path)
                 for origin in origins:
                     pf_status, pf_verdict, pf_note = preflight(
                         args.base, pre_path, method, origin, args.timeout)
@@ -253,21 +285,61 @@ def main():
                         }
                     )
 
-    order = {"FAIL_ROUTE": 0, "FAIL_CORS": 1, "FAIL_5XX": 2, "TIMEOUT": 3, "SKIP_STREAM": 4, "OK_ROUTE": 5, "OK_CORS": 5}
+            if args.negative:
+                required_query = [p["name"] for p in (op.get("parameters") or [])
+                                  if p.get("in") == "query" and p.get("required")]
+                body_schema = (((op.get("requestBody") or {}).get("content") or {})
+                               .get("application/json") or {}).get("schema") or {}
+                probes = []
+                if required_query:
+                    probes.append(("缺必填 query", args.base.rstrip("/") + pre_path))
+                if resolve_required(spec, body_schema):
+                    probes.append(("缺必填字段", build_url(args.base, path, op.get("parameters"))))
+                for label, probe_url in probes:
+                    neg_headers = {"Accept": "application/json"}
+                    if op.get("requestBody"):
+                        neg_headers["Content-Type"] = "application/json"
+                    if args.token:
+                        neg_headers["Authorization"] = f"Bearer {args.token}"
+                    neg_body = b"{}" if op.get("requestBody") else None
+                    n_status, n_raw, n_err, n_elapsed = call(
+                        method, probe_url, neg_headers, neg_body, args.timeout)
+                    n_verdict, n_note = classify_negative(n_status, n_raw, n_err, is_stream)
+                    rows.append(
+                        {
+                            "kind": "neg",
+                            "method": method.upper(),
+                            "path": path,
+                            "probe": label,
+                            "status": n_status,
+                            "verdict": n_verdict,
+                            "note": n_note,
+                            "ms": int(n_elapsed * 1000),
+                            "tag": (op.get("tags") or ["-"])[0],
+                        }
+                    )
+
+    order = {"FAIL_ROUTE": 0, "FAIL_CORS": 1, "FAIL_NEG": 2, "FAIL_5XX": 3, "TIMEOUT": 4,
+             "SKIP_STREAM": 5, "OK_ROUTE": 6, "OK_CORS": 6, "OK_NEG": 6}
     rows.sort(key=lambda r: (order.get(r["verdict"], 9), r["path"], r["method"], r.get("origin", "")))
 
     print(f"\n契约: {os.path.normpath(args.spec)}")
     print(f"目标: {args.base}    鉴权: {'Bearer' if args.token else '匿名'}"
-          + (f"    CORS 预检 Origin: {', '.join(origins)}" if origins else ""))
+          + (f"    CORS 预检 Origin: {', '.join(origins)}" if origins else "")
+          + ("    负例断言: 开" if args.negative else ""))
     print("-" * 100)
     print(f"{'判定':<11} {'方法':<7} {'状态':<6} {'耗时':>6}  路径 / 备注")
     print("-" * 100)
     for r in rows:
-        if r["verdict"] in ("OK_ROUTE", "OK_CORS") and not args.verbose:
+        if r["verdict"] in ("OK_ROUTE", "OK_CORS", "OK_NEG") and not args.verbose:
             continue
-        where = f"  Origin={r['origin']}" if r["kind"] == "cors" else ""
+        extra = ""
+        if r["kind"] == "cors":
+            extra = f"  Origin={r['origin']}"
+        elif r["kind"] == "neg":
+            extra = f"  [{r['probe']}]"
         print(f"{r['verdict']:<11} {r['method']:<7} {str(r['status']):<6} {r['ms']:>5}ms  "
-              f"{r['path']}{where}  # {r['note']}")
+              f"{r['path']}{extra}  # {r['note']}")
 
     counts = {}
     for r in rows:
@@ -275,11 +347,14 @@ def main():
     print("-" * 100)
     print("汇总: " + "  ".join(f"{k}={v}" for k, v in sorted(counts.items())))
     calls = [r for r in rows if r["kind"] == "call"]
-    print(f"操作数: {len(calls)}    CORS 预检数: {len(rows) - len(calls)}    总耗时: {sum(r['ms'] for r in rows)} ms")
+    print(f"操作数: {len(calls)}    CORS 预检: {sum(1 for r in rows if r['kind'] == 'cors')}"
+          f"    负例: {sum(1 for r in rows if r['kind'] == 'neg')}"
+          f"    总耗时: {sum(r['ms'] for r in rows)} ms")
 
     route_fails = [r for r in calls if r["verdict"] == "FAIL_ROUTE"]
     server_fails = [r for r in calls if r["verdict"] == "FAIL_5XX"]
     cors_fails = [r for r in rows if r["verdict"] == "FAIL_CORS"]
+    neg_fails = [r for r in rows if r["verdict"] == "FAIL_NEG"]
 
     if route_fails:
         print(f"\n[FAIL] {len(route_fails)} 个操作在契约里存在但路由/方法不可用：")
@@ -295,7 +370,11 @@ def main():
             sample = items[0]
             print(f"  - Origin={origin}: {len(items)} 个操作失败，涉及方法 {', '.join(methods)}"
                   f"（示例 {sample['method']} {sample['path']} -> {sample['status']} {sample['note']}）")
-            print(f"    修法：把该 Origin 加进 zhiguang.cors.allowed-origins，并确认 allowedMethods 含上述方法")
+            print("    修法：把该 Origin 加进 zhiguang.cors.allowed-origins，并确认 allowedMethods 含上述方法")
+    if neg_fails:
+        print(f"\n[FAIL] {len(neg_fails)} 个负例没按契约拒绝（缺参/空体应回 4xx）：")
+        for r in neg_fails:
+            print(f"  - {r['method']} {r['path']} [{r['probe']}] -> {r['status']} ({r['note']})")
     if server_fails:
         title = "[FAIL]" if args.fail_on == "any" else "[WARN]"
         print(f"\n{title} {len(server_fails)} 个操作返回 5xx（需人工确认是否真故障）：")
@@ -313,6 +392,8 @@ def main():
         blocking += route_fails
     if "cors" in tokens:
         blocking += cors_fails
+    if "neg" in tokens:
+        blocking += neg_fails
     if "any" in tokens:
         blocking += server_fails
     return 1 if blocking else 0

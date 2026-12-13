@@ -1,0 +1,56 @@
+# Spectral 规则集：只盯「会让文档不可用/不可读」的问题，不做风格洁癖。
+# 原则：oas 推荐规则全开，把与本项目现状冲突的降级/关闭并注明原因；
+# 再加 2 条团队自定规则（中文 summary、路径前缀）。
+extends: ["spectral:oas"]
+
+rules:
+  # ── 关闭：与项目实际约定不符，开了只会制造噪音 ────────────────────────────
+  info-contact: off          # 内部项目，不强制填联系人
+  info-license: off          # 内部项目，无 license
+  license-url: off
+  contact-properties: off
+  operation-description: off # 我们用中文 summary 一句话说明，不强求长 description
+  operation-singular-tag: off
+  openapi-tags-alphabetical: off
+  tag-description: off       # tag 分组描述已写在 Controller 的 @Tag 上，非必须
+  oas3-server-not-example.com: off
+  oas3-server-trailing-slash: off
+
+  # ── 收紧为 error：这些会直接导致文档不可用或代码生成失败 ──────────────────
+  operation-operationId: error        # 无 operationId → 生成器无法生成方法名
+  operation-operationId-unique: error # 重名 → 生成器冲突
+  operation-operationId-valid-in-url: error
+  operation-tags: error               # 无 tag → Swagger UI 落到默认分组，等于没分组
+  operation-tag-defined: error        # 用了未声明的 tag（openapi.tags 里没有）
+  operation-success-response: error   # 无成功响应 → 调用方不知道返回什么
+  path-params: error                  # 路径参数未声明 → 调用必失败
+  path-declarations-must-exist: error
+  path-keys-no-trailing-slash: error
+  path-not-include-query: error
+  oas3-schema: error
+  oas3-unused-component: warn
+  duplicated-entry-in-enum: error
+  no-$ref-siblings: error
+
+  # ── 团队自定规则 ────────────────────────────────────────────────────────
+  # 用户看接口列表时只能看到 summary，必须中文可读
+  zhiguang-operation-summary:
+    description: 每个 operation 必须有非空 summary
+    message: "{{path}} 缺少 summary（Swagger UI 列表里会显示为空）"
+    given: "$.paths[*][get,post,put,patch,delete]"
+    severity: error
+    then:
+      field: summary
+      function: truthy
+
+  # 路径必须落在约定前缀下（含 SEO/爬虫白名单）
+  zhiguang-path-prefix:
+    description: 业务接口必须为 /api/v1/** 或 /api/internal/**（另有 sitemap/llms 白名单）
+    message: "{{error}}"
+    given: "$.paths"
+    severity: error
+    then:
+      field: "@key"
+      function: pattern
+      functionOptions:
+        match: "^(/api/v1/.*|/api/internal/.*|/sitemap\\.xml|/llms\\.txt)$"

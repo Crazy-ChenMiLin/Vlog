@@ -14,6 +14,42 @@ permissions:
   contents: read
 
 jobs:
+  contract-static:
+    name: Contract · 静态契约检查（规范/路由/类型/破坏性）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # 破坏性变更需要 base 分支作为 baseline
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install contract tooling
+        working-directory: test/contract
+        run: npm ci --no-audit --no-fund
+
+      - name: Install oasdiff
+        run: |
+          set -e
+          VERSION=1.43.0
+          curl -fsSL -o /tmp/oasdiff.tgz \
+            "https://github.com/oasdiff/oasdiff/releases/download/v${VERSION}/oasdiff_${VERSION}_linux_amd64.tar.gz"
+          tar -xzf /tmp/oasdiff.tgz -C /tmp oasdiff
+          sudo install -m 0755 /tmp/oasdiff /usr/local/bin/oasdiff
+          oasdiff --version
+
+      - name: 静态契约四项
+        run: |
+          set -e
+          bash test/contract/run.sh --baseline-ref "origin/${{ github.base_ref || 'main' }}"
+
   ci-backend:
     name: CI / Backend · 单元测试
     runs-on: ubuntu-latest

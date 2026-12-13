@@ -42,6 +42,10 @@ playwright-report/
 __pycache__/
 *.pyc
 
+# Schemathesis / Hypothesis 本地生成的历史样本库与报告
+.schemathesis/
+.hypothesis/
+
 # OS
 .DS_Store
 /zhiguang_be/docs/Redis SDS计数内存占用对比.md

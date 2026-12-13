@@ -1,4 +1,4 @@
-# 测试目录
+﻿# 测试目录
 
 按**业务板块**组织，每个板块下分 `backend/`（后端测试）与 `e2e/`（前端链路测试）。
 
@@ -16,7 +16,8 @@ test/
 ├── comment/               # 评论（待补）
 ├── ai/                    # RAG / LLM 相关（仅 backend）
 ├── benchmark/             # RAG 评测（仅 backend）
-└── platform/              # 缓存 / 限流 / 存储等基础设施（仅 backend）
+├── platform/              # 缓存 / 限流 / 存储等基础设施（仅 backend）
+└── contract/              # 契约测试（静态四项，不启后端）
 ```
 
 ## 前端单元测试（`zhiguang_fe/src/__tests__/<板块>/`）
@@ -72,6 +73,28 @@ BASE_URL=http://127.0.0.1:4173 npx playwright test
 
 现有用例覆盖：登录页渠道与按钮尺寸、未登录守卫、首页 feed、搜索、详情页问答面板。
 
+## 契约测试（`test/contract/`）
+
+前三类（单元 / 集成 / E2E）都要跑代码或浏览器，唯独**契约**可以纯静态、秒级完成，专门拦
+「代码、文档、前端类型三者不一致」——这类问题上面三类都天然漏掉（单元测试把 HTTP 层 mock 掉、
+E2E 常把 `/api/v1/**` 全 mock 且与后端同源）。
+
+```bash
+bash test/contract/run.sh              # 全量四项（首次需 cd test/contract && npm install）
+bash test/contract/run.sh --baseline-ref origin/main
+SKIP_CONTRACT=1 git push               # 紧急跳过（不推荐）
+```
+
+| # | 检查 | 工具 | 拦住什么 |
+| --- | --- | --- | --- |
+| 1 | 规范质量 | Spectral | `oas3-schema` 非法、缺 `operationId`/`tag`/`summary`、路径前缀违规 |
+| 2 | 路由静态对齐 | `check_route_alignment.py` | 代码有、契约没有；契约有、代码已删 |
+| 3 | 生成类型 | `openapi-typescript` + `tsc` | 生成物过期；前端手写类型多字段/少字段 |
+| 4 | 破坏性变更 | `oasdiff`（本地缺失降级内置比较器） | 删接口/新增必填参数/删字段/改类型 |
+
+细则、真实战果与边界见 `test/contract/README.md`。回归用例（服务层）与端到端（Playwright）仍分别放在
+各板块 `backend/` 与 `e2e/` 下，三者是互补关系。
+
 ## push 前的本地门禁
 
 ```bash
@@ -80,10 +103,11 @@ git config core.hooksPath .githooks   # 启用 .githooks（一次性）
 
 启用后每次 `git push` 依次执行：
 
-1. 前端类型检查（`npm run lint`）
-2. 前端编译打包（`npm run build`，tsc + vite build）
-3. 前端单元测试（`npm run test:unit`）
-4. 后端编译打包 + 全量测试（`mvn package` + 汇总）
+1. 契约测试（`bash test/contract/run.sh`，Spectral + 路由 + 类型 + 破坏性变更）
+2. 前端类型检查（`npm run lint`）
+3. 前端编译打包（`npm run build`，tsc + vite build）
+4. 前端单元测试（`npm run test:unit`）
+5. 后端编译打包 + 全量测试（`mvn package` + 汇总）
 
 任一失败则拒绝推送；临时跳过用 `git push --no-verify`。
 
@@ -118,7 +142,7 @@ deploy（needs: test）
 
 ### 已识别、尚未开始
 
-- **契约测试**：当前没有。已知事故：E2E 里 `/api/v1/comments` 的 mock 形状与后端不一致导致白屏。
+- ~~**契约测试**：当前没有~~ → **2026-12-13 已落地**（`test/contract/`，Spectral + 路由对齐 + 生成类型 + 破坏性变更，已进本地 pre-push 与部署流水线 `cd-deploy.yml` 的 `contract` job）。历史事故：E2E 里 `/api/v1/comments` 的 mock 形状与后端不一致导致白屏——这类问题现在由「路由/类型两类静态检查」兜住。
   候选方案：OpenAPI 快照（springdoc 导出 + CI diff）+ 前端 `openapi-typescript` 生成类型。
 - **性能测试**：当前只有 RAG 质量评测（benchmark），没有性能基线。
   候选：JMH 微基准 + k6 压测关键接口 + Lighthouse CI，先进基线不进 CI 门禁。
