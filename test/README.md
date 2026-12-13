@@ -89,7 +89,7 @@ git config core.hooksPath .githooks   # 启用 .githooks（一次性）
 
 ## CI
 
-`.github/workflows/deploy-zhiguang.yml`：
+`.github/workflows/cd-deploy.yml`：
 
 ```text
 test（全量跑完再判定，失败不部署）

@@ -71,4 +71,4 @@ jobs:
           NACOS_GROUP: ZHIGUANG_GROUP
           NACOS_DATA_ID: zhiguang-ai-review.json
           AI_DEV_TIMEOUT_MS: "180000"
-        run: node .github/scripts/ai-auto-fix.mjs
+        run: node .github/scripts/ai/ai-auto-fix.mjs

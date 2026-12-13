@@ -114,7 +114,7 @@ python .\scripts\rag-eval\compare-rag-ab.py `
 workflow 文件：
 
 ```text
-.github/workflows/rag-eval.yml
+.github/workflows/eval-rag.yml
 ```
 
 触发方式：

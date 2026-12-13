@@ -77,7 +77,7 @@ python news_collect/d1_pull.py --reset       # 游标丢了/想全量重拉（�
 
 ## 三、定时执行
 
-仓库内置 `.github/workflows/sync-news.yml`，每 15 分钟在 self-hosted runner 上跑一次。需要配置：
+仓库内置 `.github/workflows/data-news-sync.yml`，每 15 分钟在 self-hosted runner 上跑一次。需要配置：
 
 | 类型 | 名称 | 说明 |
 | --- | --- | --- |

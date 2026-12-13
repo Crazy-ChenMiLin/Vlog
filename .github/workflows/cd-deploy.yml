@@ -10,7 +10,7 @@ on:
       - '**/*.md'
       - '.github/workflows/docs-api.yml'
       - '.github/scripts/**'
-      - '.github/workflows/diag-feedback.yml'
+      - '.github/workflows/ops-diag-feedback.yml'
   workflow_dispatch:
 
 concurrency:
@@ -339,7 +339,7 @@ jobs:
           BASE_SHA: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
-        run: node .github/scripts/ai-gate.mjs
+        run: node .github/scripts/ai/ai-gate.mjs
 
   cd-backend:
     name: CD / Backend · 容器发布

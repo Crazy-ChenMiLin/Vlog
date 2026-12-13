@@ -363,11 +363,11 @@ docker compose logs -f zhiguang-be
 GitHub OAuth 与校园 OIDC 的登录回跳依赖一个公网可达的 HTTPS 地址，生产部署需
 在对应平台把 `Redirect URL` 指向前端 `{域名}/callback`（校园端为 `/callback/campus`）。
 
-根目录 `.github/workflows/` 是唯一 Workflow 目录：
+根目录 `.github/workflows/` 是唯一 Workflow 目录（命名前缀分层：`ci/cd/ai/ops/data/eval/docs`，见 `.github/README.md`）：
 
-- `deploy-zhiguang.yml`：推送 `main` 后部署前后端；提交信息包含 `[run-bench]` 时追加五场景 200 题 Benchmark。
-- `rag-eval.yml`：手动运行 BM25 A/B 评测。
-- `graph-rag-eval.yml`：手动运行 Graph RAG A/B 评测。
+- `cd-deploy.yml`：推送 `main` 后部署前后端；提交信息包含 `[run-bench]` 时追加五场景 200 题 Benchmark。
+- `eval-rag.yml`：手动运行 BM25 A/B 评测。
+- `eval-graph-rag.yml`：手动运行 Graph RAG A/B 评测。
 
 部署脚本统一位于 `zhiguang_be/scripts/deploy/`。普通开发流程为：本地修改、提交、
 推送 GitHub，然后以 Action 是否成功作为部署结果。

@@ -30,7 +30,7 @@ jobs:
             curl -fsS -m 20 \
               -H "Authorization: Bearer $GITHUB_TOKEN" \
               -H "Accept: application/vnd.github.raw" \
-              "https://api.github.com/repos/${{ github.repository }}/contents/.github/scripts/$f?ref=main" \
+              "https://api.github.com/repos/${{ github.repository }}/contents/.github/scripts/docs/$f?ref=main" \
               -o "/tmp/docs-scripts/$f"
           done
           ls -l /tmp/docs-scripts

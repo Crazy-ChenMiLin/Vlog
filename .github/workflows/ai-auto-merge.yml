@@ -1,23 +1,27 @@
-name: PR AI Gate
+name: AI Auto Merge
 
-# 把 main 部署前的阻断式 AI 门禁前移到 PR，失败则 PR 不可自动合并。
+# 定时扫描可自动合并的 AI PR；全部检查 + AI Review + PR AI Gate 通过后自动 squash merge。
+# 授权只看 issue 标签（ai-auto / ai-auto-merge）或 PR 标签（ai-auto-merge），
+# 因此用户只需要在 issue 上打/撤标签，事后变更也会立即生效。
+# 使用 AUTO_DEV_TOKEN 合并，确保 merge 能触发 main 的部署 workflow。
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
+  issues: read
+  actions: read
 
 concurrency:
-  group: pr-ai-gate-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ai-auto-merge
+  cancel-in-progress: false
 
 jobs:
-  gate:
-    name: PR AI Gate
-    if: >-
-      github.event.pull_request.draft == false &&
-      github.event.pull_request.head.repo.full_name == github.repository
+  auto-merge:
+    name: Auto merge eligible AI PRs
     runs-on: self-hosted
     timeout-minutes: 10
 
@@ -38,14 +42,13 @@ jobs:
           done
           echo "所有镜像都不可用，尝试直连"
 
-      - name: Checkout PR head
+      - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 2
+          fetch-depth: 1
+          persist-credentials: false
 
       - name: Set up Node
-        # 自托管 runner 已缓存 Node 20；直接用本地缓存，避免 codeload 下载超时
         run: |
           NODE_BIN=$(find "$RUNNER_WORKSPACE/../_tool/node" -maxdepth 3 -type d -path '*/x64/bin' 2>/dev/null | head -1)
           if [ -z "$NODE_BIN" ] && command -v node >/dev/null 2>&1; then
@@ -55,15 +58,9 @@ jobs:
           echo "$NODE_BIN" >> "$GITHUB_PATH"
           "$NODE_BIN/node" --version
 
-      - name: AI gate PR diff
+      - name: Auto merge
         env:
-          NACOS_SERVER_ADDR: ${{ vars.NACOS_SERVER_ADDR || '100.83.242.114:8848' }}
-          NACOS_USERNAME: ${{ secrets.NACOS_USERNAME }}
-          NACOS_PASSWORD: ${{ secrets.NACOS_PASSWORD }}
-          NACOS_NAMESPACE: zhiguang-prod
-          NACOS_GROUP: ZHIGUANG_GROUP
-          NACOS_DATA_ID: zhiguang-ai-review.json
-          AI_GATE_TIMEOUT_MS: "120000"
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node .github/scripts/ai-gate.mjs
+          GITHUB_TOKEN: ${{ github.token }}
+          MERGE_TOKEN: ${{ secrets.AUTO_DEV_TOKEN }}
+          AUTO_MERGE_DRY_RUN: ${{ vars.AUTO_MERGE_DRY_RUN || '0' }}
+        run: node .github/scripts/ai/auto-merge.mjs
