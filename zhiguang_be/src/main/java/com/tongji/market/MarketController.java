@@ -35,7 +35,7 @@ public class MarketController {
         return service.applicationRules();
     }
 
-    @Operation(summary = "轮询市集公告", description = "需登录；按 after 游标增量返回公告，供左下角轻提示轮询拉取。")
+    @Operation(summary = "轮询市集公告", description = "需登录；按 after 游标增量返回公告，供外部轮询（前端已改为只读消息页）。")
     @GetMapping("/market/notices")
     public List<MarketRepository.Notice> nextNotice(@AuthenticationPrincipal Jwt jwt,
                                                    @RequestParam(defaultValue = "0") long after) {
