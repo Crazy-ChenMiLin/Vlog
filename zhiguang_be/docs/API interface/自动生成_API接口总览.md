@@ -5,9 +5,9 @@
 - 版本：`v1`
 - 说明：知光知识社区（zhiguang）后端 HTTP 接口契约，由 springdoc 从 Controller 自动生成。  - 鉴权：除登录、公开 Feed 等少数接口外，均需在请求头携带 `Authorization: Bearer <accessToken>`；   点击右上角 Authorize 填入令牌后，Try it out 会自动附带。 - 错误响应：统一为 `{"code": "<错误
 - 服务地址：http://127.0.0.1:18080
-- 生成时间：2026-12-13 05:15:30 UTC
+- 生成时间：2026-12-14 11:44:06 UTC
 
-共 **74** 个路径，**71** 个数据模型。
+共 **77** 个路径，**74** 个数据模型。
 
 ## GEO · 内容输出
 
@@ -246,6 +246,9 @@
 | `GET` | `/api/v1/market/listing-order-lines` | 分页查询我的订单 |
 | `GET` | `/api/v1/market/listings/mine` | 查询我的市集作品 |
 | `GET` | `/api/v1/market/notice-reads` | 轮询市集公告 |
+| `GET` | `/api/v1/market/notice-reads/page` | 分页查询我的消息 |
+| `POST` | `/api/v1/market/notice-reads/read` | 标记消息已读 |
+| `GET` | `/api/v1/market/notice-reads/status` | 查询消息未读数 |
 | `GET` | `/api/v1/market/order-lines/{orderNo}` | 查询订单详情 |
 | `POST` | `/api/v1/market/order-lines/{orderNo}/refresh` | 刷新订单状态 |
 | `POST` | `/api/v1/webhooks/approval-gateway` | 接收审批网关回调 |
@@ -398,13 +401,58 @@
 
 轮询市集公告
 
-需登录；按 after 游标增量返回公告，供前端轮询拉取。
+需登录；按 after 游标增量返回公告，供外部轮询（前端已改为只读消息页）。
 
 **参数**
 
 | 名称 | 位置 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `after` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/market/notice-reads/page
+
+分页查询我的消息
+
+需登录；倒序返回市集消息，含总条数、未读数与已读位置。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `page` | query | 否 |  |
+| `size` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/market/notice-reads/read
+
+标记消息已读
+
+需登录；传 lastReadId 推进到指定消息，不传则全部标记为已读。
+
+**请求体**：`MarkNoticesReadRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/market/notice-reads/status
+
+查询消息未读数
+
+需登录；返回未读消息数与已读位置，用于导航红点。
 
 **响应**
 
@@ -1849,6 +1897,12 @@
 | --- | --- | --- | --- |
 | `refreshToken` | string | 是 |  |
 
+### MarkNoticesReadRequest
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `lastReadId` | integer | 否 |  |
+
 ### MarketApplyRequest
 
 | 字段 | 类型 | 必填 | 说明 |
@@ -1930,6 +1984,25 @@
 | `title` | string | 否 |  |
 | `event` | string | 否 |  |
 | `remark` | string | 否 |  |
+| `createdAt` | string | 否 |  |
+
+### NoticePage
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `items` | array | 否 |  |
+| `total` | integer | 否 |  |
+| `unreadCount` | integer | 否 |  |
+| `lastReadId` | string | 否 |  |
+| `page` | integer | 否 |  |
+| `size` | integer | 否 |  |
+
+### NoticeStatus
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `unreadCount` | integer | 否 |  |
+| `lastReadId` | string | 否 |  |
 
 ### OAuthLoginUrlResponse
 
