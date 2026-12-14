@@ -1,7 +1,7 @@
 import { apiFetch } from "./apiClient";
 import type { BotPostChannelsResponse, BotPostFeedResponse } from "@/types/botpost";
 
-const BOTPOST_PREFIX = "/api/v1/botposts";
+const BOTPOST_PREFIX = "/api/v1/know-posts-bot";
 
 export const botpostService = {
   // 资讯 Feed（公开接口，无需登录，支持按 channel 可选筛选）

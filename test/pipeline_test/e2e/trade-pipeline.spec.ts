@@ -199,11 +199,11 @@ const installPipelineRouter = async (context: BrowserContext, state: PipelineSta
       return jsonResponse(route, viewer);
     }
 
-    if (method === "GET" && path === "/api/v1/market/notices") {
+    if (method === "GET" && path === "/api/v1/market/notice-reads") {
       return jsonResponse(route, []);
     }
 
-    if (method === "GET" && path === "/api/v1/market/my-applications/pending-count") {
+    if (method === "GET" && path === "/api/v1/market/listing-apply-lines/pending-count") {
       if (!viewer) return jsonResponse(route, { message: "未登录" }, 401);
       const count = state.applies.filter(a => {
         const listing = state.listings.get(a.listingId);
@@ -317,7 +317,7 @@ const installPipelineRouter = async (context: BrowserContext, state: PipelineSta
       return jsonResponse(route, applyLine);
     }
 
-    if (method === "GET" && path === "/api/v1/market/my-works") {
+    if (method === "GET" && path === "/api/v1/market/listings/mine") {
       if (!viewer) return jsonResponse(route, { message: "未登录" }, 401);
       const works = Array.from(state.posts.values())
         .filter(p => p.creatorId === viewer.id && p.status === "published")
@@ -342,7 +342,7 @@ const installPipelineRouter = async (context: BrowserContext, state: PipelineSta
       return jsonResponse(route, works);
     }
 
-    if (method === "GET" && path === "/api/v1/market/my-applications") {
+    if (method === "GET" && path === "/api/v1/market/listing-apply-lines") {
       if (!viewer) return jsonResponse(route, { message: "未登录" }, 401);
       const approvalFilter = url.searchParams.get("approvalStatus") || "";
       const listingFilter = url.searchParams.get("listingStatus") || "";
@@ -526,7 +526,7 @@ const installPipelineRouter = async (context: BrowserContext, state: PipelineSta
       });
     }
 
-    if (method === "GET" && path === "/api/v1/market/my-orders") {
+    if (method === "GET" && path === "/api/v1/market/listing-order-lines") {
       if (!viewer) return jsonResponse(route, { message: "未登录" }, 401);
       const statusFilter = url.searchParams.get("status") || "";
       const keyword = (url.searchParams.get("keyword") || "").trim().toLowerCase();

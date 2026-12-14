@@ -20,7 +20,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
  * 内部令牌鉴权，不对外公开、不走用户 JWT。
  */
 @RestController
-@RequestMapping("/api/internal/botpost")
+@RequestMapping("/api/internal/know-posts-bot")
 @RequiredArgsConstructor
 @Tag(name = "内部 · 资讯入库", description = "采集器写入抓取资讯的内部接口，由内部令牌鉴权")
 public class BotPostIngestController {

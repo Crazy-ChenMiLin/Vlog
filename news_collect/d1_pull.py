@@ -2,7 +2,7 @@
 """
 从 Cloudflare D1 拉取采集结果，写入站内 MySQL（经后端内部接口）。
 
-数据流：CF Worker Cron → D1 → 本脚本 → POST /api/internal/botpost/ingest → know_posts_bot
+数据流：CF Worker Cron → D1 → 本脚本 → POST /api/internal/know-posts-bot/ingest → know_posts_bot
 
 环境变量（也可用参数覆盖）：
     NEWS_WORKER_URL      Worker 地址，如 https://zhiguang-news.<account>.workers.dev
@@ -28,7 +28,7 @@ from pathlib import Path
 
 WATERMARK_FILE = Path(__file__).with_name(".d1_watermark.json")
 BATCH_SIZE = 200
-INGEST_PATH = "/api/internal/botpost/ingest"
+INGEST_PATH = "/api/internal/know-posts-bot/ingest"
 
 
 def load_watermark() -> int:

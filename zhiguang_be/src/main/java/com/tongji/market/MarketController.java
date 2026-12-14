@@ -36,7 +36,7 @@ public class MarketController {
     }
 
     @Operation(summary = "轮询市集公告", description = "需登录；按 after 游标增量返回公告，供外部轮询（前端已改为只读消息页）。")
-    @GetMapping("/market/notices")
+    @GetMapping("/market/notice-reads")
     public List<MarketRepository.Notice> nextNotice(@AuthenticationPrincipal Jwt jwt,
                                                    @RequestParam(defaultValue = "0") long after) {
         return service.nextNotice(user(jwt), after);
@@ -45,7 +45,7 @@ public class MarketController {
     public record MarkNoticesReadRequest(Long lastReadId) {}
 
     @Operation(summary = "分页查询我的消息", description = "需登录；倒序返回市集消息，含总条数、未读数与已读位置。")
-    @GetMapping("/market/notices/page")
+    @GetMapping("/market/notice-reads/page")
     public MarketService.NoticePage notices(@AuthenticationPrincipal Jwt jwt,
                                             @RequestParam(defaultValue = "1") int page,
                                             @RequestParam(defaultValue = "20") int size) {
@@ -53,13 +53,13 @@ public class MarketController {
     }
 
     @Operation(summary = "查询消息未读数", description = "需登录；返回未读消息数与已读位置，用于导航红点。")
-    @GetMapping("/market/notices/status")
+    @GetMapping("/market/notice-reads/status")
     public MarketService.NoticeStatus noticeStatus(@AuthenticationPrincipal Jwt jwt) {
         return service.noticeStatus(user(jwt));
     }
 
     @Operation(summary = "标记消息已读", description = "需登录；传 lastReadId 推进到指定消息，不传则全部标记为已读。")
-    @PostMapping("/market/notices/read")
+    @PostMapping("/market/notice-reads/read")
     public MarketService.NoticeStatus markNoticesRead(@AuthenticationPrincipal Jwt jwt,
                                                       @RequestBody(required = false) MarkNoticesReadRequest request) {
         return service.markNoticesRead(user(jwt), request == null ? null : request.lastReadId());
@@ -74,7 +74,7 @@ public class MarketController {
 
 
     @Operation(summary = "查询我的市集作品", description = "需登录；不传 page/size 时返回数组，传分页参数时返回分页结果。")
-    @GetMapping("/market/my-works")
+    @GetMapping("/market/listings/mine")
     public ResponseEntity<?> myWorks(@AuthenticationPrincipal Jwt jwt,
                                      @RequestParam(required = false) Integer page,
                                      @RequestParam(required = false) Integer size) {
@@ -87,13 +87,13 @@ public class MarketController {
     }
 
     @Operation(summary = "统计待处理申请数", description = "需登录；返回本人待处理上架申请的条数。")
-    @GetMapping("/market/my-applications/pending-count")
+    @GetMapping("/market/listing-apply-lines/pending-count")
     public Map<String, Long> pendingApplicationCount(@AuthenticationPrincipal Jwt jwt) {
         return Map.of("count", service.pendingApplicationCount(user(jwt)));
     }
 
     @Operation(summary = "分页查询我的申请", description = "需登录；可按审批状态、上架状态与关键词筛选，默认第 1 页、每页 20 条。")
-    @GetMapping("/market/my-applications")
+    @GetMapping("/market/listing-apply-lines")
     public MarketService.MyApplicationPage myApplications(@AuthenticationPrincipal Jwt jwt,
                                                           @RequestParam(required = false) String approvalStatus,
                                                           @RequestParam(required = false) String listingStatus,
@@ -104,7 +104,7 @@ public class MarketController {
     }
 
     @Operation(summary = "分页查询我的订单", description = "需登录；可按订单状态与关键词筛选，默认第 1 页、每页 20 条。")
-    @GetMapping("/market/my-orders")
+    @GetMapping("/market/listing-order-lines")
     public MarketService.MyOrderPage myOrders(@AuthenticationPrincipal Jwt jwt,
                                               @RequestParam(required = false) String status,
                                               @RequestParam(required = false) String keyword,

@@ -528,7 +528,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/internal/botpost/ingest": {
+    "/api/internal/know-posts-bot/ingest": {
         parameters: {
             query?: never;
             header?: never;
@@ -832,7 +832,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/market/notices": {
+    "/api/v1/market/notice-reads": {
         parameters: {
             query?: never;
             header?: never;
@@ -852,7 +852,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/market/my-works": {
+    "/api/v1/market/listings/mine": {
         parameters: {
             query?: never;
             header?: never;
@@ -872,7 +872,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/market/my-orders": {
+    "/api/v1/market/listing-order-lines": {
         parameters: {
             query?: never;
             header?: never;
@@ -892,7 +892,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/market/my-applications": {
+    "/api/v1/market/listing-apply-lines": {
         parameters: {
             query?: never;
             header?: never;
@@ -912,7 +912,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/market/my-applications/pending-count": {
+    "/api/v1/market/listing-apply-lines/pending-count": {
         parameters: {
             query?: never;
             header?: never;
@@ -1232,7 +1232,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/botposts/feed": {
+    "/api/v1/know-posts-bot/feed": {
         parameters: {
             query?: never;
             header?: never;
@@ -1252,7 +1252,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/botposts/channels": {
+    "/api/v1/know-posts-bot/channels": {
         parameters: {
             query?: never;
             header?: never;
@@ -1432,7 +1432,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/products": {
+    "/api/v1/admin/know-posts": {
         parameters: {
             query?: never;
             header?: never;
@@ -1472,7 +1472,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/products/{id}": {
+    "/api/v1/admin/know-posts/{id}": {
         parameters: {
             query?: never;
             header?: never;

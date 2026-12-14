@@ -27,7 +27,7 @@ import java.security.MessageDigest;
 public class AgentInternalTokenAuthenticationFilter extends OncePerRequestFilter {
 
     /** 受该内部令牌保护的前缀：Agent 运行时读帖、资讯采集入库。 */
-    static final String[] PROTECTED_PREFIXES = {"/api/internal/agent", "/api/internal/botpost"};
+    static final String[] PROTECTED_PREFIXES = {"/api/internal/agent", "/api/internal/know-posts-bot"};
     static final String HEADER_NAME = "X-Agent-Internal-Token";
 
     private final String expectedToken;

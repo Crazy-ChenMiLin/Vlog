@@ -20,13 +20,13 @@ export const marketService = {
   applicationRules: (signal?: AbortSignal) =>
     apiFetch<ApplicationRules>("/api/v1/market/application-rules", { signal }),
   nextNotice: (after: string, signal: AbortSignal) =>
-    apiFetch<MarketNotice[]>(`/api/v1/market/notices?after=${encodeURIComponent(after)}`, { signal }),
+    apiFetch<MarketNotice[]>(`/api/v1/market/notice-reads?after=${encodeURIComponent(after)}`, { signal }),
   noticesPage: (page = 1, size = 20, signal?: AbortSignal) =>
-    apiFetch<MarketNoticePage>(`/api/v1/market/notices/page?page=${page}&size=${size}`, { signal }),
+    apiFetch<MarketNoticePage>(`/api/v1/market/notice-reads/page?page=${page}&size=${size}`, { signal }),
   noticeStatus: (signal?: AbortSignal) =>
-    apiFetch<MarketNoticeStatus>("/api/v1/market/notices/status", { signal }),
+    apiFetch<MarketNoticeStatus>("/api/v1/market/notice-reads/status", { signal }),
   markNoticesRead: (lastReadId?: string) =>
-    apiFetch<MarketNoticeStatus>("/api/v1/market/notices/read", {
+    apiFetch<MarketNoticeStatus>("/api/v1/market/notice-reads/read", {
       method: "POST",
       body: lastReadId ? { lastReadId } : {}
     }),
@@ -42,7 +42,7 @@ export const marketService = {
   refresh: (orderNo: string, signal?: AbortSignal) =>
     apiFetch<MarketOrder>(orderPath(orderNo) + "/refresh", { method: "POST", signal }),
   myWorks: (page = 1, size = 10, signal?: AbortSignal) =>
-    apiFetch<MyWorkPage | MyWork[]>(`/api/v1/market/my-works?page=${page}&size=${size}`, { signal })
+    apiFetch<MyWorkPage | MyWork[]>(`/api/v1/market/listings/mine?page=${page}&size=${size}`, { signal })
       .then(response => {
         if (!Array.isArray(response)) return response;
         // 兼容尚未升级的后端：返回整个数组时在前端按页切片。
@@ -56,7 +56,7 @@ export const marketService = {
       }),
 
   pendingApplicationCount: (signal?: AbortSignal) =>
-    apiFetch<{ count: number }>("/api/v1/market/my-applications/pending-count", { signal }),
+    apiFetch<{ count: number }>("/api/v1/market/listing-apply-lines/pending-count", { signal }),
 
   myApplications: (
     params: {
@@ -76,7 +76,7 @@ export const marketService = {
     if (params.size) query.set("size", String(params.size));
     const suffix = query.toString();
     return apiFetch<MyApplicationsPage>(
-      "/api/v1/market/my-applications" + (suffix ? `?${suffix}` : ""),
+      "/api/v1/market/listing-apply-lines" + (suffix ? `?${suffix}` : ""),
       { signal }
     );
   },
@@ -97,7 +97,7 @@ export const marketService = {
     if (params.size) query.set("size", String(params.size));
     const suffix = query.toString();
     return apiFetch<MyOrdersPage>(
-      "/api/v1/market/my-orders" + (suffix ? `?${suffix}` : ""),
+      "/api/v1/market/listing-order-lines" + (suffix ? `?${suffix}` : ""),
       { signal }
     );
   },

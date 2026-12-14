@@ -10,9 +10,9 @@ export const adminService = {
     query.set("page", String(params.page ?? 1));
     query.set("size", String(params.size ?? 10));
     if (params.keyword?.trim()) query.set("keyword", params.keyword.trim());
-    return apiFetch<AdminProductPage>(`/api/v1/admin/products?${query.toString()}`, { signal });
+    return apiFetch<AdminProductPage>(`/api/v1/admin/know-posts?${query.toString()}`, { signal });
   },
 
   deleteProduct: (id: string) =>
-    apiFetch<void>(`/api/v1/admin/products/${encodeURIComponent(id)}`, { method: "DELETE" })
+    apiFetch<void>(`/api/v1/admin/know-posts/${encodeURIComponent(id)}`, { method: "DELETE" })
 };

@@ -17,7 +17,7 @@ Cloudflare Cron Trigger (每 15 分钟)
        └─ D1（SQLite）：news 表暂存，sync_run 表记录每次跑批统计
 内网侧（GitHub self-hosted runner 或服务器 cron）
   └─ d1_pull.py：带 Bearer 令牌拉 Worker 的 /items（游标 id > lastId）
-       └─ POST {后端}/api/internal/botpost/ingest（X-Agent-Internal-Token）
+       └─ POST {后端}/api/internal/know-posts-bot/ingest（X-Agent-Internal-Token）
             └─ MySQL know_posts_bot（唯一键去重、入库后清 botfeed 缓存）
 ```
 
@@ -62,7 +62,7 @@ curl -H "Authorization: Bearer <SYNC_TOKEN>" "https://news.chenmilin.xyz/items?a
 
 ## 二、配置拉取入库
 
-后端需要先重启到包含 `/api/internal/botpost/ingest` 的版本（契约见 Swagger UI `/swagger-ui/index.html`，知识见 `zhiguang_be/docs/API interface/模块说明_资讯.md`）。
+后端需要先重启到包含 `/api/internal/know-posts-bot/ingest` 的版本（契约见 Swagger UI `/swagger-ui/index.html`，知识见 `zhiguang_be/docs/API interface/模块说明_资讯.md`）。
 
 ```bash
 export NEWS_WORKER_URL="https://news.chenmilin.xyz"
@@ -103,8 +103,8 @@ python news_collect/d1_pull.py --worker-url http://127.0.0.1:8899 --sync-token d
 
 - **拉取返回 403**：Cloudflare Bot Fight 会拦 `Python-urllib` 默认 UA。`d1_pull.py` 已显式带 `User-Agent: zhiguang-news-puller/1.0`，自己写脚本时别忘了。
 - **Worker 抓到 0 条**：先 `/stats` 看 `errors`；t.me 对部分 ASN 有风控，403/超时会在 `sync_run.errors` 里体现，换频道或稍后重试。
-- **入库 401**：`AGENT_INTERNAL_TOKEN` 与后端实际值不一致（后端未配置该环境变量时过滤器返回 503）。另外后端必须是包含 `/api/internal/botpost/ingest` 的版本，旧进程会直接 401。
-- **`/api/v1/botposts/channels` 401**：旧后端只放行了 `/feed`，重启到当前代码后两个公开接口都可用。
+- **入库 401**：`AGENT_INTERNAL_TOKEN` 与后端实际值不一致（后端未配置该环境变量时过滤器返回 503）。另外后端必须是包含 `/api/internal/know-posts-bot/ingest` 的版本，旧进程会直接 401。
+- **`/api/v1/know-posts-bot/channels` 401**：旧后端只放行了 `/feed`，重启到当前代码后两个公开接口都可用。
 - **入库了但 Feed 没变**：入库会清 `botfeed:public:*` 缓存，若仍看不到，检查 `know_posts_bot.status='published'` 与 `published_at` 是否为空。
 - **D1 免费额度**：10 万行写入/天，按 3 频道 × 20 条 × 96 次/天 ≈ 5.8k 行，余量充足。
 - **D1 自增 id 不归零**：`DELETE FROM news` 后再采，id 会从上次最大值继续（SQLite AUTOINCREMENT 行为），游标仍是单调的，不影响拉取。

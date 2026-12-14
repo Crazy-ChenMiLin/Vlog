@@ -25,7 +25,7 @@ bash test/contract/fuzz.sh            # 非阻断，只提示
 bash test/contract/fuzz.sh --strict   # 有 failure 返回 1
 ```
 
-拿 `openapi.json` 生成大量边界值发**真请求**，只查「接口有没有被打成 5xx」。默认白名单（`FUZZ_PATHS`）只含公开、GET、无副作用的接口：`comments` / `search` / `search/suggest` / `botposts/feed` / `botposts/channels` / `knowposts/feed`；并且 `--exclude-method` 兜底，不会打到 POST/PATCH/DELETE。**不要**把下单、`/feedback/issues`、RAG 流式接口加进白名单——它们会写数据或烧额度。
+拿 `openapi.json` 生成大量边界值发**真请求**，只查「接口有没有被打成 5xx」。默认白名单（`FUZZ_PATHS`）只含公开、GET、无副作用的接口：`comments` / `search` / `search/suggest` / `know-posts-bot/feed` / `know-posts-bot/channels` / `knowposts/feed`；并且 `--exclude-method` 兜底，不会打到 POST/PATCH/DELETE。**不要**把下单、`/feedback/issues`、RAG 流式接口加进白名单——它们会写数据或烧额度。
 
 - 本地：`pre-push` 会调它，后端没起就自动跳过（不卡 push）。
 - CI：`cd-deploy.yml` 的 `api-fuzz` job，在 `CD / Verify` 之后跑刚发布的 build，当前 `continue-on-error: true` 只报告不阻断；稳定后删掉这一行即变成门禁。
@@ -40,7 +40,7 @@ bash test/contract/fuzz.sh --strict   # 有 failure 返回 1
 ## 真实战果（2026-12-13 接入当天）
 
 1. **Spectral** 抓到 `ProfilePatchRequest.gender` 的 `(?i)MALE|FEMALE|...`：Java 正则支持 `(?i)`，但写进 OpenAPI 后不是合法 ECMA-262，`oas3-schema` 直接报错，代码生成器也可能失败。已改成大小写等价类。
-2. **路由对齐** 抓到 3 条代码里有、契约里没有的接口（`/api/v1/market/notices/{page,status,read}`）——快照是从旧的 dev 实例抓的，代码已前进。已登记在 `test/contract/route-allowlist.json`，等下次部署后由流水线补齐并删除豁免。
+2. **路由对齐** 抓到 3 条代码里有、契约里没有的接口（`/api/v1/market/notice-reads/{page,status,read}`）——快照是从旧的 dev 实例抓的，代码已前进。已登记在 `test/contract/route-allowlist.json`，等下次部署后由流水线补齐并删除豁免。
 3. **类型断言** 复现了「编辑资料保存失败」的根因：前端 `ProfileUpdateRequest` 多出 `phone`，后端 `ProfilePatchRequest` 没有该字段。把 `phone` 加回去，`tsc` 立刻报 `Type 'false' does not satisfy the constraint 'true'`。
 
 ## 豁免清单

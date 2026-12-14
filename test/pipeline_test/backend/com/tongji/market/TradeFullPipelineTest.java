@@ -278,7 +278,7 @@ class TradeFullPipelineTest {
                         .header("Authorization", "Bearer " + sellerToken))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/v1/market/my-works")
+        mockMvc.perform(get("/api/v1/market/listings/mine")
                         .header("Authorization", "Bearer " + sellerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.postId=='" + postIdStr + "')].canApply").value(org.hamcrest.Matchers.hasItem(true)));
@@ -312,7 +312,7 @@ class TradeFullPipelineTest {
                 .andReturn().getResponse().getContentAsString();
         String firstApplyId = objectMapper.readTree(firstApplyResp).path("id").asText();
 
-        mockMvc.perform(get("/api/v1/market/my-applications/pending-count")
+        mockMvc.perform(get("/api/v1/market/listing-apply-lines/pending-count")
                         .header("Authorization", "Bearer " + sellerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(1));
@@ -400,7 +400,7 @@ class TradeFullPipelineTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.duplicate").value(true));
 
-        mockMvc.perform(get("/api/v1/market/my-applications")
+        mockMvc.perform(get("/api/v1/market/listing-apply-lines")
                         .header("Authorization", "Bearer " + sellerToken)
                         .param("approvalStatus", "APPROVED")
                         .param("listingStatus", "ON_SALE")
@@ -441,7 +441,7 @@ class TradeFullPipelineTest {
                 .andReturn().getResponse().getContentAsString();
         String orderNo = objectMapper.readTree(orderResp).path("orderNo").asText();
 
-        mockMvc.perform(get("/api/v1/market/my-orders")
+        mockMvc.perform(get("/api/v1/market/listing-order-lines")
                         .header("Authorization", "Bearer " + buyerToken)
                         .param("status", "PENDING_PAYMENT")
                         .param("keyword", orderNo))
@@ -473,7 +473,7 @@ class TradeFullPipelineTest {
                 .andExpect(jsonPath("$.hasEntitlement").value(true))
                 .andExpect(jsonPath("$.alipayTradeNo").value(tradeNo));
 
-        mockMvc.perform(get("/api/v1/market/my-orders")
+        mockMvc.perform(get("/api/v1/market/listing-order-lines")
                         .header("Authorization", "Bearer " + buyerToken)
                         .param("status", "PAID")
                         .param("keyword", postTitle))

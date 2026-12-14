@@ -24,7 +24,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
  * 管理员商品管理接口。
  */
 @RestController
-@RequestMapping("/api/v1/admin/products")
+@RequestMapping("/api/v1/admin/know-posts")
 @RequiredArgsConstructor
 @Tag(name = "后台 · 商品管理", description = "管理员对知文商品的分页检索与删除接口")
 public class AdminProductController {

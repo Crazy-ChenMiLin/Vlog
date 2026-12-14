@@ -132,9 +132,9 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `POST` | `/api/internal/botpost/ingest` | 批量写入抓取资讯 |
+| `POST` | `/api/internal/know-posts-bot/ingest` | 批量写入抓取资讯 |
 
-### POST /api/internal/botpost/ingest
+### POST /api/internal/know-posts-bot/ingest
 
 批量写入抓取资讯
 
@@ -172,10 +172,10 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `GET` | `/api/v1/admin/products` | 分页查询知文商品 |
-| `DELETE` | `/api/v1/admin/products/{id}` | 删除知文商品 |
+| `GET` | `/api/v1/admin/know-posts` | 分页查询知文商品 |
+| `DELETE` | `/api/v1/admin/know-posts/{id}` | 删除知文商品 |
 
-### GET /api/v1/admin/products
+### GET /api/v1/admin/know-posts
 
 分页查询知文商品
 
@@ -195,7 +195,7 @@
 | --- | --- | --- |
 | 200 | OK | — |
 
-### DELETE /api/v1/admin/products/{id}
+### DELETE /api/v1/admin/know-posts/{id}
 
 删除知文商品
 
@@ -241,11 +241,11 @@
 | `GET` | `/api/v1/market/application-rules` | 获取市集申请规则 |
 | `POST` | `/api/v1/market/listings/{listingId}/order-lines` | 创建商品订单 |
 | `PATCH` | `/api/v1/market/listings/{listingId}/status` | 切换商品上下架 |
-| `GET` | `/api/v1/market/my-applications` | 分页查询我的申请 |
-| `GET` | `/api/v1/market/my-applications/pending-count` | 统计待处理申请数 |
-| `GET` | `/api/v1/market/my-orders` | 分页查询我的订单 |
-| `GET` | `/api/v1/market/my-works` | 查询我的市集作品 |
-| `GET` | `/api/v1/market/notices` | 轮询市集公告 |
+| `GET` | `/api/v1/market/listing-apply-lines` | 分页查询我的申请 |
+| `GET` | `/api/v1/market/listing-apply-lines/pending-count` | 统计待处理申请数 |
+| `GET` | `/api/v1/market/listing-order-lines` | 分页查询我的订单 |
+| `GET` | `/api/v1/market/listings/mine` | 查询我的市集作品 |
+| `GET` | `/api/v1/market/notice-reads` | 轮询市集公告 |
 | `GET` | `/api/v1/market/order-lines/{orderNo}` | 查询订单详情 |
 | `POST` | `/api/v1/market/order-lines/{orderNo}/refresh` | 刷新订单状态 |
 | `POST` | `/api/v1/webhooks/approval-gateway` | 接收审批网关回调 |
@@ -320,7 +320,7 @@
 | --- | --- | --- |
 | 200 | OK | — |
 
-### GET /api/v1/market/my-applications
+### GET /api/v1/market/listing-apply-lines
 
 分页查询我的申请
 
@@ -342,7 +342,7 @@
 | --- | --- | --- |
 | 200 | OK | — |
 
-### GET /api/v1/market/my-applications/pending-count
+### GET /api/v1/market/listing-apply-lines/pending-count
 
 统计待处理申请数
 
@@ -354,7 +354,7 @@
 | --- | --- | --- |
 | 200 | OK | — |
 
-### GET /api/v1/market/my-orders
+### GET /api/v1/market/listing-order-lines
 
 分页查询我的订单
 
@@ -375,7 +375,7 @@
 | --- | --- | --- |
 | 200 | OK | — |
 
-### GET /api/v1/market/my-works
+### GET /api/v1/market/listings/mine
 
 查询我的市集作品
 
@@ -394,7 +394,7 @@
 | --- | --- | --- |
 | 200 | OK | — |
 
-### GET /api/v1/market/notices
+### GET /api/v1/market/notice-reads
 
 轮询市集公告
 
@@ -1428,10 +1428,10 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `GET` | `/api/v1/botposts/channels` | 查询资讯来源频道 |
-| `GET` | `/api/v1/botposts/feed` | 分页查询资讯 Feed |
+| `GET` | `/api/v1/know-posts-bot/channels` | 查询资讯来源频道 |
+| `GET` | `/api/v1/know-posts-bot/feed` | 分页查询资讯 Feed |
 
-### GET /api/v1/botposts/channels
+### GET /api/v1/know-posts-bot/channels
 
 查询资讯来源频道
 
@@ -1443,7 +1443,7 @@
 | --- | --- | --- |
 | 200 | OK | — |
 
-### GET /api/v1/botposts/feed
+### GET /api/v1/know-posts-bot/feed
 
 分页查询资讯 Feed
 

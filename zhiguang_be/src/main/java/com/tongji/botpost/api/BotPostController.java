@@ -15,7 +15,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
  * 抓取资讯（机器人帖子）公开接口；独立于用户知文 /api/v1/knowposts。
  */
 @RestController
-@RequestMapping("/api/v1/botposts")
+@RequestMapping("/api/v1/know-posts-bot")
 @Tag(name = "资讯 · 抓取 Feed", description = "机器人抓取资讯的公开 Feed 与来源频道列表")
 public class BotPostController {
 
