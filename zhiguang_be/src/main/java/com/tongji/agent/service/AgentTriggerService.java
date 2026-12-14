@@ -22,6 +22,9 @@ public class AgentTriggerService {
 
     static final String MENTION = "@知光";
 
+    /** agent_run.question is TEXT, but a comment is capped at 1024 — keep it bounded. */
+    private static final int MAX_QUESTION = 1000;
+
     private final AgentRunMapper agentRunMapper;
     private final SnowflakeIdGenerator idGenerator;
     private final AgentRunExecutor executor;
@@ -32,12 +35,17 @@ public class AgentTriggerService {
 
         String question = content.replace(MENTION, "").trim();
         if (question.isEmpty()) question = "请阅读并总结本帖内容。";
+        question = truncate(question);
 
         AgentRun run = AgentRun.builder()
                 .id(idGenerator.nextId())
                 .postId(postId)
                 .triggerCommentId(commentId)
                 .actorUserId(userId)
+                // Persist the question: without it the executor can only send a
+                // generic "read this post" prompt and the agent never sees what
+                // the user actually asked.
+                .question(question)
                 .status(AgentRunStatus.PENDING.name())
                 .build();
 
@@ -50,5 +58,10 @@ public class AgentTriggerService {
         }
         log.info("agent run created id={} post={} comment={} actor={}", run.getId(), postId, commentId, userId);
         executor.submit(run.getId());
+    }
+
+    private static String truncate(String s) {
+        if (s == null) return "";
+        return s.length() <= MAX_QUESTION ? s : s.substring(0, MAX_QUESTION);
     }
 }

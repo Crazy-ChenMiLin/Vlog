@@ -184,6 +184,22 @@ rag:
     password: "${NACOS_PASSWORD:}"
     cache-ttl-seconds: 60
 
+# 知光 Agent：@知光 评论触发的后台 Agent Run（v5 §19）。
+# 运行在独立的 AgentOS 实例上（Agno / ReAct），知光只通过一个 HTTP 接口调用它。
+# 真实取值来自 Nacos（AGENT_* 环境变量 → agent.* 配置），此处仅作本地 fallback。
+agent:
+  # AgentOS 实例地址；必须是公网域名，容器直连 IP 打不通（AgentOS 只监听回环）。
+  agentos-base-url: "${AGENT_AGENTOS_BASE_URL:https://agent.chenmilin.xyz}"
+  # 回答帖子提问的 agent id，对应 AgentOS 的 /agents/{id}/runs。
+  agentos-agent-id: "${AGENT_AGENTOS_AGENT_ID:zhiguang-post-answerer}"
+  # ServiceAccount token。AgentOS 在 RUNTIME_ENV=dev 下匿名，生产必须配置。
+  agentos-token: "${AGENT_AGENTOS_TOKEN:}"
+  # 单次 Agent 回合硬超时。必须小于 Cloudflare 的 ~140s 空闲断连阈值。
+  timeout-seconds: "${AGENT_TIMEOUT_SECONDS:120}"
+  pool-size: "${AGENT_POOL_SIZE:4}"
+  queue-capacity: "${AGENT_QUEUE_CAPACITY:100}"
+  comment-user-id: "${AGENT_COMMENT_USER_ID:999999999}"
+
 ---
 spring:
   config:

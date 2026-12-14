@@ -156,8 +156,8 @@
 
 | 子块 | 位置 | 配置 |
 | --- | --- | --- |
-| 接入 | ① runtime | `agent.pithagoras-base-url` / `timeout-seconds` / `pool-size` / `queue-capacity` / `comment-user-id` |
-| 密钥 | ③ secrets | `agent.pithagoras-secret` |
+| 接入 | ① runtime | `agent.agentos-base-url` / `agent.agentos-agent-id` / `timeout-seconds` / `pool-size` / `queue-capacity` / `comment-user-id` |
+| 密钥 | ③ secrets | `agent.agentos-token` |
 
 ### G. 支付板块
 

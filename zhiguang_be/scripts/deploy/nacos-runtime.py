@@ -54,7 +54,8 @@ RUNTIME_KEYS = {
     "OSS_PRESIGN_ENDPOINT": "oss.presign-endpoint",
     "GITHUB_EXTERNAL_SEARCH_REPOSITORY": "rag.external.github-official-go.repository",
     "GITHUB_EXTERNAL_SEARCH_BASE_URL": "rag.external.github-official-go.base-url",
-    "AGENT_PITHAGORAS_BASE_URL": "agent.pithagoras-base-url",
+    "AGENT_AGENTOS_BASE_URL": "agent.agentos-base-url",
+    "AGENT_AGENTOS_AGENT_ID": "agent.agentos-agent-id",
     "AGENT_TIMEOUT_SECONDS": "agent.timeout-seconds",
     "AGENT_POOL_SIZE": "agent.pool-size",
     "AGENT_QUEUE_CAPACITY": "agent.queue-capacity",
@@ -103,7 +104,7 @@ SECRET_KEYS = {
     "CANAL_PASSWORD": "canal.password",
     "RAG_RERANK_API_KEY": "rag.rerank.api-key",
     "GITHUB_EXTERNAL_SEARCH_TOKEN": "rag.external.github-official-go.token",
-    "AGENT_PITHAGORAS_SECRET": "agent.pithagoras-secret",
+    "AGENT_AGENTOS_TOKEN": "agent.agentos-token",
     "NACOS_USERNAME": "rag.prompt.username",
     "NACOS_PASSWORD": "rag.prompt.password",
     **{name: name for name in (

@@ -17,7 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
 /**
- * Authenticates internal Agent runtime calls (Pithagoras get_post) with a
+ * Authenticates internal Agent runtime calls (Agent 读帖 / 资讯采集入库) with a
  * dedicated service credential.
  *
  * <p>Deliberately separate from {@link BenchmarkTokenAuthenticationFilter}:

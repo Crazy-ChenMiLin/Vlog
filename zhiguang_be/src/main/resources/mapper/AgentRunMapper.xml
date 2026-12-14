@@ -4,9 +4,9 @@
 
     <insert id="insert" parameterType="com.tongji.agent.model.AgentRun">
         INSERT INTO agent_run
-            (id, post_id, trigger_comment_id, actor_user_id, status, skill_name, reply_comment_id, started_at, finished_at, error_message)
+            (id, post_id, trigger_comment_id, actor_user_id, question, status, skill_name, reply_comment_id, started_at, finished_at, error_message)
         VALUES
-            (#{id}, #{postId}, #{triggerCommentId}, #{actorUserId}, #{status}, #{skillName}, #{replyCommentId}, #{startedAt}, #{finishedAt}, #{errorMessage})
+            (#{id}, #{postId}, #{triggerCommentId}, #{actorUserId}, #{question}, #{status}, #{skillName}, #{replyCommentId}, #{startedAt}, #{finishedAt}, #{errorMessage})
     </insert>
 
     <update id="claim">
@@ -29,7 +29,7 @@
 
     <select id="findById" resultType="com.tongji.agent.model.AgentRun">
         SELECT id, post_id AS postId, trigger_comment_id AS triggerCommentId,
-               actor_user_id AS actorUserId, status, skill_name AS skillName,
+               actor_user_id AS actorUserId, question, status, skill_name AS skillName,
                reply_comment_id AS replyCommentId, started_at AS startedAt,
                finished_at AS finishedAt, error_message AS errorMessage
           FROM agent_run
@@ -38,7 +38,7 @@
 
     <select id="findByTriggerCommentId" resultType="com.tongji.agent.model.AgentRun">
         SELECT id, post_id AS postId, trigger_comment_id AS triggerCommentId,
-               actor_user_id AS actorUserId, status, skill_name AS skillName,
+               actor_user_id AS actorUserId, question, status, skill_name AS skillName,
                reply_comment_id AS replyCommentId, started_at AS startedAt,
                finished_at AS finishedAt, error_message AS errorMessage
           FROM agent_run

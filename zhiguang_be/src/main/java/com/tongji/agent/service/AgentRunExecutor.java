@@ -1,7 +1,9 @@
 package com.tongji.agent.service;
 
-import com.tongji.agent.client.PithagorasClient;
+import com.tongji.agent.client.AgentOsClient;
 import com.tongji.agent.config.AgentProperties;
+import com.tongji.agent.internal.AgentPostLookupService;
+import com.tongji.agent.internal.AgentPostView;
 import com.tongji.agent.mapper.AgentRunMapper;
 import com.tongji.agent.model.AgentRun;
 import com.tongji.agent.model.AgentRunStatus;
@@ -26,8 +28,12 @@ import java.util.concurrent.*;
 @RequiredArgsConstructor
 public class AgentRunExecutor {
 
+    /** AgentOS has no context of its own about zhiguang posts, so the prompt carries everything. */
+    private static final int MAX_POST_CONTENT = 8000;
+
     private final AgentRunMapper agentRunMapper;
-    private final PithagorasClient pithagorasClient;
+    private final AgentOsClient agentOsClient;
+    private final AgentPostLookupService postLookupService;
     private final AgentProperties props;
     private final AgentRunFinishService finishService;
 
@@ -66,14 +72,16 @@ public class AgentRunExecutor {
 
         Instant start = Instant.now();
         try {
-            String reply = pithagorasClient.ask(
-                    run.getPostId(), run.getActorUserId(), "user-" + run.getActorUserId(),
-                    messageFor(run));
+            String reply = agentOsClient.ask(
+                    "post:" + run.getPostId(),
+                    run.getActorUserId(),
+                    promptFor(run));
             finishService.finishSuccess(runId, reply);
             log.info("agent run {} succeeded in {} ms", runId, Duration.between(start, Instant.now()).toMillis());
         } catch (Exception e) {
-            boolean timeout = e instanceof java.net.http.HttpTimeoutException
-                    || e instanceof java.util.concurrent.TimeoutException;
+            boolean timeout = e.getCause() instanceof java.net.http.HttpTimeoutException
+                    || e instanceof java.util.concurrent.TimeoutException
+                    || (e.getMessage() != null && e.getMessage().contains("超时"));
             String status = timeout ? AgentRunStatus.TIMEOUT.name() : AgentRunStatus.FAILED.name();
             String userMessage = timeout
                     ? "知光 Agent：本次处理超时，请稍后重试。"
@@ -85,9 +93,50 @@ public class AgentRunExecutor {
         }
     }
 
-    private String messageFor(AgentRun run) {
-        // The post id is server-side context: the Agent can then call get_post.
-        return "用户想了解帖子 " + run.getPostId() + "。请使用 get_post 工具读取该帖子内容后回答用户的问题。";
+    /**
+     * Builds the whole prompt from what zhiguang already knows.
+     *
+     * <p>The post body is fetched here rather than letting the agent call back
+     * for it: {@link AgentPostLookupService} already handles paid-post
+     * degradation, object-storage reads and read-failure reporting. Sending the
+     * text inline keeps the AgentOS side stateless and the failure surface in
+     * one place.</p>
+     */
+    private String promptFor(AgentRun run) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            AgentPostView post = postLookupService.getForAgent(run.getPostId());
+            sb.append("【帖子标题】").append(nullToEmpty(post.title())).append('\n');
+            String author = nullToEmpty(post.authorNickname());
+            if (!author.isBlank()) sb.append("【作者】").append(author).append('\n');
+            String tags = nullToEmpty(post.tags());
+            if (!tags.isBlank()) sb.append("【标签】").append(tags).append('\n');
+            sb.append("【正文】\n").append(abbreviate(nullToEmpty(post.content()))).append('\n');
+        } catch (RuntimeException e) {
+            // Post unreadable (deleted, storage down): tell the agent so it can
+            // say something useful instead of hallucinating the content.
+            log.warn("post {} unreadable for agent run {}: {}", run.getPostId(), run.getId(), e.getMessage());
+            sb.append("【帖子正文】读取失败：").append(abbreviate(e.getMessage())).append('\n');
+        }
+        sb.append('\n').append("【用户问题】").append(questionOf(run)).append('\n');
+        return sb.toString();
+    }
+
+    private static String questionOf(AgentRun run) {
+        String q = run.getQuestion();
+        return q == null || q.isBlank() ? "请阅读并总结本帖内容。" : q;
+    }
+
+    private static String nullToEmpty(String s) {
+        return s == null ? "" : s;
+    }
+
+    private static String abbreviate(String s) {
+        if (s == null) return "";
+        String trimmed = s.trim();
+        return trimmed.length() <= MAX_POST_CONTENT
+                ? trimmed
+                : trimmed.substring(0, MAX_POST_CONTENT) + "\n…（正文过长已截断）";
     }
 
     @PreDestroy

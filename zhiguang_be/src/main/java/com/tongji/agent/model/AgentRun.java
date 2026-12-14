@@ -17,6 +17,8 @@ public class AgentRun {
     private Long postId;
     private Long triggerCommentId;
     private Long actorUserId;
+    /** The question the user actually asked, with the @mention stripped. */
+    private String question;
     private String status;
     private String skillName;
     private Long replyCommentId;

@@ -6,18 +6,29 @@ import org.springframework.stereotype.Component;
 /**
  * Agent runtime settings (v5 §19).
  *
- * <p>The Pithagoras webhook blocks until the whole Agent turn finishes, so the
- * Java side must impose its own, shorter timeout — 120s by default — and never
- * wait forever.</p>
+ * <p>The AgentOS run is synchronous — AgentOS holds the HTTP connection until
+ * the whole agent turn finishes — so the Java side must impose its own, shorter
+ * timeout (120s by default) and never wait forever. A Java timeout does NOT
+ * cancel the upstream run (v5 §19.4).</p>
+ *
+ * <p>The timeout also has to stay under Cloudflare's ~140s idle cutoff: the
+ * AgentOS instance is published through a Cloudflare Tunnel, and a longer wait
+ * gets the connection dropped mid-run.</p>
  */
 @Component
 @ConfigurationProperties(prefix = "agent")
 public class AgentProperties {
 
-    /** Base URL of the Pithagoras webhook, e.g. http://127.0.0.1:4180 */
-    private String pithagorasBaseUrl = "http://127.0.0.1:4180";
-    /** Shared service secret sent as X-Portal-Secret. Java is the only caller (v5 §16.1). */
-    private String pithagorasSecret = "";
+    /** Base URL of the AgentOS instance, e.g. https://agent.chenmilin.xyz */
+    private String agentosBaseUrl = "";
+    /** AgentOS agent id that answers post questions, e.g. zhiguang-post-answerer */
+    private String agentosAgentId = "zhiguang-post-answerer";
+    /**
+     * ServiceAccount bearer token for AgentOS. Empty in RUNTIME_ENV=dev (the
+     * AgentOS REST API is anonymous there); required in production, otherwise
+     * anyone who knows the hostname can run our agents and burn our tokens.
+     */
+    private String agentosToken = "";
     /** Hard cap on one Agent turn. */
     private int timeoutSeconds = 120;
     /** Bounded worker pool — a hot post must not create unbounded threads. */
@@ -26,10 +37,12 @@ public class AgentProperties {
     /** Fixed account backing Agent comments (comments.user_id is a FK). */
     private long commentUserId = 999999999L;
 
-    public String getPithagorasBaseUrl() { return pithagorasBaseUrl; }
-    public void setPithagorasBaseUrl(String v) { this.pithagorasBaseUrl = v; }
-    public String getPithagorasSecret() { return pithagorasSecret; }
-    public void setPithagorasSecret(String v) { this.pithagorasSecret = v; }
+    public String getAgentosBaseUrl() { return agentosBaseUrl; }
+    public void setAgentosBaseUrl(String v) { this.agentosBaseUrl = v; }
+    public String getAgentosAgentId() { return agentosAgentId; }
+    public void setAgentosAgentId(String v) { this.agentosAgentId = v; }
+    public String getAgentosToken() { return agentosToken; }
+    public void setAgentosToken(String v) { this.agentosToken = v; }
     public int getTimeoutSeconds() { return timeoutSeconds; }
     public void setTimeoutSeconds(int v) { this.timeoutSeconds = v; }
     public int getPoolSize() { return poolSize; }
