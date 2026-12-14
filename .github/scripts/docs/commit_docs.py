@@ -57,7 +57,12 @@ def call(path, method="GET", payload=None):
 
 
 def allowed(repo_path):
-    return repo_path.startswith("docs/") or repo_path.startswith("zhiguang_be/docs/")
+    return (
+        repo_path.startswith("docs/")
+        or repo_path.startswith("zhiguang_be/docs/")
+        # 前端契约快照也是流水线产物（禁止手改），Docs 任务需要提交它
+        or repo_path == "zhiguang_fe/public/openapi.json"
+    )
 
 
 ref = call(f"/repos/{OWNER}/{REPO}/git/ref/heads/{BRANCH}")
