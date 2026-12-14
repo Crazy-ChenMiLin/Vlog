@@ -27,11 +27,30 @@ jobs:
         env:
           NEWS_WORKER_URL: ${{ vars.NEWS_WORKER_URL }}
           NEWS_SYNC_TOKEN: ${{ secrets.NEWS_SYNC_TOKEN }}
-          ZG_API_BASE: ${{ vars.ZG_API_BASE || 'http://127.0.0.1:8080' }}
-          AGENT_INTERNAL_TOKEN: ${{ secrets.AGENT_INTERNAL_TOKEN }}
+          ZG_API_BASE: ${{ vars.ZG_API_BASE || 'http://127.0.0.1:18080' }}
+          SECRET_AGENT_TOKEN: ${{ secrets.AGENT_INTERNAL_TOKEN }}
+          SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
         run: |
+          set -euo pipefail
           if [ -z "$NEWS_WORKER_URL" ] || [ -z "$NEWS_SYNC_TOKEN" ]; then
             echo "::error::缺少 NEWS_WORKER_URL（vars）或 NEWS_SYNC_TOKEN（secrets），无法拉取 D1"
             exit 1
           fi
+          # 内部令牌以后端运行时的值为准：runner 与后端同机，读容器内的 secret 文件，
+          # 避免 GitHub Secret 与后端实际值漂移导致 401。
+          AGENT_INTERNAL_TOKEN="$SECRET_AGENT_TOKEN"
+          if [ -n "${SUDO_PASSWORD:-}" ]; then
+            FROM_BACKEND=$(printf '%s\n' "$SUDO_PASSWORD" | sudo -S docker exec zhiguang-be \
+              sh -c 'cat /run/secrets/zhiguang-backend.yml 2>/dev/null' 2>/dev/null \
+              | sed -n 's/^AGENT_INTERNAL_TOKEN:[[:space:]]*//p' | tr -d '"' | head -1 || true)
+            if [ -n "$FROM_BACKEND" ]; then
+              AGENT_INTERNAL_TOKEN="$FROM_BACKEND"
+            fi
+          fi
+          if [ -z "$AGENT_INTERNAL_TOKEN" ]; then
+            echo "::error::拿不到内部令牌（secret 与后端都为空）"
+            exit 1
+          fi
+          echo "::add-mask::$AGENT_INTERNAL_TOKEN"
+          export AGENT_INTERNAL_TOKEN
           python3 news_collect/d1_pull.py
