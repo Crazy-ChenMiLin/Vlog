@@ -124,6 +124,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/market/notice-reads/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 标记消息已读
+         * @description 需登录；传 lastReadId 推进到指定消息，不传则全部标记为已读。
+         */
+        post: operations["markNoticesRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/market/listings/{listingId}/order-lines": {
         parameters: {
             query?: never;
@@ -841,9 +861,49 @@ export interface paths {
         };
         /**
          * 轮询市集公告
-         * @description 需登录；按 after 游标增量返回公告，供前端轮询拉取。
+         * @description 需登录；按 after 游标增量返回公告，供外部轮询（前端已改为只读消息页）。
          */
         get: operations["nextNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/market/notice-reads/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询消息未读数
+         * @description 需登录；返回未读消息数与已读位置，用于导航红点。
+         */
+        get: operations["noticeStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/market/notice-reads/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询我的消息
+         * @description 需登录；倒序返回市集消息，含总条数、未读数与已读位置。
+         */
+        get: operations["notices"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1547,6 +1607,15 @@ export interface components {
             hasEntitlement?: boolean;
             paymentMessage?: string;
         };
+        MarkNoticesReadRequest: {
+            /** Format: int64 */
+            lastReadId?: number;
+        };
+        NoticeStatus: {
+            /** Format: int64 */
+            unreadCount?: number;
+            lastReadId?: string;
+        };
         MarketApplyRequest: {
             /** Format: int64 */
             requestedPriceFen: number;
@@ -1823,6 +1892,20 @@ export interface components {
             title?: string;
             event?: string;
             remark?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        NoticePage: {
+            items?: components["schemas"]["Notice"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int64 */
+            unreadCount?: number;
+            lastReadId?: string;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
         };
         MyOrderItem: {
             id?: string;
@@ -2262,6 +2345,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["OrderView"];
+                };
+            };
+        };
+    };
+    markNoticesRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MarkNoticesReadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NoticeStatus"];
                 };
             };
         };
@@ -3160,6 +3267,49 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Notice"][];
+                };
+            };
+        };
+    };
+    noticeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NoticeStatus"];
+                };
+            };
+        };
+    };
+    notices: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NoticePage"];
                 };
             };
         };

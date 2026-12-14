@@ -1,11 +1,6 @@
 {
   "_comment": "路由对齐豁免清单。每条都必须写清原因与责任，且必须能解释「为什么现在不能修」。一致性恢复后请删除对应条目（脚本会提示失效条目）。",
   "_format": "code_only = 代码有、契约快照没有；spec_only = 契约有、代码没有。元素为 [METHOD, path]。",
-  "code_only": [
-    ["GET", "/api/v1/market/notice-reads/page"],
-    ["GET", "/api/v1/market/notice-reads/status"],
-    ["POST", "/api/v1/market/notice-reads/read"]
-  ],
-  "_code_only_reason": "2026-12-13 排查发现：这 3 个消息中心轮询接口在 4c40549 提交里随代码一起进库，但当时的 openapi.json 快照是从部署中的 dev 后端抓的（该实例早于这次改动），所以快照缺这 3 条。等下次后端部署后由 Docs · API 流水线自动补齐，补齐后请删除本清单条目。",
+  "code_only": [],
   "spec_only": []
 }
