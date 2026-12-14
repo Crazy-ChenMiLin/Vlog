@@ -16,9 +16,14 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          TOKEN=$(printf '%s\n' "$SUDO_PASSWORD" | sudo -S docker inspect zhiguang-be \
-            --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null \
-            | sed -n 's/^AGENT_INTERNAL_TOKEN=//p' | head -1)
+          TOKEN=$(printf '%s\n' "$SUDO_PASSWORD" | sudo -S docker exec zhiguang-be \
+            sh -c 'cat /run/secrets/zhiguang-backend.yml 2>/dev/null || cat ~/.zhiguang/backend-secrets.yml 2>/dev/null' \
+            | sed -n 's/^AGENT_INTERNAL_TOKEN:[[:space:]]*//p' | tr -d '"' | head -1)
+          if [ -z "$TOKEN" ]; then
+            TOKEN=$(printf '%s\n' "$SUDO_PASSWORD" | sudo -S docker inspect zhiguang-be \
+              --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null \
+              | sed -n 's/^AGENT_INTERNAL_TOKEN=//p' | head -1)
+          fi
           if [ -z "$TOKEN" ]; then echo "::error::后端容器没有 AGENT_INTERNAL_TOKEN"; exit 1; fi
           echo "::add-mask::$TOKEN"
           echo "读到 token，长度 ${#TOKEN}"
