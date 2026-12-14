@@ -51,9 +51,20 @@ def http_json(url: str, *, method: str = "GET", headers: dict | None = None, pay
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         headers["Content-Type"] = "application/json; charset=utf-8"
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        body = resp.read().decode("utf-8", "replace")
-    return json.loads(body) if body.strip() else {}
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            status = resp.status
+            body = resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")[:300]
+        raise SystemExit(f"请求 {url} 失败：HTTP {exc.code} {detail}") from exc
+    if not body.strip():
+        return {}
+    try:
+        return json.loads(body)
+    except json.JSONDecodeError as exc:
+        snippet = body.strip()[:300].replace("\n", " ")
+        raise SystemExit(f"{url} 返回的不是 JSON（HTTP {status}）：{snippet}") from exc
 
 
 def fetch_items(worker_url: str, token: str, after: int, limit: int) -> tuple[list[dict], int, bool]:

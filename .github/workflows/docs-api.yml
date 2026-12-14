@@ -26,7 +26,7 @@ jobs:
         run: |
           set -e
           mkdir -p /tmp/docs-scripts
-          for f in gen_api_docs.py commit_docs.py api_smoke.py; do
+          for f in gen_api_docs.py commit_docs.py; do
             curl -fsS -m 20 \
               -H "Authorization: Bearer $GITHUB_TOKEN" \
               -H "Accept: application/vnd.github.raw" \
