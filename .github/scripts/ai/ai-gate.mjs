@@ -158,7 +158,7 @@ if (diff.length > MAX_DIFF) diff = diff.slice(0, MAX_DIFF) + "\n...[diff 过长�
 const startedAt = Date.now();
 log(`调用 ${model} @ ${baseUrl} 审批 ${diff.length} 字符的 diff（超时 ${Math.round(LLM_TIMEOUT_MS / 1000)}s）`);
 let llmRes;
-const ATTEMPTS = 2;
+const ATTEMPTS = 3;
 for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
 try {
   llmRes = await fetchWithTimeout(`${baseUrl}/chat/completions`, {
@@ -181,6 +181,12 @@ try {
     ]
   })
   }, LLM_TIMEOUT_MS);
+  // 5xx/429 是上游偶发错误（Magpie 上游 502 常见），退避后重试，避免一次抖动就拦部署
+  if ((llmRes.status >= 500 || llmRes.status === 429) && attempt < ATTEMPTS) {
+    log(`第 ${attempt} 次审批调用返回 HTTP ${llmRes.status}，退避重试`);
+    await new Promise((resolve) => setTimeout(resolve, 3000 * attempt));
+    continue;
+  }
   break;
 } catch (error) {
   const messageText = String(error?.message ?? error).slice(0, 300);
