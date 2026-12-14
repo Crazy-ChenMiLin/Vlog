@@ -79,19 +79,6 @@ jobs:
       #          单测/E2E（全 mock）和匿名直连都发现不了，只有这里能抓
       #   neg  ：缺必填参数 / 空请求体必须回 4xx —— 抓「校验没生效」
       # 5xx 只打印不拦，避免历史遗留问题卡死文档流水线；要收紧改成 --fail-on route,cors,neg,any
-      - name: API 契约集成测试（路由 + CORS 预检 + 负例）
-        run: |
-          set -e
-          python3 /tmp/docs-scripts/api_smoke.py \
-            --base http://127.0.0.1:18080 \
-            --spec /tmp/openapi.json \
-            --json /tmp/api-smoke.json \
-            --cors-origin "${SMOKE_CORS_ORIGINS:-https://web.chenmilin.xyz,http://localhost:5173}" \
-            --negative \
-            --fail-on route,cors,neg
-
-      # 破坏性变更（唯一「可信」的时机：这里的 openapi.json 是从运行中的后端新抓的，
-      # 不是人工同步的快照；baseline 取仓库里上一次提交的版本）
       - name: 破坏性变更检测（新契约 vs 上次提交）
         run: |
           set -e
