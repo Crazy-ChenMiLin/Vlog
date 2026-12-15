@@ -1,0 +1,89 @@
+name: Docs · README
+
+# 定期维护根目录 README.md。
+#
+# 为什么放云端 runner：README 是纯文本 + 代码静态分析，不需要内网凭据、测试库或部署权限，
+# 所以用 GitHub 托管 Runner，不占用自托管那台（它现在 4 个内网 job 已经在排队）。
+#
+# 分工（防「AI 改乱」的关键）：
+#   事实区块 <!-- AUTO:* -->   目录树 / 模块表 / 接口分组 / 路由 / 版本 / 流水线 / 文档索引
+#                              → 由 .github/scripts/docs/readme-facts.mjs 从代码读出并渲染，AI 无权修改
+#   叙述区块 <!-- AI:* -->     简介 / 功能概览 / 核心流程
+#                              → AI 可重写，但产物必须过「路径存在 + 无幽灵模块 + 长度上限」校验，否则保留原文
+#   标记之外                   人手写的正文，流水线完全不碰
+#
+# 失败语义：任一校验不过就不写文件、不提交（宁可不更新，也不把 README 改乱）。
+on:
+  schedule:
+    - cron: "30 21 * * 0"   # 每周一 UTC 21:30 / 北京时间 05:30，与每日的 Docs · API 错开
+  workflow_dispatch:
+    inputs:
+      force_ai:
+        description: "即使事实没变也重写叙述区块"
+        type: boolean
+        default: false
+      dry_run:
+        description: "只打印将要发生的改动，不提交"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: docs-readme
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync README
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # 需要完整历史才能把提交推到 main；README 维护要读 git 跟踪的文件清单
+          fetch-depth: 0
+          token: ${{ secrets.AUTO_DEV_TOKEN || github.token }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # 事实抽取只依赖 git ls-files，不装任何依赖；这一步只是显式声明，失败即早退
+      - name: Verify repository facts readable
+        run: |
+          set -e
+          test -f README.md || { echo "::error::找不到 README.md"; exit 1; }
+          test -f .github/scripts/docs/readme-facts.mjs || { echo "::error::缺少事实抽取脚本"; exit 1; }
+          git ls-files | wc -l
+
+      # 先跑校验器自身的负向测试：如果护栏失效（该拦的没拦、该放的误报），
+      # 后面的同步结果就不可信，直接停在这里，不要动 README。
+      - name: Guard self-test
+        run: node .github/scripts/docs/readme-guard.test.mjs
+
+      - name: Sync README
+        env:
+          GITHUB_TOKEN: ${{ secrets.AUTO_DEV_TOKEN || github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          # 叙述区块用自建中转（magpie，OpenAI 兼容）。没配就自动降级为纯事实同步。
+          README_AI_BASE_URL: ${{ vars.README_AI_BASE_URL }}
+          README_AI_API_KEY: ${{ secrets.README_AI_API_KEY }}
+          README_AI_MODEL: ${{ vars.README_AI_MODEL || 'workbuddy/deepseek-v4.1-flash' }}
+        run: |
+          set -e
+          args=""
+          if [ "${{ inputs.force_ai }}" = "true" ]; then args="$args --force-ai"; fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then args="$args --dry-run"; fi
+          node .github/scripts/docs/readme-agent.mjs $args
+
+      # 收尾自检：提交后 README 必须仍然自洽，防止「提交了但校验其实没过」这种静默失败
+      - name: Post-check
+        run: |
+          set -e
+          node .github/scripts/docs/readme-agent.mjs --check

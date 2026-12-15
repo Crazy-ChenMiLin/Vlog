@@ -1,390 +1,360 @@
-# 知光知识社区
+# 知光 · 知识社区
 
-知光是一个面向知识内容发布、学习交流和智能问答的社区项目。项目采用前后端分离架构，后端负责认证、内容、关系链、评论、计数、搜索、对象存储和 RAG 问答能力，前端提供知识流、内容详情、发布编辑、个人主页、搜索和 AI 对话等页面。
+<!-- AI:intro -->
+知光是一个面向知识内容创作、交流与智能问答的社区项目。仓库采用前后端分离的单仓结构：后端负责认证、内容、关系链、评论、计数、搜索、对象存储、市集交易与 RAG 问答，前端提供知识流、内容详情、发布编辑、个人主页、搜索与 AI 对话等页面。
 
-当前仓库是前后端合仓：
+在常规社区能力之外，这个项目把大模型能力做进了内容链路本身：读者可以围绕单篇内容或全库范围提问，回答以流式方式返回，检索侧叠加了查询改写、混合召回、重排与证据校验。另有一条独立的 Agent 链路——评论里 @知光 会异步调用外部 Agent 运行时，把回答作为机器评论写回。围绕检索与回答质量还有一套可复现的评测工具，用来观察改动带来的变化。
 
-- 后端：`zhiguang_be`，Java 21 + Spring Boot 3。
-- 前端：`zhiguang_fe`，React + Vite + TypeScript。
+仓库同时是一套完整的工程实践样本：接口契约由注解自动生成并纳入静态检查与流水线门禁，部署、文档生成、数据同步、评测与 AI 辅助开发各自独立成流水线。
+<!-- /AI:intro -->
 
-## 功能概览
+## 仓库结构
 
-- 用户认证：基于 Spring Security 的 JWT 认证，支持访问令牌和刷新令牌；支持密码登录、GitHub OAuth 与校园 CQUT-Auth OIDC 三种登录方式。
-- 第三方登录：登录渠道为策略模式，标准 OAuth2 / OIDC 渠道由配置驱动（`auth.oauth.providers`），新增一家登录方式只需加配置、不用改代码；已接入 GitHub 与 Cloudflare Access，详见 [第三方登录说明](<zhiguang_be/docs/architecture design/oauth-providers.md>)。
-- 知识发布：支持草稿创建、内容上传确认、元数据编辑、发布、置顶、可见性控制和删除。
-- 评论互动：支持对知识内容发表评论、回复、点赞以及分页加载。
-- 对象存储：通过后端生成预签名信息，前端直传内容、图片等资源到对象存储。
-- 首页 Feed：面向知识内容列表展示，结合本地缓存、Redis 缓存和热点探测优化读取。
-- 点赞收藏：支持点赞、取消点赞、收藏、取消收藏和计数查询。
-- 用户关系：支持关注、取关、粉丝数、关注数以及关系状态维护。
-- 搜索系统：基于 Elasticsearch 实现内容检索、标签过滤和搜索建议。
-- AI 能力：支持知识文章摘要生成、单篇 / 全局 RAG 问答、流式输出（SSE）、向量索引重建、关系图增强与证据校验。
-- 评测体系：内置 RAG Benchmark 服务与附属脚本，可对多场景问答质量做可复现的评测分析。
-- 事件驱动：使用 Kafka、Canal 和 Outbox 模式处理计数聚合、关系变更、搜索索引等异步任务。
+<!-- AUTO:structure -->
+```text
+.
+├── .githooks/   # 本地 git 钩子（pre-push 门禁）
+├── .github/   # CI/CD、AI 开发链路、运维与数据同步流水线
+│   ├── ISSUE_TEMPLATE/
+│   ├── scripts/
+│   └── workflows/
+├── news_collect/   # 资讯采集：Cloudflare Worker + D1 拉取脚本
+│   └── cf-worker/
+├── test/   # E2E / 契约 / 集成测试，按业务域分子目录
+│   ├── ai/
+│   ├── auth/
+│   ├── benchmark/
+│   ├── botpost/
+│   ├── comment/
+│   ├── contract/
+│   ├── create/
+│   ├── detail/
+│   └── …（其余 6 个目录省略）
+├── zhiguang_be/   # Spring Boot 后端
+│   ├── docs/
+│   ├── observability/
+│   ├── scripts/
+│   └── src/
+└── zhiguang_fe/   # React 前端
+    ├── docs/
+    ├── public/
+    └── src/
+```
+<!-- /AUTO:structure -->
+
+## 能力概览
+
+<!-- AI:features -->
+- **账号与登录**：验证码注册登录、JWT 访问令牌与刷新令牌、登录审计；登录渠道由配置驱动，密码、校园 OIDC 与多家 OAuth 渠道共用一套接口，新增一家只需加配置。
+- **知识创作**：草稿创建、预签名直传、元数据编辑、发布与可见性控制，发布后写 Outbox 并触发索引、Feed 与 RAG 索引预热。
+- **阅读与互动**：首页知识流、内容详情、评论、点赞收藏、关注与粉丝关系。
+- **检索**：基于 Elasticsearch 的全文检索、标签过滤与输入联想。
+- **AI 问答**：单篇与全库两种范围的 RAG 问答、流式输出、多轮记忆，检索侧含查询改写、混合召回、重排与证据校验。
+- **评论触发 Agent**：评论里 @知光 会异步调 AgentOS 取回答，再以机器评论写回；Agent 侧可反向按 ID 只读知文。
+- **市集与交易**：知文单篇付费的上架申请、审批网关回调、下单、支付回调与永久阅读权益，含站内消息。
+- **会员**：支付宝 Vibe 会员的商品信息与购买权益查询。
+- **内容输出**：面向搜索引擎与生成式引擎的 Sitemap、llms.txt、知文 Markdown 与爬虫直出 HTML。
+- **资讯**：采集结果落库后以机器帖形式提供公开 Feed 与来源频道。
+- **评测体系**：内置 RAG 基准接口与配套脚本，可对多场景问答质量做可复现的对比分析。
+- **事件驱动**：Outbox + Canal + Kafka 承担计数聚合、关系变更与搜索索引同步。
+<!-- /AI:features -->
 
 ## 技术栈
 
-### 后端
+<!-- AUTO:stack -->
+后端 Java 21，共 32 个 Maven 依赖；版本号直接读自 `zhiguang_be/pom.xml` 与 `zhiguang_fe/package.json`。
 
-- Java 21
-- Spring Boot 3.2.4
-- Spring Security
-- Spring AI
-- MyBatis
-- MySQL 8
-- Redis / Redisson
-- Kafka
-- Canal
-- Elasticsearch
-- Caffeine
-- Nacos Config（配置中心）
-- MinIO / S3 兼容对象存储
-- Maven
+**后端**
 
-### 前端
+| 组件 | 版本 |
+| --- | --- |
+| Spring Boot | `3.2.4` |
+| Spring AI | `1.0.3` |
+| Spring Cloud Alibaba / Nacos | `2023.0.1.0` |
+| MyBatis | `3.0.3` |
+| MySQL 驱动 | `9.5.0` |
+| Redisson | `3.52.0` |
+| Elasticsearch Java Client | `9.2.1` |
+| Caffeine | `3.1.8` |
+| Spring Kafka | `（由 BOM 管理）` |
+| 支付宝 SDK | `4.40.1084.ALL` |
+| Neo4j | `（由 BOM 管理）` |
 
-- React 18
-- TypeScript
-- Vite 5
-- React Router
-- React Markdown
-- remark-gfm（Markdown 表格等 GFM 语法扩展）
-- CSS Modules
+**前端**
 
-## 目录结构
-
-```text
-.
-├── .github/workflows      # 部署与评测 Workflow（main 触发部署）
-├── anki-visualizer        # Anki 卡片数据可视化小工具（Python + 静态页）
-├── zhiguang_be
-│   ├── docs               # 后端接口文档、架构设计与 SQL
-│   ├── scripts
-│   │   ├── deploy         # 内网后端、公网前端与 Nacos 部署脚本
-│   │   ├── AUTO_Benchwork # RAG Benchmark 数据集、流水线与测试
-│   │   ├── rag-eval       # RAG/Graph A/B 评测工具
-│   │   ├── graph          # 图数据工具
-│   │   └── seed_*.py      # 造数脚本（内容、关系、热度、点赞计数等）
-│   ├── src/main/java      # 后端业务代码
-│   ├── src/main/resources # MyBatis mapper、密钥、配置等资源
-│   └── pom.xml
-├── zhiguang_fe
-│   ├── docs               # 前端接口契约
-│   ├── public
-│   ├── src                # 前端页面、组件、服务、类型和功能模块
-│   └── package.json
-└── README.md
-```
+| 依赖 | 版本 |
+| --- | --- |
+| `@coze/api` | `^1.3.8` |
+| `clsx` | `^2.0.0` |
+| `react` | `^18.2.0` |
+| `react-dom` | `^18.2.0` |
+| `react-markdown` | `^10.1.0` |
+| `react-router-dom` | `^6.21.0` |
+| `remark-gfm` | `^4.0.1` |
+| `@vitejs/plugin-react` | `^4.3.4` |
+| `autoprefixer` | `^10.4.16` |
+| `postcss` | `^8.4.32` |
+| `typescript` | `^5.2.2` |
+| `vite` | `^5.0.0` |
+| `vitest` | `^1.6.0` |
+| `jsdom` | `^25.0.1` |
+| `@testing-library/react` | `^16.1.0` |
+| `@testing-library/jest-dom` | `^6.6.3` |
+| `@testing-library/user-event` | `^14.5.2` |
+<!-- /AUTO:stack -->
 
 ## 后端模块
 
-- `auth`：登录、注册、验证码、JWT 签发、刷新令牌、GitHub OAuth 与校园 OIDC 回调、登录日志与审计。
-- `profile`：用户资料、头像、个人主页信息。
-- `knowpost`：知识内容草稿、发布、详情、列表、摘要生成和 RAG 入口。
-- `comment`：评论、回复、点赞与分页加载。
-- `storage`：对象存储预签名上传、公开访问地址生成。
-- `counter`：点赞、收藏、计数和位图状态维护。
-- `relation`：关注、取关、粉丝和关注列表，配合 Outbox 事件异步同步。
-- `search`：Elasticsearch 索引、搜索、建议和搜索事件处理。
-- `llm`：大模型调用、RAG 检索与重排、查询改写、对话记忆、Agent 编排、关系图查询和调试能力。
-- `limit`：AI 问答的令牌桶限流。
-- `benchmark`：RAG 评测（评估器、装配器、数据模型与内部评测接口）。
-- `cache`：本地缓存、Redis 二级缓存和热点 Key 探测。
+<!-- AUTO:backend-modules -->
+共 22 个业务包、22 个 Controller、334 个 Java 文件。
+
+| 包 | Java 文件 | 职责 | 对外路径前缀 |
+| --- | --- | --- | --- |
+| `admin` | 8 | 管理员后台接口：知文商品分页检索与软删除 | `/api/v1/admin/know-posts` |
+| `agent` | 11 | 「@知光」评论触发的 Agent Run：调 AgentOS 取回答后以 AGENT 评论写回，另提供内部只读帖子接口 | `/api/internal/agent` |
+| `auth` | 62 | 注册登录、JWT 签发与刷新、验证码、OAuth/OIDC 多渠道登录、登录审计 | `/api/v1/auth`<br>`/api/v1/auth/campus`<br>`/api/v1/auth/github`<br>`/api/v1/auth/oauth` |
+| `benchmark` | 8 | RAG 评测内部接口，供评测脚本与 CI 调用固定 Gold 题 | `/api/internal/rag-benchmark` |
+| `botpost` | 17 | 资讯机器帖：采集结果落库与公开 Feed 读取 | `/api/v1/know-posts-bot`<br>`/api/internal/know-posts-bot` |
+| `cache` | 3 | 本地 Caffeine + Redis 二级缓存与热点 Key 探测 | — |
+| `comment` | 6 | 帖子评论的创建与分页查询（Agent 回复也落在这张评论表，authorType 区分） | `/api/v1/comments` |
+| `common` | 5 | 跨模块公共能力：统一响应体、异常处理、ID 服务、Outbox 解析 | — |
+| `config` | 7 | 全局基础设施配置：ES 客户端、Redisson、线程池、OpenAPI 等 | — |
+| `counter` | 22 | 点赞/收藏位图与 SDS 定长计数：Lua 原子 toggle + Kafka 增量聚合 | `/api/v1/counter`<br>`/api/v1/action` |
+| `feedback` | 9 | 站内反馈提交，按用户限流后转成 GitHub issue | `/api/v1/feedback` |
+| `geo` | 2 | 面向搜索引擎与生成式引擎的公开内容端点：Sitemap、llms.txt、知文 Markdown 与爬虫直出 HTML | `/api/v1`<br>`/llms.txt`<br>`/sitemap.xml` |
+| `knowpost` | 21 | 知文核心域：草稿、预签名直传确认、元数据、发布状态机、详情与列表、首页 Feed | `/api/v1/knowposts` |
+| `limit` | 2 | AI 问答三道限流：Redisson 全局令牌桶 + 分布式信号量 + 每用户滑动窗口 | — |
+| `llm` | 65 | 大模型与 RAG 全部能力：Agent 式编排、混合召回与 RRF 融合、HyDE、查询改写、多轮记忆、图谱增强、证据校验 | — |
+| `market` | 8 | 知文单篇付费市集：上架申请 → 审批网关回调 → 上架 → 下单 → 支付回调 → 永久阅读权益，含站内消息 | `/api/v1` |
+| `payment` | 2 | 支付宝 Vibe 会员：商品信息与当前用户购买权益查询 | `/api/v1/payment` |
+| `profile` | 5 | 用户资料与头像 | `/api/v1/profile` |
+| `relation` | 10 | 关注/取关、粉丝与关注列表，Outbox + Canal + Kafka 异步同步 | `/api/v1/relation` |
+| `search` | 8 | Elasticsearch 索引、全文检索与输入联想，索引由 canal-outbox 事件驱动 | `/api/v1/search` |
+| `storage` | 5 | 对象存储预签名直传：按 scene 决定对象路径与 Content-Type，URL 10 分钟有效 | `/api/v1/storage` |
+| `user` | 8 | 用户与第三方身份持久化：账号查询创建、角色、user_identity 绑定 | — |
+<!-- /AUTO:backend-modules -->
+
+## 对外接口
+
+<!-- AUTO:api-groups -->
+契约由 `@Tag` / `@Operation` 注解自动生成，实时页面 `/swagger-ui/index.html`；下表只是索引。
+
+| 中文分组 | 路径前缀 | Controller | 一句话职责 |
+| --- | --- | --- | --- |
+| `内部 · Agent 帖子读取` | `/api/internal/agent` | AgentInternalPostController | Agent 运行时按 ID 读取知文详情与正文的内部只读接口 |
+| `内部 · 资讯入库` | `/api/internal/know-posts-bot` | BotPostIngestController | 采集器写入抓取资讯的内部接口，由内部令牌鉴权 |
+| `评测 · RAG 基准` | `/api/internal/rag-benchmark` | BenchmarkController | 供评测脚本与 CI 调用的固定 Gold 题单次 RAG 基准接口 |
+| `市集 · 商品与订单` | `/api/v1` | MarketController | 知文商品的上架申请、订单与审批回调接口 |
+| `计数 · 互动写入` | `/api/v1/action` | CounterWriteController | 登录用户对实体的点赞、取消点赞、收藏、取消收藏写入接口 |
+| `后台 · 商品管理` | `/api/v1/admin/know-posts` | AdminProductController | 管理员对知文商品的分页检索与删除接口 |
+| `认证 · 登录与令牌` | `/api/v1/auth` | AuthController | 验证码、注册、登录、令牌刷新/登出与当前用户信息查询 |
+| `认证 · 校园账号登录` | `/api/v1/auth/campus` | CampusOAuthController | CQUT-Auth OIDC 校园账号授权登录（兼容旧接口） |
+| `认证 · GitHub 登录` | `/api/v1/auth/github` | GitHubOAuthController | GitHub OAuth 授权登录（兼容旧接口，新渠道请用通用 OAuth 接口） |
+| `认证 · 第三方登录` | `/api/v1/auth/oauth` | OAuthController | 按配置动态暴露第三方渠道列表、授权页地址与回调换令牌 |
+| `评论 · 帖子评论` | `/api/v1/comments` | CommentController | 帖子评论的创建与按帖子分页查询 |
+| `计数 · 指标读取` | `/api/v1/counter` | CounterReadController | 按实体类型与实体 ID 读取汇总计数（SDS） |
+| `反馈 · 站内反馈` | `/api/v1/feedback` | FeedbackController | 站内反馈提交，服务层按用户限流后创建 GitHub issue |
+| `资讯 · 抓取 Feed` | `/api/v1/know-posts-bot` | BotPostController | 机器人抓取资讯的公开 Feed 与来源频道列表 |
+| `知文 · 创作与发布` | `/api/v1/knowposts` | KnowPostController | 知文草稿、内容确认、元数据、发布与详情查询接口 |
+| `知文 · RAG 问答` | `/api/v1/knowposts` | KnowPostRagController | 知文检索增强问答、检索调试与向量索引重建接口 |
+| `支付 · 权益查询` | `/api/v1/payment` | VibePayController | 支付宝 Vibe 商品信息与当前用户购买权益的查询接口 |
+| `用户资料 · 个人主页` | `/api/v1/profile` | ProfileController | 当前登录用户资料的部分更新与头像上传 |
+| `用户关系 · 关注与粉丝` | `/api/v1/relation` | RelationController | 关注/取消关注、关系三态、关注与粉丝列表及用户维度计数 |
+| `搜索 · 全文检索` | `/api/v1/search` | SearchController | 知文关键词检索与输入联想建议 |
+| `存储 · 预签名直传` | `/api/v1/storage` | StorageController | 为知文正文、图片、视频与附件生成对象存储直传预签名 URL |
+| `GEO · 内容输出` | `/api/v1` | GeoController | 面向搜索引擎与生成式 AI 引擎的公开内容端点，输出 Sitemap、llms.txt 与知文 Markdown/HTML |
+<!-- /AUTO:api-groups -->
+
+接口契约由注解自动生成，实时页面为后端 `/swagger-ui/index.html`，原始契约与机器可读总览由 `Docs · API` 流水线每日同步到 `zhiguang_be/docs/API interface/`。手写文档只记录契约表达不了的内容（错误码矩阵、限流、状态机、配置项、坑），分层约定见 [AGENTS.md](AGENTS.md) 第三节。
+
+## 前端页面
+
+<!-- AUTO:frontend-routes -->
+| 路由 | 页面组件 | 访问要求 |
+| --- | --- | --- |
+| `/` | `HomePage` | 公开 |
+| `/search` | `SearchRedirect` | 公开 |
+| `/create` | `CreatePage` | 需登录 |
+| `/learn` | `LearningPage` | 公开 |
+| `/sites` | `SitesPage` | 公开 |
+| `/profile` | `ProfilePage` | 需登录 |
+| `/profile/edit` | `EditProfilePage` | 需登录 |
+| `/post/:id` | `CourseDetailPage` | 公开 |
+| `/feedback` | `FeedbackPage` | 需登录 |
+| `/apply` | `ApplyPage` | 需登录 |
+| `/applications` | `MyApplicationsPage` | 需登录 |
+| `/orders` | `MyOrdersPage` | 需登录 |
+| `/messages` | `MyMessagesPage` | 需登录 |
+| `/admin/products` | `AdminProductsPage` | 管理员 |
+| `/vip` | `VipPage` | 公开 |
+| `/login` | `LoginPage` | 公开 |
+| `/register` | `RegisterPage` | 公开 |
+| `/callback` | `GitHubCallbackPage` | 公开 |
+| `/callback/campus` | `CampusCallbackPage` | 公开 |
+| `/oauth/callback/:provider` | `OAuthCallbackPage` | 公开 |
+| `*` | 重定向 | 公开 |
+<!-- /AUTO:frontend-routes -->
+
+## 核心流程
+
+<!-- AI:flows -->
+### 发布一篇知识内容
+
+1. 前端创建草稿，拿到内容 ID。
+2. 后端签发对象存储预签名信息，前端把 Markdown 与图片直传对象存储，正文不经过应用服务器。
+3. 前端回传上传确认，后端校验资源归属。
+4. 用户补齐标题、标签、封面与可见性，提交发布。
+5. 发布动作触发搜索索引、Feed 分发与 RAG 索引，异步链路消化后续处理。
+
+### RAG 问答
+
+1. 用户围绕单篇内容或全库提问，后端先确认目标内容的向量索引就绪。
+2. 查询改写把多轮对话压成独立问题，再用原始向量召回与 HyDE 召回并行取候选。
+3. 候选经 RRF 融合后交给重排模型，重排输入带上标题、章节与章节类型。
+4. 重排结果按问题意图做轻量校正，截取 TopK 上下文交给大模型流式生成。
+5. 答案经证据校验后输出，前端以 SSE 增量渲染。
+
+### 关注关系的异步同步
+
+1. 关注或取关在主事务里同时写关系表与 Outbox 表，保证两者一致。
+2. Canal 订阅 binlog，把变更投递到 Kafka。
+3. 异步消费者更新粉丝与关注列表、计数与缓存，主链路不被拖慢。
+
+### 工程约束
+
+接口契约以注解为唯一真相来源，`test/contract/` 的四项静态检查在部署流水线与 pre-push 阶段拦截契约漂移。部署、评测、数据同步与 AI 辅助开发各自独立成流水线，互不阻塞主流程。
+<!-- /AI:flows -->
 
 ## 环境要求
 
-- JDK 21
-- Maven 3.9+
+- JDK 21、Maven 3.9+
 - Node.js 18+
-- MySQL 8
-- Redis
-- Kafka
-- Canal
-- Elasticsearch
+- MySQL 8、Redis、Kafka、Canal、Elasticsearch
 - MinIO 或其他 S3 兼容对象存储
 - Neo4j（可选，用于 RAG 关系图增强）
-- 可兼容 OpenAI 协议的聊天模型服务
-- 可兼容 OpenAI Embedding 协议的向量模型服务
+- 兼容 OpenAI 协议的聊天与 Embedding 模型服务
 
-## 配置说明
+## 快速开始
 
-后端主配置位于：
-
-```text
-zhiguang_be/src/main/resources/application.yml
-```
-
-本地运行前需要根据自己的环境配置以下内容：
-
-- MySQL：`spring.datasource.url`、`spring.datasource.username`、`spring.datasource.password`
-- Redis：`spring.data.redis.host`、`spring.data.redis.port`、`spring.data.redis.password`
-- Kafka：`spring.kafka.bootstrap-servers`
-- Canal：`canal.host`、`canal.port`、`canal.destination`、`canal.filter`
-- Elasticsearch：`spring.elasticsearch.uris`、账号和密码
-- AI Chat：`spring.ai.openai.chat.base-url`、`api-key`、模型名
-- AI Embedding：`spring.ai.openai.embedding.base-url`、`api-key`、模型名、向量维度
-- 对象存储：`oss.endpoint`、`oss.access-key-id`、`oss.access-key-secret`、`oss.bucket`、`oss.public-domain`
-- JWT 密钥：`auth.jwt.private-key`、`auth.jwt.public-key`
-- GitHub OAuth：`github.client-id`、`github.client-secret`（回跳地址 `github.redirect-uri`，即 `{前端域名}/callback`）
-- 校园登录（可选）：`campus.client-id`、`campus.client-secret`、`campus.redirect-uri`、`campus.token-endpoint`（OIDC）
-- 关系图（可选）：`neo4j.uri`、`neo4j.authentication.username`、`neo4j.authentication.password`
-
-- OAuth 与中间件的敏感配置均可通过环境变量覆盖：
-
-| 配置 | 环境变量 |
-| --- | --- |
-| 对象存储 | `MINIO_ENDPOINT` `MINIO_ACCESS_KEY` `MINIO_SECRET_KEY` `MINIO_BUCKET` `MINIO_PUBLIC_DOMAIN` |
-| GitHub OAuth | `GITHUB_CLIENT_ID` `GITHUB_CLIENT_SECRET` `GITHUB_REDIRECT_URI` |
-| 校园 OIDC | `CAMPUS_CLIENT_ID` `CAMPUS_CLIENT_SECRET` `CAMPUS_REDIRECT_URI` |
-| Neo4j | `NEO4J_URI` `NEO4J_USERNAME` `NEO4J_PASSWORD` |
-
-以对象存储为例（PowerShell）：
+后端主配置位于 `zhiguang_be/src/main/resources/application.yml`，本地运行前需要按自己的环境填写数据源、中间件、对象存储、JWT 密钥与模型服务等配置项。敏感配置均支持环境变量覆盖，生产配置在 Nacos 维护。
 
 ```powershell
-$env:MINIO_ENDPOINT="http://localhost:9000"
-$env:MINIO_ACCESS_KEY="your-access-key"
-$env:MINIO_SECRET_KEY="your-secret-key"
-$env:MINIO_BUCKET="zhiguang"
-$env:MINIO_PUBLIC_DOMAIN="http://localhost:9000"
-```
-
-前端接口地址可通过环境变量配置：
-
-```powershell
-$env:VITE_API_BASE_URL="http://localhost:8080"
-```
-
-开发环境下，如果不配置 `VITE_API_BASE_URL`，Vite 会把 `/api` 代理到 `http://localhost:8080`。
-
-后端环境配置在 Nacos 维护。首次启动需要准备 Nacos 命名空间和本机密钥文件。
-
-## 数据库初始化
-
-后端建表脚本位于：
-
-```text
-zhiguang_be/docs/sql/schema.sql
-```
-
-首次启动前，在 MySQL 中创建目标数据库后执行该脚本。
-
-示例：
-
-```sql
-CREATE DATABASE zhiguang_auth DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-```
-
-然后导入：
-
-```powershell
-mysql -u root -p zhiguang_auth < zhiguang_be/docs/sql/schema.sql
-```
-
-增量迁移脚本位于同目录：
-
-- `add_campus_id.sql`：为 `users` 表新增 `campus_id` 并建立唯一索引，启用校园账号登录时需要执行。
-- `add_user_identity.sql`：新增第三方登录身份绑定表 `user_identity`（并回填历史 GitHub / 校园身份）。部署本版本前必须先执行。
-
-## 启动后端
-
-```powershell
+# 后端
 cd zhiguang_be
 mvn spring-boot:run
-```
 
-默认后端服务地址：
-
-```text
-http://localhost:8080
-```
-
-常用检查：
-
-```powershell
-mvn test
-mvn -DskipTests package
-```
-
-## 启动前端
-
-```powershell
+# 前端
 cd zhiguang_fe
 npm install
 npm run dev
 ```
 
-默认前端开发地址：
+后端默认监听 `8080`，前端开发服务器默认 `5173` 并把 `/api` 代理到后端。建表脚本与增量迁移脚本位于 `zhiguang_be/docs/sql/`，首次启动前执行。前端未配置 `VITE_API_BASE_URL` 时走 Vite 代理。
 
-```text
-http://localhost:5173
-```
+## 自动化
 
-构建与类型检查：
+<!-- AUTO:workflows -->
+共 19 条流水线，全部平铺在 `.github/workflows/`（GitHub 硬约束），分层靠文件名前缀 `ci- / cd- / ai- / ops- / data- / eval- / docs-`。
 
-```powershell
-npm run lint
-npm run build
-```
+| 文件 | name | 触发 | Runner |
+| --- | --- | --- | --- |
+| `ai-auto-fix.yml` | AI Auto Fix | workflow_run | self-hosted |
+| `ai-auto-merge.yml` | AI Auto Merge | schedule `*/5 * * * *` / workflow_dispatch | self-hosted |
+| `ai-ci-triage.yml` | CI Failure Triage | workflow_run | self-hosted |
+| `ai-dev-agent.yml` | AI Dev Agent | issues | self-hosted |
+| `ai-pr-gate.yml` | PR AI Gate | pull_request | self-hosted |
+| `ai-pr-review.yml` | PR AI Review | pull_request | self-hosted |
+| `cd-deploy.yml` | CI/CD · Zhiguang | push / workflow_dispatch | ubuntu-latest / self-hosted |
+| `cd-frontend.yml` | CD · Frontend Only | workflow_dispatch | self-hosted |
+| `ci-pr-gate.yml` | CI/CD · PR Gate | pull_request / workflow_dispatch | ubuntu-latest / self-hosted |
+| `data-news-sync.yml` | Sync News (CF D1 → MySQL) | schedule `*/15 * * * *` / workflow_dispatch | self-hosted |
+| `data-tg-collect.yml` | TG Collect | workflow_dispatch | ubuntu-latest |
+| `docs-api.yml` | Docs · API | schedule `0 20 * * *` / workflow_dispatch | self-hosted |
+| `docs-readme.yml` | Docs · README | schedule `30 21 * * 0` / workflow_dispatch | ubuntu-latest |
+| `eval-graph-rag.yml` | Graph RAG evaluation | workflow_dispatch | self-hosted |
+| `eval-mobile-audit.yml` | Mobile Audit | workflow_dispatch | self-hosted |
+| `eval-rag.yml` | RAG evaluation | workflow_dispatch | self-hosted |
+| `ops-config-apply.yml` | Config · Apply Feedback | workflow_dispatch | self-hosted |
+| `ops-diag-feedback.yml` | Diag · Feedback | workflow_dispatch | self-hosted |
+| `ops-magpie-keys.yml` | Ops · Magpie Keys | workflow_dispatch | self-hosted |
+<!-- /AUTO:workflows -->
 
-## 主要接口文档
+主流程只有 `cd-deploy.yml` 一条，其余流水线都是独立触发的辅助工具。自托管 runner 目前只有一个，四个内网 job 会排队；云端 runner 承担不依赖内网的单元测试、类型检查与文档生成。流水线目录约定与各脚本用途见 [.github/README.md](.github/README.md)。
 
-**接口契约不再手写，由注解自动生成**（决策见 `zhiguang_be/docs/architecture design/接口文档策略.md`）：
+## 脚本与测试
 
-- 实时契约：后端直连 <http://127.0.0.1:8080/swagger-ui/index.html>，或站点顶部 `<>` 图标（公网读快照）。
-- 原始契约：`zhiguang_be/docs/API interface/openapi.json`（由 `Docs · API` 流水线每日同步）。
-- 机器可读总览：`zhiguang_be/docs/API interface/自动生成_API接口总览.md`。
+<!-- AUTO:scripts -->
+| 目录 | 文件数 | 用途 |
+| --- | --- | --- |
+| `.github/scripts/ai` | 7 | AI 开发链路脚本：issue→PR、自动修复、PR 审查、部署门禁 |
+| `.github/scripts/docs` | 9 | 文档生成与提交脚本（OpenAPI 快照、README 事实同步） |
+| `news_collect/(根级脚本)` | 6 | D1 拉取入库、TG 会话采集与探活脚本 |
+| `news_collect/cf-worker` | 7 | Cloudflare Worker：抓取 TG 频道写入 D1 |
+| `test/(根级脚本)` | 4 | Playwright 配置与跨域测试公共件 |
+| `test/ai` | 15 | AI 链路的单元测试与夹具 |
+| `test/auth` | 7 | 认证域后端测试 |
+| `test/benchmark` | 5 | 评测域测试 |
+| `test/botpost` | 1 | 资讯机器帖后端测试 |
+| `test/comment` | 1 | 评论域后端测试 |
+| `test/contract` | 11 | 契约测试：Spectral、路由对齐、类型生成、破坏性变更 |
+| `test/create` | 1 | 发布创建流程 E2E |
+| `test/detail` | 3 | 内容详情页 E2E 与后端测试 |
+| `test/feed` | 1 | 首页 Feed E2E |
+| `test/market` | 6 | 市集与支付域测试 |
+| `test/pipeline_test` | 3 | 交易全链路集成测试 |
+| `test/platform` | 4 | 平台能力测试（缓存、限流、存储、地理） |
+| `test/sale-application` | 1 | 商品上架申请 E2E |
+| `test/search` | 1 | 搜索 E2E |
+| `zhiguang_be/scripts/(根级脚本)` | 4 | 造数脚本：内容、关系、热度、点赞计数等 |
+| `zhiguang_be/scripts/AUTO_Benchwork` | 39 | RAG Benchmark：五场景数据集、检索漏斗与答案裁判 |
+| `zhiguang_be/scripts/ci` | 5 | CI 辅助脚本（测试结果汇总等） |
+| `zhiguang_be/scripts/deploy` | 4 | 内网后端、公网前端与 Nacos 配置的部署脚本 |
+| `zhiguang_be/scripts/graph` | 3 | 关系图数据构建与导入工具 |
+| `zhiguang_be/scripts/rag-eval` | 19 | RAG / Graph A/B 评测工具与题库 |
+<!-- /AUTO:scripts -->
 
-手写文档只记录契约表达不了的内容，位于：
+## 文档索引
 
-```text
-zhiguang_be/docs/API interface      # 后端：模块说明 + 公共约定
-zhiguang_fe/docs/API interface      # 前端：对接视角的模块说明
-```
+<!-- AUTO:docs -->
+| 文档 | 标题 |
+| --- | --- |
+| `zhiguang_be/docs/API interface/公共约定.md` | 公共约定 |
+| `zhiguang_be/docs/API interface/模块说明_反馈.md` | 反馈 模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_计数.md` | 计数 模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_认证.md` | 认证 模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_市场.md` | 市场（市集 · 商品与订单）模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_用户关系.md` | 用户关系 模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_知文.md` | 知文模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_资讯.md` | 资讯模块说明 |
+| `zhiguang_be/docs/API interface/自动生成_API接口总览.md` | 知光知识社区 API 接口文档 |
+| `zhiguang_be/docs/API interface/API文档页面说明.md` | API 文档页面说明（OpenAPI / Swagger UI） |
+| `zhiguang_be/docs/architecture design/计数系统设计方案.md` | 计数系统设计方案（位图 + 事件聚合 + SDS） |
+| `zhiguang_be/docs/architecture design/接口文档策略.md` | 接口文档策略：注解即契约（ADR） |
+| `zhiguang_be/docs/architecture design/用户关系设计方案.md` | 知光APP用户关系模块技术方案 |
+| `zhiguang_be/docs/architecture design/知光知识社区_全库RAG问答改造计划.md` | 知光知识社区：全库 RAG 问答改造计划 |
+| `zhiguang_be/docs/architecture design/Agent接入AgentOS.md` | 知光 Agent 接入 AgentOS |
+| `zhiguang_be/docs/architecture design/nacos配置.md` | AI 问答（RAG）配置排障指南 |
+| `zhiguang_be/docs/architecture design/oauth-providers.md` | 第三方登录（配置化 OAuth / OIDC） |
+| `zhiguang_be/docs/architecture design/RAG多轮记忆改造方案.md` | RAG 多轮记忆改造方案 |
+| `zhiguang_be/docs/architecture design/vibe-pay设计方案.md` | Vibe Pay 买断接入 |
+| `zhiguang_fe/docs/API interface/模块说明_反馈.md` | 反馈 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_计数.md` | 计数 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_认证.md` | 认证与验证码 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_市场.md` | 市场（市集 · 商品与订单）模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_搜索.md` | 搜索 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_用户关系.md` | 用户关系 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_知文.md` | 知文 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_资讯.md` | 资讯 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/API文档页面.md` | 前端：API 接口文档入口 |
+<!-- /AUTO:docs -->
 
-重点模块说明：
+## 给 AI 协作者
 
-- `公共约定.md`：鉴权头、统一错误体、分页、时间/ID 格式等跨模块约定。
-- `模块说明_认证.md`：验证码与令牌流程、错误码矩阵、OAuth 接入、密码策略。
-- `模块说明_知文.md`：发布状态机、预签名直传时序、RAG 流式问答与限流。
-- `模块说明_资讯.md`、`模块说明_反馈.md`、`模块说明_用户关系.md`、`模块说明_计数.md`：缓存、限流、幂等与一致性问题。
-- `API文档页面说明.md`：入口、配置项与已知限制。
+本仓库把「给人看的介绍」和「给 AI 看的操作手册」分成了两份文件：
 
-另有面向具体专题的设计文档，位于 `zhiguang_be/docs/architecture design/`：
+- 本文件（`README.md`）：面向人的仓库介绍，说明这是什么、能干什么、怎么跑起来。
+- [AGENT_README.md](AGENT_README.md)：面向 AI 与自动化代理的操作地图，说明代码在哪、改哪里、怎么验证、什么不能碰。
 
-- `接口文档策略.md`：接口文档分层（注解 / 模块说明 / ADR）的取舍。
-- `计数系统设计方案.md`、`用户关系设计方案.md`：对应模块的设计说明。
-- `RAG多轮记忆改造方案.md`、`知光知识社区_全库RAG问答改造计划.md`：RAG 检索链路的设计文档。
-- `oauth-providers.md`、`vibe-pay设计方案.md`：登录与支付方案。
+开发规范（包结构、命名、接口文档分层、完成定义）见 [AGENTS.md](AGENTS.md)。
 
-典型接口前缀：
-
-- `/api/v1/auth`
-- `/api/v1/profile`
-- `/api/v1/storage`
-- `/api/v1/knowposts`
-- `/api/v1/comments`
-- `/api/v1/action`
-- `/api/v1/counter`
-- `/api/v1/relation`
-- `/api/v1/search`
-- `/api/internal/rag-benchmark`（评测内部接口）
-
-## 核心流程
-
-### 发布知识内容
-
-1. 前端创建草稿，获得知识内容 ID。
-2. 后端生成对象存储预签名上传信息。
-3. 前端将 Markdown、图片等资源直传对象存储。
-4. 前端回传上传确认信息。
-5. 用户补充标题、标签、封面、可见性等元数据。
-6. 后端发布内容，并触发搜索索引、Feed、RAG 索引等后续流程。
-
-### RAG 问答
-
-1. 用户围绕某篇知识内容提问。
-2. 后端检查并准备该内容的向量索引。
-3. 系统进行查询改写、向量检索和上下文组装。
-4. 调用大模型生成答案。
-5. 前端以流式方式展示回答。
-
-RAG 检索链路采用多阶段处理：
-
-```text
-用户问题
--> 问题改写 / standaloneQuestion
--> 原始向量召回 + HyDE 召回
--> RRF 融合候选集
--> NVIDIA rerank 重排
--> questionIntent + sectionType 轻量后处理
--> TopK 上下文交给大模型生成流式答案
-```
-
-索引中的 chunk 除正文外还保存 `title`、`sectionTitle`、`sectionType`、
-`postId`、`chunkId`、`position` 和 `indexVersion`。重排阶段使用标题、章节和
-章节类型增强输入，并根据解释、解决方案、面试和测试等问题意图做轻量分数校正。
-
-在基础 RAG 之上，保留额外的增强与校验路径：
-
-- 对话式问答维护多轮记忆，并支持单篇与全局两种问答范围。
-- 查询理解与实体匹配可将问题路由到关系图查询，返回概念间的关联证据。
-- Agent 编排层（`AgentPlannerService` `EvidenceCheckService`）负责任务规划、检索与证据校验。
-- 可选的 `ExternalKnowledge` 提供者（如 GitHub 官方文档）作为外部权威来源兜底。
-- AI 问答使用令牌桶限流，避免单个会话打满模型配额。
-
-正式 Benchmark 位于 `zhiguang_be/scripts/AUTO_Benchwork/`，包含五个互不重复的
-T2Retrieval 专题、真实 qrels Gold、检索漏斗报告和答案裁判。传统 BM25/Graph A/B
-工具位于 `zhiguang_be/scripts/rag-eval/`，可通过根目录的手动 Workflow 触发。
-
-### 关注关系同步
-
-1. 关注或取关请求在主事务中写入关系表和 Outbox 表。
-2. Canal 订阅 MySQL binlog。
-3. 事件进入 Kafka。
-4. 异步消费者更新粉丝、关注列表、计数和缓存。
-
-## 开发建议
-
-- 修改接口前先查看 `zhiguang_be/docs` 中的契约说明。
-- 修改数据表后同步更新 `zhiguang_be/docs/sql/schema.sql`；增量变更以新迁移脚本（如 `add_campus_id.sql`）追加，不覆盖已发布结构。
-- 修改运行时配置时，同步更新 `application.yml` 与 `scripts/deploy/sync-nacos-config.sh` 对应的 Nacos 配置。
-- 修改前端接口调用时，同步检查 `src/services` 和 `src/types`。
-- 修改 RAG 或搜索逻辑时，确认 Elasticsearch 索引名、Embedding 维度和模型配置一致。
-- 涉及缓存、Kafka、Canal 的改动，建议同时验证同步链路和失败重试场景。
-
-## 常见问题
-
-### 前端请求后端失败
-
-- 检查后端是否运行在 `localhost:8080`。
-- 检查 Vite 代理配置：`zhiguang_fe/vite.config.ts`。
-- 如果使用跨域地址，设置 `VITE_API_BASE_URL`。
-
-### RAG 问答没有结果
-
-- 检查 Elasticsearch 是否可访问。
-- 检查 Embedding 模型维度是否与向量索引维度一致。
-- 检查目标知识内容是否已经完成索引。
-- 查看后端日志中 `com.tongji` 相关输出。
-
-### 图片或 Markdown 资源无法访问
-
-- 检查对象存储 bucket 是否存在。
-- 检查 `oss.public-domain` 是否能被浏览器访问。
-- 检查 bucket 访问策略或预签名 URL 是否过期。
-
-## Docker 与自动部署
-
-本地 Docker 运行后端需要已配置的 Nacos 和本机密钥文件。
-
-```powershell
-cd zhiguang_be
-$env:COMPOSE_DISABLE_ENV_FILE = '1'
-docker compose up -d --build zhiguang-be
-docker compose logs -f zhiguang-be
-```
-
-生产环境采用“内网资源服务器运行后端和中间件、公网轻量服务器提供前端与反向代理”的拓扑。
-两台服务器通过 Tailscale 通信。后端从 `zhiguang-prod` 命名空间加载配置，支持刷新的 RAG 参数可在 Nacos 修改后生效。
-
-GitHub OAuth 与校园 OIDC 的登录回跳依赖一个公网可达的 HTTPS 地址，生产部署需
-在对应平台把 `Redirect URL` 指向前端 `{域名}/callback`（校园端为 `/callback/campus`）。
-
-根目录 `.github/workflows/` 是唯一 Workflow 目录（命名前缀分层：`ci/cd/ai/ops/data/eval/docs`，见 `.github/README.md`）：
-
-- `cd-deploy.yml`：推送 `main` 后部署前后端；提交信息包含 `[run-bench]` 时追加五场景 200 题 Benchmark。
-- `eval-rag.yml`：手动运行 BM25 A/B 评测。
-- `eval-graph-rag.yml`：手动运行 Graph RAG A/B 评测。
-
-部署脚本统一位于 `zhiguang_be/scripts/deploy/`。普通开发流程为：本地修改、提交、
-推送 GitHub，然后以 Action 是否成功作为部署结果。
-
-## 项目状态
-
-该项目仍在持续迭代中，重点方向包括：
-
-- 完善敏感配置的环境变量化和示例配置。
-- 补充前后端自动化测试。
-- 优化 RAG 检索质量、流式问答体验和索引维护流程，深化关系图增强与证据校验。
-- 持续扩充 RAG Benchmark 场景和评测工具链。
-- 补齐部署脚本与容器化运行文档。
+本 README 中标注为机器生成的区块由 `Docs · README` 流水线每周从代码刷新，请勿手工编辑这些区块内部的表格；标记之外的正文可以自由修改。

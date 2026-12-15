@@ -10,18 +10,18 @@
 ├── README.md               # 本文
 ├── dependabot.yml          # 依赖自动更新（maven / npm×2 / github-actions）
 ├── ISSUE_TEMPLATE/         # issue 模板（AI 全自动开发 / AI 开发任务）
-├── workflows/              # 17 个流水线，**必须平铺**（GitHub 硬约束），分层靠命名前缀（见 §7）
+├── workflows/              # 19 个流水线，**必须平铺**（GitHub 硬约束），分层靠命名前缀（见 §7）
 │   ├── ci-pr-gate.yml          # PR 门禁
 │   ├── cd-deploy.yml           # main 正式流水线（CI + E2E + AI Gate + CD）
 │   ├── cd-frontend.yml         # 前端发布
 │   ├── ai-*.yml                # AI 开发链路（6 个）
-│   ├── ops-*.yml               # 运维工具（2 个）
+│   ├── ops-*.yml               # 运维工具（3 个）
 │   ├── data-*.yml              # 数据采集与同步（2 个）
 │   ├── eval-*.yml              # 评测与体检（3 个）
-│   └── docs-api.yml            # API 文档生成
+│   └── docs-*.yml              # 文档生成（2 个：API 契约 / 根 README）
 └── scripts/                # workflow 执行脚本，物理分层
     ├── ai/                 # AI 链路脚本（7 个）
-    └── docs/               # 文档生成/提交脚本（4 个）
+    └── docs/               # 文档生成/提交/README 维护脚本
 ```
 
 ## 〇、分层规范
@@ -175,6 +175,42 @@ flowchart LR
 | --- | --- |
 | `docs-api.yml` + `scripts/docs/gen_api_docs.py` / `commit_docs.py` | 每天 UTC 20:00 拉 `/v3/api-docs` 的 OpenAPI JSON → 渲染成 `docs/API interface/` 的 Markdown 并直接提交 main（脚本用 Contents API 下载，刻意不走 checkout） |
 | `scripts/docs/gen-api-docs.mjs` / `commit-docs.mjs` | 同功能的 Node 实现（备用） |
+| `docs-readme.yml` + `scripts/docs/readme-agent.mjs` | 每周一北京时间 05:30 维护根目录 `README.md`：机器区块从代码重渲染，叙述区块由 AI 重写并通过校验（详见 §6.1） |
+
+### 6.1 根 README 维护（docs-readme）
+
+根 `README.md` 里有两类受管区块，其余正文流水线完全不碰：
+
+| 区块 | 内容 | 谁能改 |
+| --- | --- | --- |
+| `<!-- AUTO:xxx -->` | 目录树、后端模块表、接口分组表、前端路由、技术栈版本、流水线清单、文档索引、脚本索引 | **只有流水线**。`readme-facts.mjs` 从代码读事实，AI 无权修改；手改会被校验拦下 |
+| `<!-- AI:xxx -->` | 项目简介、功能概览、核心流程 | AI 可重写，但产物必须过「路径存在 + 无幽灵模块 + 长度上限」校验，不过就保留原文 |
+
+这样分工的原因：README 之前被改乱，是因为「事实」和「叙述」混在一份文件里，AI 改叙述时顺手把事实也改了。把事实抽成机器区块后，AI 即使写坏叙述也污染不到表格。
+
+脚本与数据：
+
+| 文件 | 作用 |
+| --- | --- |
+| `scripts/docs/readme-facts.mjs` | 事实抽取：`git ls-files` 枚举 + 解析 Controller 的 `@Tag`/`@RequestMapping`、`App.tsx` 路由、pom 与 package.json 版本、workflow 触发与 runner |
+| `scripts/docs/readme-render.mjs` | 渲染 AUTO 区块 + 校验（区块结构、AUTO 字节一致、AI 路径存在性、幽灵模块、长度上限） |
+| `scripts/docs/readme-agent.mjs` | 编排：重渲染 → 按需调 AI 改叙述 → 全量校验 → 提交。支持 `--check` / `--dry-run` / `--force-ai` |
+| `scripts/docs/readme-notes.json` | **人工维护**的语义补充（每个包/目录一句话说明）。流水线只读不写；改了它，下次运行表格就带上新说明 |
+
+本地用法：
+
+```bash
+node .github/scripts/docs/readme-agent.mjs --check     # 只校验 README 与代码是否一致（不一致退出 1）
+node .github/scripts/docs/readme-agent.mjs --dry-run   # 看会改什么，不写文件
+node .github/scripts/docs/readme-agent.mjs             # 同步并提交（需要 git 推送权限）
+```
+
+必需配置（**都不配也能跑**，只是降级为纯事实同步）：
+
+- `README_AI_BASE_URL`（仓库变量）、`README_AI_MODEL`（仓库变量，默认 `workbuddy/deepseek-v4.1-flash`）、`README_AI_API_KEY`（Secret）——指向 OpenAI 兼容中转。
+- `AUTO_DEV_TOKEN`（可选）：没有时用 `GITHUB_TOKEN` 推 main；main 开了分支保护会推失败，脚本自动改为推 `docs/readme-sync` 分支并开 PR。
+
+刻意放在**云端 `ubuntu-latest`** 而不是自托管 runner：README 维护只需静态读代码，不需要内网凭据、测试库或部署权限，也不占那台已经在排队的服务器。代价是拿不到内网 Nacos，所以 AI 配置走仓库变量与 Secret 而非 Nacos。
 
 ---
 
@@ -191,6 +227,10 @@ flowchart LR
 | `ai/ci-triage.mjs` | ai-ci-triage.yml | 非 AI 提交的部署失败 → 汇总建 issue |
 | `docs/gen_api_docs.py` / `docs/gen-api-docs.mjs` | docs-api.yml | OpenAPI → Markdown（py 为主，mjs 备用） |
 | `docs/commit_docs.py` / `docs/commit-docs.mjs` | docs-api.yml | 文档批量提交（py 为主，mjs 备用） |
+| `docs/readme-facts.mjs` | docs-readme.yml | 从代码抽取 README 事实（无第三方依赖） |
+| `docs/readme-render.mjs` | docs-readme.yml | 渲染机器区块 + README 校验 |
+| `docs/readme-agent.mjs` | docs-readme.yml | README 维护编排（同步 / 校验 / 提交） |
+| `docs/readme-notes.json` | 人工 | 事实层的语义补充，流水线只读 |
 
 ---
 

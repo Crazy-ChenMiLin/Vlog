@@ -1,4 +1,4 @@
-﻿# zhiguang 项目开发规范（AI 编码必读）
+# zhiguang 项目开发规范（AI 编码必读）
 
 > 适用范围：`zhiguang_be`（Spring Boot 后端）与 `zhiguang_fe`（前端）。
 > 开发新模块、修改现有模块、新增或修改 HTTP 接口时，必须遵守本文件。
@@ -185,3 +185,22 @@ public class MarketController {
 5. **知识增量**：涉及新错误码、新状态流转、新配置项或跨接口时序时，`模块说明_<模块>.md` 已补对应小节（见 3.2）；纯字段调整不用动模块说明；
 6. **取舍留痕**：有架构层面的取舍时，`docs/architecture design/` 下补一份决策记录（见 3.5）。
 7. **契约测试通过**：`bash test/contract/run.sh` 四项全绿（Spectral / 路由对齐 / 生成类型 / 破坏性变更，见 3.4）。
+8. **README 不因本次改动失准**：新增/重命名后端模块时，同步在 `.github/scripts/docs/readme-notes.json` 的 `backendModules` 里补一句职责说明；新增 `@Tag` 分组、前端路由、workflow、脚本目录同理。README 的表格会自动重算，但「一句话说明」需要人给。
+
+## 五、两份 README 的分工
+
+仓库里有三份面向不同读者的说明文件，**不要互相抄**：
+
+| 文件 | 读者 | 内容 |
+| --- | --- | --- |
+| `README.md` | 人（新读者、外部访客） | 这是什么项目、能干什么、技术栈、怎么跑起来、目录导览 |
+| `AGENT_README.md` | AI 编码代理、自动化流水线 | 代码在哪、改哪里、怎么验证、什么不能碰、核心链路速查 |
+| `AGENTS.md`（本文件） | 开发时的 AI | 包结构模板、命名规则、接口文档分层、完成定义 |
+
+`README.md` 内含受管区块，规则如下：
+
+- `<!-- AUTO:xxx -->` 与 `<!-- /AUTO:xxx -->` 之间由 `Docs · README` 流水线从代码生成，**禁止手工编辑**。改了会被 `node .github/scripts/docs/readme-agent.mjs --check` 判为不一致。
+- `<!-- AI:xxx -->` 之间是 AI 维护的叙述，可以改，但提交前建议跑一次 `--check`。
+- 标记之外的正文是人工内容，流水线永远不碰。
+
+新增后端包、`@Tag`、前端路由、workflow 或脚本目录后，跑一次 `node .github/scripts/docs/readme-agent.mjs --dry-run` 看 README 会怎么变；有变化就等流水线（每周一）或本地跑一次同步。

@@ -42,6 +42,9 @@ playwright-report/
 __pycache__/
 *.pyc
 
+# README 维护脚本的 dry-run 预览产物
+.tmp-readme-preview.md
+
 # Schemathesis / Hypothesis 本地生成的历史样本库与报告
 .schemathesis/
 .hypothesis/
