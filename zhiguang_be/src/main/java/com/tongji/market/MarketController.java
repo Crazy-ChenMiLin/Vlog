@@ -44,12 +44,15 @@ public class MarketController {
 
     public record MarkNoticesReadRequest(String lastReadId) {}
 
-    @Operation(summary = "分页查询我的消息", description = "需登录；倒序返回市集消息，含总条数、未读数与已读位置。")
+    @Operation(summary = "分页查询我的消息", description = "需登录；倒序返回市集消息，支持按消息类型、未读状态与关键词筛选，含总条数、未读数与已读位置。")
     @GetMapping("/market/notice-reads/page")
     public MarketService.NoticePage notices(@AuthenticationPrincipal Jwt jwt,
+                                            @RequestParam(required = false) String event,
+                                            @RequestParam(required = false) Boolean unreadOnly,
+                                            @RequestParam(required = false) String keyword,
                                             @RequestParam(defaultValue = "1") int page,
                                             @RequestParam(defaultValue = "20") int size) {
-        return service.notices(user(jwt), page, size);
+        return service.notices(user(jwt), event, unreadOnly, keyword, page, size);
     }
 
     @Operation(summary = "查询消息未读数", description = "需登录；返回未读消息数与已读位置，用于导航红点。")

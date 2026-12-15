@@ -410,34 +410,72 @@ public class MarketRepository {
                 """).param("after", after).param("viewer", viewer).query(Notice.class).list();
     }
 
-    /** 消息中心列表：同一可见性规则，倒序（最新在前）分页。 */
+    /** 消息中心列表：同一可见性规则，倒序（最新在前）分页，支持按类型、未读与关键词筛选。 */
     List<Notice> listNotices(long viewer, long offset, long limit) {
-        return jdbc.sql("""
+        return listNotices(viewer, null, false, null, offset, limit);
+    }
+
+    List<Notice> listNotices(long viewer, String event, boolean unreadOnly, String keyword, long offset, long limit) {
+        StringBuilder sql = new StringBuilder("""
                 SELECT CAST(a.id AS CHAR) AS id, CAST(l.post_id AS CHAR) AS post_id, p.title, a.event, a.remark, a.created_at AS created_at
                   FROM market_listing_log_line a
                   JOIN market_listing l ON l.id=a.listing_id
                   JOIN know_posts p ON p.id=l.post_id
                   LEFT JOIN market_listing_order_line o ON a.biz_type='ORDER_LINE' AND o.id=a.biz_id
-                 WHERE (
-                     (a.event IN ('APPROVAL_APPROVED', 'APPROVAL_REJECTED') AND l.seller_id=:viewer)
-                     OR (a.event='ORDER_PAID' AND o.buyer_id=:viewer)
-                 )
-                 ORDER BY a.id DESC LIMIT :limit OFFSET :offset
-                """).param("viewer", viewer).param("limit", limit).param("offset", offset).query(Notice.class).list();
+                """);
+        appendNoticeConditions(sql, event, unreadOnly, keyword);
+        sql.append(" ORDER BY a.id DESC LIMIT :limit OFFSET :offset");
+        return bindNoticeParams(sql.toString(), viewer, event, keyword)
+                .param("limit", limit)
+                .param("offset", offset)
+                .query(Notice.class)
+                .list();
     }
 
     long countNotices(long viewer) {
-        Long total = jdbc.sql("""
+        return countNotices(viewer, null, false, null);
+    }
+
+    long countNotices(long viewer, String event, boolean unreadOnly, String keyword) {
+        StringBuilder sql = new StringBuilder("""
                 SELECT COUNT(1)
                   FROM market_listing_log_line a
                   JOIN market_listing l ON l.id=a.listing_id
+                  JOIN know_posts p ON p.id=l.post_id
                   LEFT JOIN market_listing_order_line o ON a.biz_type='ORDER_LINE' AND o.id=a.biz_id
+                """);
+        appendNoticeConditions(sql, event, unreadOnly, keyword);
+        Long total = bindNoticeParams(sql.toString(), viewer, event, keyword).query(Long.class).single();
+        return total == null ? 0 : total;
+    }
+
+    private void appendNoticeConditions(StringBuilder sql, String event, boolean unreadOnly, String keyword) {
+        sql.append("""
                  WHERE (
                      (a.event IN ('APPROVAL_APPROVED', 'APPROVAL_REJECTED') AND l.seller_id=:viewer)
                      OR (a.event='ORDER_PAID' AND o.buyer_id=:viewer)
                  )
-                """).param("viewer", viewer).query(Long.class).single();
-        return total == null ? 0 : total;
+                """);
+        if (event != null) {
+            sql.append(" AND a.event = :event");
+        }
+        if (unreadOnly) {
+            sql.append(" AND a.id > (SELECT COALESCE(MAX(r.last_read_id), 0) FROM market_notice_read r WHERE r.viewer=:viewer)");
+        }
+        if (keyword != null) {
+            sql.append(" AND (p.title LIKE :keyword OR COALESCE(a.remark, '') LIKE :keyword)");
+        }
+    }
+
+    private JdbcClient.StatementSpec bindNoticeParams(String sql, long viewer, String event, String keyword) {
+        var spec = jdbc.sql(sql).param("viewer", viewer);
+        if (event != null) {
+            spec = spec.param("event", event);
+        }
+        if (keyword != null) {
+            spec = spec.param("keyword", "%" + keyword + "%");
+        }
+        return spec;
     }
 
     /** 未读消息数：id 大于已读位置。 */

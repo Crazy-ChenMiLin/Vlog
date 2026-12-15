@@ -21,8 +21,28 @@ export const marketService = {
     apiFetch<ApplicationRules>("/api/v1/market/application-rules", { signal }),
   nextNotice: (after: string, signal: AbortSignal) =>
     apiFetch<MarketNotice[]>(`/api/v1/market/notice-reads?after=${encodeURIComponent(after)}`, { signal }),
-  noticesPage: (page = 1, size = 20, signal?: AbortSignal) =>
-    apiFetch<MarketNoticePage>(`/api/v1/market/notice-reads/page?page=${page}&size=${size}`, { signal }),
+  noticesPage: (
+    params: {
+      page?: number;
+      size?: number;
+      event?: string;
+      unreadOnly?: boolean;
+      keyword?: string;
+    } = {},
+    signal?: AbortSignal
+  ) => {
+    const query = new URLSearchParams();
+    if (params.page) query.set("page", String(params.page));
+    if (params.size) query.set("size", String(params.size));
+    if (params.event) query.set("event", params.event);
+    if (params.unreadOnly) query.set("unreadOnly", "true");
+    if (params.keyword?.trim()) query.set("keyword", params.keyword.trim());
+    const suffix = query.toString();
+    return apiFetch<MarketNoticePage>(
+      "/api/v1/market/notice-reads/page" + (suffix ? `?${suffix}` : ""),
+      { signal }
+    );
+  },
   noticeStatus: (signal?: AbortSignal) =>
     apiFetch<MarketNoticeStatus>("/api/v1/market/notice-reads/status", { signal }),
   markNoticesRead: (lastReadId?: string) =>

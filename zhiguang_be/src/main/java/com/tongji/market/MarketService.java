@@ -101,6 +101,11 @@ public class MarketService {
             "PAID", "已支付",
             "CLOSED", "已关闭");
 
+    private static final java.util.Set<String> NOTICE_EVENTS = java.util.Set.of(
+            "APPROVAL_APPROVED",
+            "APPROVAL_REJECTED",
+            "ORDER_PAID");
+
     public record OrderView(String orderNo, String listingId, String buyerId, String sellerId, long amountFen,
                             String status, String purchaseUrl, String purchaseQrCode, String alipayTradeNo,
                             OffsetDateTime expiresAt, OffsetDateTime paidAt, OffsetDateTime createdAt,
@@ -254,14 +259,21 @@ public class MarketService {
         return repository.nextNotice(viewer, Math.max(after, 0));
     }
 
-    /** 消息中心：倒序分页 + 总条数 + 未读数 + 已读位置。 */
+    /** 消息中心：倒序分页 + 条件筛选 + 总条数 + 未读数 + 已读位置。 */
     NoticePage notices(long viewer, int page, int size) {
+        return notices(viewer, null, null, null, page, size);
+    }
+
+    NoticePage notices(long viewer, String event, Boolean unreadOnly, String keyword, int page, int size) {
+        String normalizedEvent = normalizeStatus(event, NOTICE_EVENTS, "event");
+        boolean onlyUnread = Boolean.TRUE.equals(unreadOnly);
+        String kw = keyword == null || keyword.isBlank() ? null : keyword.trim();
         int safeSize = Math.min(Math.max(size, 1), 50);
         int safePage = Math.max(page, 1);
         long offset = (long) (safePage - 1) * safeSize;
         return new NoticePage(
-                repository.listNotices(viewer, offset, safeSize),
-                repository.countNotices(viewer),
+                repository.listNotices(viewer, normalizedEvent, onlyUnread, kw, offset, safeSize),
+                repository.countNotices(viewer, normalizedEvent, onlyUnread, kw),
                 repository.countUnreadNotices(viewer),
                 Long.toString(repository.noticeLastReadId(viewer)),
                 safePage,
