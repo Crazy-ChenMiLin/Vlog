@@ -592,7 +592,11 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       contains(github.event.head_commit.message, '[run-bench]')
     runs-on: self-hosted
-    timeout-minutes: 360
+    # 五场景评测偶尔会卡住（实测有一次跑满 15 分钟仍未结束），而 concurrency
+    # 组 deploy-zhiguang-main 是串行的：一个卡住的 benchmark 会把后面所有部署
+    # 堵在队列里。6 小时是 GitHub 的上限，等于没有超时保护，改成 45 分钟——
+    # 正常一轮约 10 分钟，超过 45 分钟必然是挂了，让 job 失败好过堵住发布。
+    timeout-minutes: 45
 
     steps:
       - name: Checkout evaluated revision
@@ -674,10 +678,13 @@ jobs:
           BENCHMARK_ES_URL: http://127.0.0.1:9200
           BENCHMARK_ES_INDEX: zhiguang-ai-index
         run: |
-          python scripts/AUTO_Benchwork/pipeline/run_five_scenario_benchmark.py \
-            --base-url "$BENCHMARK_BASE_URL" \
-            --run-id "$BENCHMARK_RUN_ID" \
-            --output-dir "$BENCHMARK_RUN_DIR"
+          # 单步再兜一层超时：job 级 45 分钟是为了释放 concurrency 队列，
+          # 这里 25 分钟是为了让卡住的评测尽快收尾、留下 summary 和 artifact。
+          timeout --signal=TERM --kill-after=60s 25m \
+            python scripts/AUTO_Benchwork/pipeline/run_five_scenario_benchmark.py \
+              --base-url "$BENCHMARK_BASE_URL" \
+              --run-id "$BENCHMARK_RUN_ID" \
+              --output-dir "$BENCHMARK_RUN_DIR"
 
       - name: Show five-scenario Benchmark summary
         if: always() && steps.prepare.outcome == 'success'
