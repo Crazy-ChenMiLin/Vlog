@@ -42,7 +42,7 @@ public class MarketController {
         return service.nextNotice(user(jwt), after);
     }
 
-    public record MarkNoticesReadRequest(Long lastReadId) {}
+    public record MarkNoticesReadRequest(String lastReadId) {}
 
     @Operation(summary = "分页查询我的消息", description = "需登录；倒序返回市集消息，含总条数、未读数与已读位置。")
     @GetMapping("/market/notice-reads/page")
@@ -62,7 +62,15 @@ public class MarketController {
     @PostMapping("/market/notice-reads/read")
     public MarketService.NoticeStatus markNoticesRead(@AuthenticationPrincipal Jwt jwt,
                                                       @RequestBody(required = false) MarkNoticesReadRequest request) {
-        return service.markNoticesRead(user(jwt), request == null ? null : request.lastReadId());
+        Long lastReadId = null;
+        if (request != null && request.lastReadId() != null && !request.lastReadId().isBlank()) {
+            try {
+                lastReadId = Long.parseLong(request.lastReadId().trim());
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("lastReadId 必须是数字");
+            }
+        }
+        return service.markNoticesRead(user(jwt), lastReadId);
     }
 
     @Operation(summary = "提交商品上架申请", description = "需登录；为指定知文提交上架市集的申请并返回申请视图。")
