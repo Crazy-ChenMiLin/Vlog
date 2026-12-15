@@ -266,6 +266,43 @@ curl -s -H "Authorization: Bearer $GH_TOKEN" \
 
 ---
 
+### 2.9 bot 提交带 `[skip ci]` 时，它自己就是最后一道检查
+
+**现象**：一个只改了文档的 push 被契约检查拦住，报
+`zhiguang_fe/src/types/generated/openapi.d.ts 已过期`——而这个文件它根本没碰。
+
+**根因链**（2026-12-16 实际发生）：
+
+```
+Docs · API bot 更新 openapi.json
+  → 提交信息带 [skip ci]，所有检查不运行
+  → 但它没有同步重新生成 openapi.d.ts
+  → main 带着「spec 与类型不一致」的脏状态
+  → 下一个无关 push 被契约检查拦住，看起来像那个 push 的问题
+```
+
+**修法**：派生文件必须和源文件出自**同一次提交**。`docs-api.yml` 现在在提交前用
+`openapi-typescript`（版本与 `test/contract/package.json` 一致）生成类型，并把
+`zhiguang_fe/src/types/generated/openapi.d.ts` 加进 `DOCS_FILES`；生成失败就中止
+整个提交——文档晚一天可恢复，脏契约进 main 会挡住别人的工作。
+
+**通用原则**：任何带 `[skip ci]` 的自动提交，绕过了所有后续检查，所以它必须
+在提交前自己完成并内含全部派生产物。写这类 bot 时问一句：
+"这次提交会不会让某个'必须与它一致'的文件过期？"
+
+**自检方法**：怀疑契约脏时，直接重新生成并 diff——
+
+```bash
+cd test/contract && npm run gen:types:to-fe
+git diff --stat -- zhiguang_fe/src/types/generated/openapi.d.ts
+# 有输出 = spec 与类型确实不同步；无输出 = 是别的问题
+```
+
+注意：Windows 下 `gen:types:to-fe` 里的 `cp` 不可用，手动复制
+`test/contract/src/openapi.d.ts` → `zhiguang_fe/src/types/generated/openapi.d.ts`。
+
+---
+
 ## 三、发布前自检清单
 
 跑一遍，能挡掉今天遇到的大部分问题。
@@ -275,7 +312,9 @@ curl -s -H "Authorization: Bearer $GH_TOKEN" \
 - [ ] 改了 workflow 时：YAML 能解析（`python -c "import yaml; yaml.safe_load(open(...))"`）
 - [ ] 改了 `.env` 相关时：确认 compose 转发了新变量
 - [ ] 改了部署脚本时：确认 `COMPOSE_DISABLE_ENV_FILE` 下变量仍能进去
-- [ ] 长任务都加了 `timeout-minutes` 和步骤级 `timeout`
+- [ ] 改了长任务（benchmark/评测类）：确认 `timeout-minutes` 和步骤级 `timeout` 都有
+- [ ] 改了契约或被 bot 改了契约：`git diff --stat -- zhiguang_fe/src/types/generated/openapi.d.ts` 无过期
+- [ ] bot 自动提交：确认它内含全部派生产物（见 2.9）
 - [ ] 推送后确认远端内容（`git show HEAD:<path>`）
 - [ ] 触发后盯到 `CD / Backend` 出结论，不要只看"run 已创建"
 

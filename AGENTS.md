@@ -221,5 +221,6 @@ public class MarketController {
 5. **环境变量有四道关**：`.env` → compose `environment` → `secrets` → 容器。部署脚本若用 `COMPOSE_DISABLE_ENV_FILE=1`，compose 只转发它显式列出的变量。
 6. **`git push` 成功不代表内容正确。** 提交后用 `git show --stat HEAD` 和 `git show HEAD:<path>` 验证，必要时查远端文件内容。
 7. **gate 红了先分类**：真 REJECT（读理由）、上游 502（重跑）、gate 自身故障（修 gate）。不要为了让 gate 通过而回退真实修复。
+8. **bot 提交带 `[skip ci]` 时，它自己就是最后一道检查。** 派生文件（如 `openapi.d.ts` 之于 `openapi.json`）必须与源文件出自同一次提交，否则 main 会带着脏状态挡住下一个无关 push（见 runbook 2.9）。
 
 改流水线时的额外要求：改完先本地验证 YAML 能解析（`python -c "import yaml; yaml.safe_load(open(...))"`），并在推送后确认远端内容确实是新版。
