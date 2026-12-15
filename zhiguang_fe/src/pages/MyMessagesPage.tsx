@@ -105,43 +105,82 @@ const MyMessagesPage = () => {
             <span>收费申请通过、被拒或付款成功后，消息会出现在这里</span>
           </div>
         ) : (
-          <ul className={styles.list}>
-            {items.map(notice => (
-              <li key={notice.id} className={isUnread(notice) ? `${styles.item} ${styles.itemUnread}` : styles.item}>
-                <span className={styles.dot} aria-hidden="true" />
-                <div className={styles.body}>
-                  <div className={styles.itemHead}>
-                    <span className={`${styles.badge} ${EVENT_TONES[notice.event] ?? ""}`}>
-                      {EVENT_LABELS[notice.event] ?? notice.event}
-                    </span>
-                    <span className={styles.time}>{formatTime(notice.createdAt)}</span>
-                  </div>
-                  <Link className={styles.postTitle} to={`/post/${notice.postId}`}>
-                    {notice.title}
-                  </Link>
-                  {notice.remark ? <p className={styles.remark}>{notice.remark}</p> : null}
-                </div>
-                <Link className={styles.action} to={`/post/${notice.postId}`}>
-                  查看知文
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+          <div className={styles.tableCard}>
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th className={styles.colStatus}>状态</th>
+                    <th className={styles.colTitle}>知文标题</th>
+                    <th className={styles.colRemark}>说明</th>
+                    <th className={styles.colTime}>通知时间</th>
+                    <th className={styles.colAction}>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map(notice => {
+                    const unread = isUnread(notice);
+                    return (
+                      <tr key={notice.id} className={unread ? styles.rowUnread : undefined}>
+                        <td className={styles.colStatus}>
+                          <div className={styles.statusCell}>
+                            <span
+                              className={unread ? `${styles.dot} ${styles.dotUnread}` : styles.dot}
+                              aria-label={unread ? "未读" : "已读"}
+                              title={unread ? "未读" : "已读"}
+                            />
+                            <span className={`${styles.badge} ${EVENT_TONES[notice.event] ?? ""}`}>
+                              {EVENT_LABELS[notice.event] ?? notice.event}
+                            </span>
+                          </div>
+                        </td>
+                        <td className={styles.colTitle}>
+                          <Link className={styles.postTitle} to={`/post/${notice.postId}`} title={notice.title}>
+                            {notice.title}
+                          </Link>
+                        </td>
+                        <td className={styles.colRemark}>
+                          {notice.remark ? (
+                            <span className={styles.remark} title={notice.remark}>
+                              {notice.remark}
+                            </span>
+                          ) : (
+                            <span className={styles.emptyCell}>-</span>
+                          )}
+                        </td>
+                        <td className={styles.colTime}>
+                          <span className={styles.time}>{formatTime(notice.createdAt) || "-"}</span>
+                        </td>
+                        <td className={styles.colAction}>
+                          <Link className={styles.action} to={`/post/${notice.postId}`}>
+                            查看知文
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
 
-        {totalPages > 1 ? (
-          <div className={styles.pager}>
-            <button type="button" disabled={page <= 1 || loading} onClick={() => void load(page - 1)}>
-              上一页
-            </button>
-            <span>
-              {page} / {totalPages}
-            </span>
-            <button type="button" disabled={page >= totalPages || loading} onClick={() => void load(page + 1)}>
-              下一页
-            </button>
+            <div className={styles.tableFooter}>
+              <span className={styles.totalText}>共 {total} 条</span>
+              {totalPages > 1 ? (
+                <div className={styles.pager}>
+                  <button type="button" disabled={page <= 1 || loading} onClick={() => void load(page - 1)}>
+                    上一页
+                  </button>
+                  <span className={styles.pageInfo}>
+                    {page} / {totalPages}
+                  </span>
+                  <button type="button" disabled={page >= totalPages || loading} onClick={() => void load(page + 1)}>
+                    下一页
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
-        ) : null}
+        )}
       </div>
     </AppLayout>
   );

@@ -74,65 +74,114 @@
   color: var(--color-text-strong);
 }
 
-.list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.item {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 14px 16px;
+.tableCard {
   border: 1px solid var(--color-border-soft);
   border-radius: 16px;
   background: #fff;
+  overflow: hidden;
 }
 
-.itemUnread {
+.tableWrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 780px;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+
+.table thead tr {
+  background: #faf8f4;
+  border-bottom: 1px solid var(--color-border-soft);
+}
+
+.table th {
+  padding: 12px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--color-border-soft);
+  vertical-align: middle;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.table tbody tr:hover {
+  background: #fcfaf6;
+}
+
+.rowUnread {
   background: #fffdf6;
-  border-color: rgba(180, 120, 40, 0.35);
+}
+
+.rowUnread:hover {
+  background: #fdf9ec !important;
+}
+
+.colStatus {
+  width: 150px;
+  white-space: nowrap;
+}
+
+.colTitle {
+  min-width: 200px;
+  max-width: 280px;
+}
+
+.colRemark {
+  min-width: 220px;
+}
+
+.colTime {
+  width: 150px;
+  white-space: nowrap;
+}
+
+.colAction {
+  width: 110px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.statusCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .dot {
   flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  margin-top: 7px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: transparent;
 }
 
-.itemUnread .dot {
+.dotUnread {
   background: var(--color-primary);
 }
 
-.body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.itemHead {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
 .badge {
-  padding: 2px 10px;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
   background: rgba(83, 75, 64, 0.08);
   color: var(--color-text-strong);
+  white-space: nowrap;
 }
 
 .good {
@@ -153,10 +202,13 @@
 .time {
   font-size: 12px;
   color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .postTitle {
-  font-size: 15px;
+  display: inline-block;
+  max-width: 100%;
+  font-size: 14px;
   font-weight: 600;
   color: var(--color-text-strong);
   text-decoration: none;
@@ -165,43 +217,72 @@
 
 .postTitle:hover {
   color: var(--color-primary-strong);
+  text-decoration: underline;
 }
 
 .remark {
-  margin: 0;
+  display: block;
   font-size: 13px;
   color: var(--color-text-muted);
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
+.emptyCell {
+  color: var(--color-text-muted);
+}
+
 .action {
-  flex-shrink: 0;
-  align-self: center;
-  padding: 6px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 14px;
   border-radius: 999px;
   background: var(--color-primary);
   color: #fff;
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 500;
   text-decoration: none;
+  transition: opacity 0.18s ease;
+}
+
+.action:hover {
+  opacity: 0.9;
+}
+
+.tableFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--color-border-soft);
+  background: #faf8f4;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.totalText {
+  font-variant-numeric: tabular-nums;
 }
 
 .pager {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding-top: 6px;
-  font-size: 13px;
-  color: var(--color-text-muted);
+  gap: 10px;
+}
+
+.pageInfo {
+  font-variant-numeric: tabular-nums;
 }
 
 .pager button {
-  padding: 6px 14px;
+  padding: 5px 12px;
   border: 1px solid var(--color-border-soft);
   border-radius: 999px;
   background: #fff;
   color: var(--color-text-strong);
-  font-size: 13px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -215,12 +296,8 @@
     padding: 16px 12px 40px;
   }
 
-  .item {
-    flex-wrap: wrap;
-  }
-
-  .action {
-    align-self: flex-start;
-    margin-left: 20px;
+  .tableFooter {
+    flex-direction: column;
+    align-items: flex-end;
   }
 }
