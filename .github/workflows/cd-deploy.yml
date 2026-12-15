@@ -149,21 +149,7 @@ jobs:
           echo "$SUDO_PASSWORD" | sudo -S chown -R "$(id -u):$(id -g)" "${RUNNER_WORKSPACE:-$GITHUB_WORKSPACE/..}" || true
 
       - name: Pick git mirror
-        run: |
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in https://ghfast.top/https://github.com/ \
-                   https://github.moeyy.xyz/https://github.com/ \
-                   https://v4.gh-proxy.org/https://github.com/ \
-                   https://gh-proxy.com/https://github.com/ ; do
-            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
-              git config --global url."$m".insteadOf https://github.com/
-              echo "使用镜像：$m"
-              exit 0
-            fi
-            echo "镜像不可用：$m"
-          done
-          echo "所有镜像都不可用，尝试直连"
-
+        run: bash .github/scripts/pick-git-mirror.sh
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -224,21 +210,7 @@ jobs:
           echo "$SUDO_PASSWORD" | sudo -S chown -R "$(id -u):$(id -g)" "${RUNNER_WORKSPACE:-$GITHUB_WORKSPACE/..}" || true
 
       - name: Pick git mirror
-        run: |
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in https://ghfast.top/https://github.com/ \
-                   https://github.moeyy.xyz/https://github.com/ \
-                   https://v4.gh-proxy.org/https://github.com/ \
-                   https://gh-proxy.com/https://github.com/ ; do
-            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
-              git config --global url."$m".insteadOf https://github.com/
-              echo "使用镜像：$m"
-              exit 0
-            fi
-            echo "镜像不可用：$m"
-          done
-          echo "所有镜像都不可用，尝试直连"
-
+        run: bash .github/scripts/pick-git-mirror.sh
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -320,19 +292,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Pick git mirror
-        run: |
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in https://ghfast.top/https://github.com/ \
-                   https://github.moeyy.xyz/https://github.com/ \
-                   https://v4.gh-proxy.org/https://github.com/ \
-                   https://gh-proxy.com/https://github.com/ ; do
-            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
-              git config --global url."$m".insteadOf https://github.com/
-              echo "使用镜像：$m"
-              exit 0
-            fi
-          done
-
+        run: bash .github/scripts/pick-git-mirror.sh
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -367,21 +327,7 @@ jobs:
 
     steps:
       - name: Pick git mirror
-        run: |
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in https://ghfast.top/https://github.com/ \
-                   https://github.moeyy.xyz/https://github.com/ \
-                   https://v4.gh-proxy.org/https://github.com/ \
-                   https://gh-proxy.com/https://github.com/ ; do
-            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
-              git config --global url."$m".insteadOf https://github.com/
-              echo "使用镜像：$m"
-              exit 0
-            fi
-            echo "镜像不可用：$m"
-          done
-          echo "所有镜像都不可用，尝试直连"
-
+        run: bash .github/scripts/pick-git-mirror.sh
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -411,21 +357,7 @@ jobs:
 
     steps:
       - name: Pick git mirror
-        run: |
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in https://ghfast.top/https://github.com/ \
-                   https://github.moeyy.xyz/https://github.com/ \
-                   https://v4.gh-proxy.org/https://github.com/ \
-                   https://gh-proxy.com/https://github.com/ ; do
-            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
-              git config --global url."$m".insteadOf https://github.com/
-              echo "使用镜像：$m"
-              exit 0
-            fi
-            echo "镜像不可用：$m"
-          done
-          echo "所有镜像都不可用，尝试直连"
-
+        run: bash .github/scripts/pick-git-mirror.sh
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -466,21 +398,7 @@ jobs:
 
     steps:
       - name: Pick git mirror
-        run: |
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in https://ghfast.top/https://github.com/ \
-                   https://github.moeyy.xyz/https://github.com/ \
-                   https://v4.gh-proxy.org/https://github.com/ \
-                   https://gh-proxy.com/https://github.com/ ; do
-            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
-              git config --global url."$m".insteadOf https://github.com/
-              echo "使用镜像：$m"
-              exit 0
-            fi
-            echo "镜像不可用：$m"
-          done
-          echo "所有镜像都不可用，尝试直连"
-
+        run: bash .github/scripts/pick-git-mirror.sh
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -540,20 +458,7 @@ jobs:
 
     steps:
       - name: Pick git mirror
-        run: |
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in https://ghfast.top/https://github.com/ \
-                   https://github.moeyy.xyz/https://github.com/ \
-                   https://v4.gh-proxy.org/https://github.com/ \
-                   https://gh-proxy.com/https://github.com/ ; do
-            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
-              git config --global url."$m".insteadOf https://github.com/
-              echo "使用镜像：$m"
-              exit 0
-            fi
-            echo "镜像不可用：$m"
-          done
-
+        run: bash .github/scripts/pick-git-mirror.sh
       - name: Checkout
         uses: actions/checkout@v4
         with:
