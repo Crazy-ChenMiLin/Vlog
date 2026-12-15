@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env bash
+#!/usr/bin/env bash
 set -euo pipefail
 
 BASE="${ZHIGUANG_DEPLOY_BASE:-/home/chenmilin/zhiguang-deploy}"
@@ -21,10 +21,25 @@ sudo_cmd() {
 }
 
 compose() {
+  # COMPOSE_DISABLE_ENV_FILE=1 让 compose 不读 $RUNTIME/.env，容器因此拿不到
+  # @知光 的 agent 配置。这里显式把运行目录里的 AGENT_* 取出来传进去：值仍只存在
+  # 服务器上（不进仓库），compose 文件只负责转发。
+  local agent_env=()
+  local key value
+  for key in AGENT_AGENTOS_BASE_URL AGENT_AGENTOS_AGENT_ID AGENT_AGENTOS_SQL_AGENT_ID \
+             AGENT_SQL_ENABLED AGENT_TIMEOUT_SECONDS AGENT_POOL_SIZE \
+             AGENT_QUEUE_CAPACITY AGENT_COMMENT_USER_ID; do
+    value="$(sudo_cmd sed -n "s/^${key}=//p" "$RUNTIME/.env" 2>/dev/null | head -1)"
+    if [[ -n "$value" ]]; then
+      agent_env+=("$key=$value")
+    fi
+  done
+
   sudo_cmd env -u COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE=1 \
     NACOS_SERVER_ADDR="$NACOS_SERVER_ADDR" NACOS_USERNAME="${NACOS_USERNAME:-}" \
     NACOS_PASSWORD="${NACOS_PASSWORD:-}" NACOS_NAMESPACE="$NACOS_NAMESPACE" \
     ZHIGUANG_DEPLOY_REVISION="$REVISION" \
+    "${agent_env[@]}" \
     docker compose --project-directory "$RUNTIME" --project-name runtime \
     -f "$BACKEND/docker-compose.prod.yml" "$@"
 }

@@ -14,6 +14,17 @@ services:
       NACOS_USERNAME: ${NACOS_USERNAME:-}
       NACOS_PASSWORD: ${NACOS_PASSWORD:-}
       NACOS_NAMESPACE: ${NACOS_NAMESPACE:-zhiguang-prod}
+      # AgentOS 接入。internal-backend.sh 用 COMPOSE_DISABLE_ENV_FILE=1 跑 compose，
+      # 运行目录的 .env 不会被加载，所以这几项必须在这里显式转发，否则每次 CD
+      # 重建容器都会丢掉 @知光 的 agent 配置（表现为 AgentOS HTTP 401）。
+      AGENT_AGENTOS_BASE_URL: ${AGENT_AGENTOS_BASE_URL:-https://agent.chenmilin.xyz}
+      AGENT_AGENTOS_AGENT_ID: ${AGENT_AGENTOS_AGENT_ID:-zhiguang-post-answerer}
+      AGENT_AGENTOS_SQL_AGENT_ID: ${AGENT_AGENTOS_SQL_AGENT_ID:-post-analytics}
+      AGENT_SQL_ENABLED: ${AGENT_SQL_ENABLED:-true}
+      AGENT_TIMEOUT_SECONDS: ${AGENT_TIMEOUT_SECONDS:-120}
+      AGENT_POOL_SIZE: ${AGENT_POOL_SIZE:-4}
+      AGENT_QUEUE_CAPACITY: ${AGENT_QUEUE_CAPACITY:-100}
+      AGENT_COMMENT_USER_ID: ${AGENT_COMMENT_USER_ID:-999999999}
       ZHIGUANG_SECRETS_IMPORT: file:/run/secrets/zhiguang-backend.yml
       JAVA_OPTS: "@/run/secrets/zhiguang-java.options"
     volumes:
