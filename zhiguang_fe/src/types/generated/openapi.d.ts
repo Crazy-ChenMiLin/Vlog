@@ -1608,8 +1608,7 @@ export interface components {
             paymentMessage?: string;
         };
         MarkNoticesReadRequest: {
-            /** Format: int64 */
-            lastReadId?: number;
+            lastReadId?: string;
         };
         NoticeStatus: {
             /** Format: int64 */
