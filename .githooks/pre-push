@@ -5,6 +5,22 @@ set -uo pipefail
 
 repo_root="$(git rev-parse --show-toplevel)"
 
+# ── 未提交改动提醒 ────────────────────────────────────────────────────────────
+# 真实的两次事故：改了 A 文件、`git add` 时只加了 B，push 出去的内容缺一半。
+# 一次是删了脚本却没带上 workflow 的改动（线上直接 exit 127），
+# 一次是内联改动留在工作区没提交（远端还在调用已删除的文件）。
+# 这里只提醒不拦截：工作区有改动时，本次 push 的内容很可能不是你以为了那份。
+if [ "${SKIP_DIRTY_CHECK:-0}" != "1" ]; then
+  dirty="$(git -C "$repo_root" status --porcelain --untracked-files=no 2>/dev/null)"
+  if [ -n "$dirty" ]; then
+    echo "⚠ pre-push: 工作区还有未提交的改动（本次 push 不包含它们）："
+    printf '%s\n' "$dirty" | sed 's/^/    /'
+    echo "  确认这些改动不该一起发布？如果是漏提交，先 commit 再 push。"
+    echo "  确实只发已提交部分：SKIP_DIRTY_CHECK=1 git push"
+    echo
+  fi
+fi
+
 echo "▶ pre-push: 前端 类型检查 + 构建(tsc+vite build) + 单测"
 if [ -d "$repo_root/zhiguang_fe/node_modules" ]; then
   # esbuild 在用户 Temp 目录下偶发 remove Access denied（杀软锁文件），改用仓库内临时目录

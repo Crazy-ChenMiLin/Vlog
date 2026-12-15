@@ -1,0 +1,330 @@
+# CI/CD 排障手册
+
+> 这份文件记录的是**实际踩过并修好的**流水线故障，不是通用理论。
+> 每条都写清楚：现象长什么样、怎么快速确认、根因是什么、怎么修。
+>
+> 目的只有一个：下次红灯时，不用再从零开始读日志。
+
+---
+
+## 一、先判断卡在哪一层
+
+不要一上来就翻完整日志。先按下面顺序定位，通常 2 分钟内能缩小到具体环节。
+
+```
+1. workflow 有没有被触发？
+   → GitHub Actions 页面看这次 push 有没有对应的 run
+   → 没有 run = paths-ignore 命中了，或只改了被忽略的路径
+
+2. run 有没有开始跑？
+   → run 状态是 queued 且 jobs 为空 = 没有空闲 runner，或 concurrency 组被占
+
+3. 哪个 job 红了？
+   → 只看红的那一个，别读全部
+
+4. 那个 job 的哪一步红了？
+   → 定位到 step 再读日志
+```
+
+### 快速命令（用 PAT）
+
+```bash
+# 最近的 run
+curl -s -H "Authorization: Bearer $GH_TOKEN" \
+  "https://api.github.com/repos/<owner>/<repo>/actions/runs?per_page=5" \
+  | jq '.workflow_runs[] | "\(.created_at) \(.name) \(.status)/\(.conclusion) \(.head_sha[0:8])"'
+
+# 某次 run 的 jobs
+curl -s -H "Authorization: Bearer $GH_TOKEN" \
+  "https://api.github.com/repos/<owner>/<repo>/actions/runs/<run_id>/jobs" \
+  | jq '.jobs[] | "[\(.conclusion)] \(.name)"'
+
+# 某个 job 的完整日志（注意：要跟随后重定向）
+curl -sSL -H "Authorization: Bearer $GH_TOKEN" \
+  "https://api.github.com/repos/<owner>/<repo>/actions/jobs/<job_id>/logs" -o job.log
+```
+
+---
+
+## 二、已修问题清单
+
+### 2.1 `paths-ignore` 让 workflow 静默不触发
+
+**现象**：push 成功了，但 GitHub 上找不到对应的 run。
+
+**确认**：对比这次提交改了哪些文件，和 `on.push.paths-ignore` 列表。
+
+**根因**：`paths-ignore` 命中任一模式就整体跳过。曾因改的正是 `.github/scripts/**`（在忽略列表里）而完全没有 run。
+
+**修法**：
+- 改流水线本身（`.github/workflows/`）要确认它不在忽略列表
+- 需要强制跑一次时用 `workflow_dispatch`，别靠"再推一个空提交"
+
+```bash
+curl -sS -X POST \
+  -H "Authorization: Bearer $GH_TOKEN" \
+  -H "Accept: application/vnd.github+json" \
+  "https://api.github.com/repos/<owner>/<repo>/actions/workflows/<file>.yml/dispatches" \
+  -d '{"ref":"main"}'
+```
+
+**注意**：`workflow_dispatch` 用的是**远端当前 HEAD**，不是你本地的。本地没推上去的提交不会被跑到。
+
+---
+
+### 2.2 `concurrency` 组被卡住的 job 占住，后续部署全排队
+
+**现象**：新的 run 一直 `pending`/`queued`，`jobs` 列表是空的；已经有一个旧 run 长时间 `in_progress`。
+
+**确认**：
+```bash
+# 找所有未完成的 run
+curl -s -H "Authorization: Bearer $GH_TOKEN" \
+  "https://api.github.com/repos/<owner>/<repo>/actions/runs?per_page=15" \
+  | jq '.workflow_runs[] | select(.status != "completed") | "\(.name) \(.status) \(.id)"'
+```
+
+**根因**：`concurrency.group` 是串行的（`cancel-in-progress: false`），一个卡死的 job 会堵住整条队列。
+
+**修法**：
+1. 短期：取消卡住的 run 释放队列
+   ```bash
+   curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+     "https://api.github.com/repos/<owner>/<repo>/actions/runs/<run_id>/cancel"
+   ```
+2. 长期：给每个 job 加 `timeout-minutes`，给可疑的长步骤加 `timeout` 命令。
+   **没有超时 = 没有保护**。`timeout-minutes: 360` 等于 GitHub 的上限，实际就是无限等。
+
+```yaml
+jobs:
+  bench:
+    timeout-minutes: 45          # 正常 10 分钟，45 就是挂了
+    steps:
+      - run: |
+          timeout --signal=TERM --kill-after=60s 25m \
+            python scripts/run_benchmark.py
+```
+
+---
+
+### 2.3 git 访问路径探测失真（curl 通过但 git 卡死）
+
+**现象**：`checkout` 或 `fetch` 报
+```
+Failed to connect to <mirror> port 443 after 129229 ms: Connection timed out
+```
+
+**根因**：用 `curl -fsS -m 8 .../info/refs?service=git-upload-pack` 判断镜像可用。
+curl 拿到一个 HTTP 响应就算通过，但 git 还要走多轮 smart-HTTP 交互。**探测的协议和实际使用的协议不是一回事。**
+
+**修法**：探测必须用**真实要执行的那个操作**，并且窗口要够。
+
+```bash
+# 正确：用 git 自己探测
+timeout 60 git ls-remote "https://github.com/<owner>/<repo>.git" HEAD >/dev/null 2>&1
+```
+
+实测数据（某国内出口的 runner）：
+
+| 路径 | 结果 |
+| --- | --- |
+| 直连 github.com | **2.4 秒成功** |
+| 直连（8 秒窗口） | 误判不可用 |
+| 直连（20 秒窗口） | 误判不可用 |
+| ghfast.top 镜像 | 探测通过，git fetch 卡 129 秒 |
+
+**结论**：窗口给足（60 秒），并且**直连优先**。镜像加速器往往比直连更慢更不稳。
+
+---
+
+### 2.4 步骤执行顺序：`before checkout` 的步骤不能读仓库文件
+
+**现象**：
+```
+bash: .github/scripts/foo.sh: No such file or directory
+##[error]Process completed with exit code 127.
+```
+
+**根因**：这一步排在 `actions/checkout` **之前**（比如它要决定 checkout 走哪条路径），那时工作目录里还没有仓库内容。
+
+**修法**：这类逻辑必须**内联**在 workflow 里，不能调用仓库里的脚本。
+
+```yaml
+- name: Pick git mirror      # 在 checkout 之前
+  run: |
+    # 内联，不能 bash .github/scripts/xxx.sh
+    ...
+- name: Checkout
+  uses: actions/checkout@v4
+```
+
+---
+
+### 2.5 compose 部署丢环境变量（`COMPOSE_DISABLE_ENV_FILE=1`）
+
+**现象**：CD 部署后应用能启动，但某个功能报 401/500，本地或手工部署却正常。
+
+**确认**：对比容器里的变量和 `.env` 文件。
+```bash
+docker exec <container> sh -c 'env | grep ^MY_PREFIX_ | sort'
+grep '^MY_PREFIX_' /path/to/runtime/.env
+```
+
+**根因**：部署脚本为了可控性用了 `COMPOSE_DISABLE_ENV_FILE=1`，compose 不读 `.env`；而 `docker-compose.prod.yml` 只转发了它显式列出的变量。**没列出的变量不会进容器。**
+
+**修法**：两处都要改，缺一不可。
+
+```yaml
+# docker-compose.prod.yml：显式声明，带默认值
+environment:
+  MY_PREFIX_URL: ${MY_PREFIX_URL:-https://default.example.com}
+  MY_PREFIX_TOKEN: ${MY_PREFIX_TOKEN:-}
+```
+
+```bash
+# 部署脚本：从 runtime/.env 读出来传进去
+local extra=()
+for key in MY_PREFIX_URL MY_PREFIX_TOKEN; do
+  value="$(sudo sed -n "s/^${key}=//p" "$RUNTIME/.env" 2>/dev/null | head -1)"
+  [[ -n "$value" ]] && extra+=("$key=$value")
+done
+sudo env -u COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE=1 \
+  "${extra[@]}" docker compose -f ... up -d
+```
+
+**排查口诀**：容器里 `env | grep` 看不到的变量，就是 compose 没转发的变量。
+
+---
+
+### 2.6 密钥只在 `.env` 里，容器读不到
+
+**现象**：变量在 `.env` 里明明有值，容器里是空。
+
+**根因**：生产 compose 用 `secrets:` 挂载敏感值，`.env` 里的同名变量**不会**自动注入。
+
+**修法**：把密钥同时写进 `secrets` 引用的文件（如 `runtime/backend-secrets.yml`），并确认 compose 的 `environment` 没把它覆盖成空。
+
+```yaml
+secrets:
+  - source: backend-secrets
+    target: zhiguang-backend.yml   # 应用侧通过 SPRING_CONFIG_IMPORT 读
+```
+
+**排查顺序**：
+1. `.env` 里有吗
+2. compose `environment` 转发了吗
+3. `secrets` 文件里有吗
+4. 容器里 `env | grep` 能看到吗
+
+四步里任一步断了，容器里就是空。
+
+---
+
+### 2.7 AI 审批（gate）失败要分清三种情况
+
+gate 红了不等于代码有问题。先看日志判断是哪一类：
+
+| 日志关键字 | 含义 | 处理 |
+| --- | --- | --- |
+| `AI 审批结论为 REJECT` + 具体理由 | 模型真的觉得有问题 | **读理由**，可能是真 bug，也可能它看漏了上下文 |
+| `LLM 返回 HTTP 502` / `429` / 超时 | 上游网关抖动 | 重跑；若反复出现再看网关 |
+| `bash: ... No such file` / `exit code 127` | gate 自己的步骤坏了 | 修 gate，不是修代码 |
+
+**关于 REJECT 的判断**：模型只看 diff，看不到"同一次提交里其它文件也改了"。曾因"删除脚本"被拒，实际同提交已把所有调用点改成内联。这种情况下：
+
+- 要么把改动做成模型能看懂的形态（保留文件 + 注释说明）
+- 要么人工确认后重跑
+
+**不要**为了让 gate 通过而回退真实修复。
+
+---
+
+### 2.8 提交不完整：改了文件但没进 commit
+
+**现象**：本地文件是对的，远端跑出来还是旧的。
+
+**根因**：改了多个文件，`git add` 只加了一部分。
+
+**修法**：提交后**立刻验证远端内容**，不要只看 `git push` 成功。
+
+```bash
+# 提交前：确认改动文件齐全
+git status --short
+git diff --stat
+
+# 提交后：确认远端真的是新内容
+git show --stat HEAD
+git show HEAD:<path> | head -20
+
+# 或者直接查远端文件
+curl -s -H "Authorization: Bearer $GH_TOKEN" \
+  "https://api.github.com/repos/<owner>/<repo>/contents/<path>?ref=<sha>" \
+  | jq -r '.content' | base64 -d | head -20
+```
+
+**教训**：`git push` 返回 0 只代表推送成功，不代表内容是你以为的那份。
+
+---
+
+## 三、发布前自检清单
+
+跑一遍，能挡掉今天遇到的大部分问题。
+
+- [ ] `git status --short` 看有没有漏提交的文件
+- [ ] `git show --stat HEAD` 确认改动文件齐全
+- [ ] 改了 workflow 时：YAML 能解析（`python -c "import yaml; yaml.safe_load(open(...))"`）
+- [ ] 改了 `.env` 相关时：确认 compose 转发了新变量
+- [ ] 改了部署脚本时：确认 `COMPOSE_DISABLE_ENV_FILE` 下变量仍能进去
+- [ ] 长任务都加了 `timeout-minutes` 和步骤级 `timeout`
+- [ ] 推送后确认远端内容（`git show HEAD:<path>`）
+- [ ] 触发后盯到 `CD / Backend` 出结论，不要只看"run 已创建"
+
+---
+
+## 四、定位工具：1Panel 远程执行（服务器无 SSH 时）
+
+服务器 SSH 不通、只有 1Panel 时，可以用 1Panel 的 cron 接口跑命令。**仅用于排障，不要用它部署。**
+
+```bash
+# 1Panel token 算法（注意是 1panel 前缀 + md5）
+TS=$(date +%s)
+TOKEN=$(printf "1panel%s%s" "$API_KEY" "$TS" | md5sum | cut -d' ' -f1)
+
+# 创建一次性任务
+curl -sS -X POST "http://<host>:8080/api/v2/cronjobs" \
+  -H "1Panel-Token: $TOKEN" -H "1Panel-Timestamp: $TS" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"tmp_diag","type":"shell","spec":"0 0 1 1 *","specCustom":true,
+       "executor":"bash","scriptMode":"input",
+       "script":"#!/bin/bash\nexec > /tmp/diag.log 2>&1\nyour-command-here\n",
+       "retainCopies":3,"timeout":300,"ignoreErr":true,"status":"Enable"}'
+
+# 执行
+curl -sS -X POST "http://<host>:8080/api/v2/cronjobs/handle" \
+  -H "1Panel-Token: $TOKEN" -H "1Panel-Timestamp: $TS" \
+  -H "Content-Type: application/json" -d '{"id":<cron_id>}'
+
+# 读结果
+curl -sS -X POST "http://<host>:8080/api/v2/files/content" \
+  -H "1Panel-Token: $TOKEN" -H "1Panel-Timestamp: $TS" \
+  -H "Content-Type: application/json" -d '{"path":"/tmp/diag.log"}'
+```
+
+**限制**：
+- `files/save` 只能改**已存在**的文件，不能新建
+- `files/create` 接口不存在（404）
+- `cronjobs/search` 的 `orderBy` 只接受 `name` 等少数值，`created_at` 会报校验错误
+
+---
+
+## 五、可复用的判断原则
+
+这几条比具体命令更有用。
+
+1. **探测必须和实际执行用同一个协议。** 用 curl 探 git 会失真，用 HTTP 探 WebSocket 会失真。
+2. **任何长任务都要有超时。** 没有超时的 job 迟早会堵住整条队列。
+3. **顺序决定能读到什么。** checkout 之前的步骤读不到仓库文件。
+4. **环境变量有四道关**：`.env` → compose `environment` → `secrets` → 容器。任何一道断了都是空。
+5. **`push` 成功 ≠ 内容正确。** 提交后要验证远端。
+6. **gate 红了先分类。** 代码问题、网关抖动、gate 自身故障，处理方式完全不同。
+7. **直连优先于代理。** 加速器是历史遗留，现在往往更慢更不稳。

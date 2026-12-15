@@ -196,6 +196,7 @@ public class MarketController {
 | `README.md` | 人（新读者、外部访客） | 这是什么项目、能干什么、技术栈、怎么跑起来、目录导览 |
 | `AGENT_README.md` | AI 编码代理、自动化流水线 | 代码在哪、改哪里、怎么验证、什么不能碰、核心链路速查 |
 | `AGENTS.md`（本文件） | 开发时的 AI | 包结构模板、命名规则、接口文档分层、完成定义 |
+| `docs/ci-cd-runbook.md` | 被流水线红灯挡住的人 | 定位顺序、已修故障的现象/根因/修法、发布前自检、无 SSH 排障通道 |
 
 `README.md` 内含受管区块，规则如下：
 
@@ -204,3 +205,21 @@ public class MarketController {
 - 标记之外的正文是人工内容，流水线永远不碰。
 
 新增后端包、`@Tag`、前端路由、workflow 或脚本目录后，跑一次 `node .github/scripts/docs/readme-agent.mjs --dry-run` 看 README 会怎么变；有变化就等流水线（每周一）或本地跑一次同步。
+
+## 六、CI/CD 红灯怎么查
+
+流水线红了，**先读 [`docs/ci-cd-runbook.md`](docs/ci-cd-runbook.md)**，不要从零翻日志。
+
+那份手册记录的是实际踩过并修好的故障，包含：定位顺序（先判断卡在哪一层，再读那一个 job）、每类故障的现象/根因/修法、发布前自检清单、以及服务器无 SSH 时的排障通道。
+
+以下几条是从故障里总结的、容易反复踩的：
+
+1. **`paths-ignore` 命中就不触发。** push 成功但找不到 run 时，先对比这次改了哪些文件。
+2. **`concurrency` 串行，一个卡死的 job 会堵住后续所有部署。** 每个 job 都要有 `timeout-minutes`，长步骤再加 `timeout` 命令；`timeout-minutes: 360` 等于没有保护。
+3. **探测要和实际执行用同一个协议。** 用 curl 探镜像可用、实际 git fetch 卡死，是同一类错误。
+4. **`checkout` 之前的步骤读不到仓库文件。** 需要在这类步骤里跑的逻辑必须内联，不能调用 `.github/scripts/*.sh`。
+5. **环境变量有四道关**：`.env` → compose `environment` → `secrets` → 容器。部署脚本若用 `COMPOSE_DISABLE_ENV_FILE=1`，compose 只转发它显式列出的变量。
+6. **`git push` 成功不代表内容正确。** 提交后用 `git show --stat HEAD` 和 `git show HEAD:<path>` 验证，必要时查远端文件内容。
+7. **gate 红了先分类**：真 REJECT（读理由）、上游 502（重跑）、gate 自身故障（修 gate）。不要为了让 gate 通过而回退真实修复。
+
+改流水线时的额外要求：改完先本地验证 YAML 能解析（`python -c "import yaml; yaml.safe_load(open(...))"`），并在推送后确认远端内容确实是新版。
