@@ -192,6 +192,11 @@ agent:
   agentos-base-url: "${AGENT_AGENTOS_BASE_URL:https://agent.chenmilin.xyz}"
   # 回答帖子提问的 agent id，对应 AgentOS 的 /agents/{id}/runs。
   agentos-agent-id: "${AGENT_AGENTOS_AGENT_ID:zhiguang-post-answerer}"
+  # 回答数据类提问（走只读 SQL）的 agent id。与上面分开：SQL agent 持有数据库工具，
+  # 只有意图路由判定为“查数据”时才会用到它。
+  agentos-sql-agent-id: "${AGENT_AGENTOS_SQL_AGENT_ID:post-analytics}"
+  # 数据查询总开关。关掉后数据类提问退回帖子问答 agent，不会报错。
+  sql-enabled: "${AGENT_SQL_ENABLED:true}"
   # ServiceAccount token。AgentOS 在 RUNTIME_ENV=dev 下匿名，生产必须配置。
   agentos-token: "${AGENT_AGENTOS_TOKEN:}"
   # 单次 Agent 回合硬超时。必须小于 Cloudflare 的 ~140s 空闲断连阈值。

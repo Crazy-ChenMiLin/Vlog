@@ -36,6 +36,21 @@ public class AgentRunExecutor {
     private final AgentPostLookupService postLookupService;
     private final AgentProperties props;
     private final AgentRunFinishService finishService;
+    private final AgentIntentRouter intentRouter;
+
+    /**
+     * Maps a route to the configured AgentOS agent id.
+     *
+     * <p>Data questions fall back to the post answerer when SQL is disabled, so
+     * turning the feature off degrades to "I cannot look that up" instead of
+     * failing the run.</p>
+     */
+    private String agentIdFor(AgentIntentRouter.Route route) {
+        if (route == AgentIntentRouter.Route.DATA && props.isSqlEnabled()) {
+            return props.getAgentosSqlAgentId();
+        }
+        return props.getAgentosAgentId();
+    }
 
     private ExecutorService pool;
 
@@ -72,10 +87,19 @@ public class AgentRunExecutor {
 
         Instant start = Instant.now();
         try {
+            AgentIntentRouter.Route route = intentRouter.route(questionOf(run));
+            String agentId = agentIdFor(route);
+            // The session key carries the route so a data follow-up does not
+            // land in the post answerer's history and vice versa.
+            String sessionKey = (route == AgentIntentRouter.Route.DATA ? "data:" : "post:")
+                    + run.getPostId();
+            log.info("agent run {} routed to {} ({})", runId, agentId, route);
+
             String reply = agentOsClient.ask(
-                    "post:" + run.getPostId(),
+                    agentId,
+                    sessionKey,
                     run.getActorUserId(),
-                    promptFor(run));
+                    promptFor(run, route));
             finishService.finishSuccess(runId, reply);
             log.info("agent run {} succeeded in {} ms", runId, Duration.between(start, Instant.now()).toMillis());
         } catch (Exception e) {
@@ -101,9 +125,17 @@ public class AgentRunExecutor {
      * degradation, object-storage reads and read-failure reporting. Sending the
      * text inline keeps the AgentOS side stateless and the failure surface in
      * one place.</p>
+     *
+     * <p>A data question does not include the post body: the SQL analyst has no
+     * use for it, and sending it would let the model mix the two sources into
+     * one answer.</p>
      */
-    private String promptFor(AgentRun run) {
+    private String promptFor(AgentRun run, AgentIntentRouter.Route route) {
         StringBuilder sb = new StringBuilder();
+        if (route == AgentIntentRouter.Route.DATA) {
+            sb.append("【数据查询请求】").append(questionOf(run)).append('\n');
+            return sb.toString();
+        }
         try {
             AgentPostView post = postLookupService.getForAgent(run.getPostId());
             sb.append("【帖子标题】").append(nullToEmpty(post.title())).append('\n');

@@ -21,8 +21,17 @@ public class AgentProperties {
 
     /** Base URL of the AgentOS instance, e.g. https://agent.chenmilin.xyz */
     private String agentosBaseUrl = "";
-    /** AgentOS agent id that answers post questions, e.g. zhiguang-post-answerer */
+    /** AgentOS agent id that answers questions about the post itself. */
     private String agentosAgentId = "zhiguang-post-answerer";
+    /**
+     * AgentOS agent id that answers data questions by running read-only SQL.
+     * Kept separate from {@link #agentosAgentId} on purpose: the SQL agent holds
+     * database tools, and routing it by intent is what keeps it from answering
+     * ordinary post questions with query results.
+     */
+    private String agentosSqlAgentId = "post-analytics";
+    /** Whether data questions may reach the SQL agent at all. */
+    private boolean sqlEnabled = true;
     /**
      * ServiceAccount bearer token for AgentOS. Empty in RUNTIME_ENV=dev (the
      * AgentOS REST API is anonymous there); required in production, otherwise
@@ -41,6 +50,10 @@ public class AgentProperties {
     public void setAgentosBaseUrl(String v) { this.agentosBaseUrl = v; }
     public String getAgentosAgentId() { return agentosAgentId; }
     public void setAgentosAgentId(String v) { this.agentosAgentId = v; }
+    public String getAgentosSqlAgentId() { return agentosSqlAgentId; }
+    public void setAgentosSqlAgentId(String v) { this.agentosSqlAgentId = v; }
+    public boolean isSqlEnabled() { return sqlEnabled; }
+    public void setSqlEnabled(boolean v) { this.sqlEnabled = v; }
     public String getAgentosToken() { return agentosToken; }
     public void setAgentosToken(String v) { this.agentosToken = v; }
     public int getTimeoutSeconds() { return timeoutSeconds; }

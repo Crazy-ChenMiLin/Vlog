@@ -43,17 +43,17 @@ public class AgentOsClient {
     private static final String STATUS_ERROR = "ERROR";
 
     /**
-     * The only AgentOS agents allowed to answer an @知光 comment.
+     * AgentOS agents allowed to speak in an @知光 comment thread.
      *
-     * <p>AgentOS hosts several unrelated agents — a SQL analyst, the resume
-     * ReAct workflow, internal managers. {@code agent.agentos-agent-id} is an
-     * operator setting, so a typo or a copy-paste could point the comment
-     * channel at one of them and its output would be posted as an @知光 reply.
-     * This allowlist is the code-level guarantee that cannot be misconfigured:
-     * only agents designed for post Q&A may speak in a comment thread.</p>
+     * <p>AgentOS also hosts the resume ReAct workflow and internal managers.
+     * {@code agent.agentos-agent-id} and {@code agent.agentos-sql-agent-id} are
+     * operator settings, so a typo or copy-paste could point the comment channel
+     * at one of them and its output would be posted as an @知光 reply. This
+     * allowlist is the code-level guarantee that cannot be misconfigured: only
+     * agents designed for comment answers may speak there.</p>
      */
     private static final java.util.Set<String> ALLOWED_ANSWER_AGENTS =
-            java.util.Set.of("zhiguang-post-answerer");
+            java.util.Set.of("zhiguang-post-answerer", "post-analytics");
 
     private final AgentProperties props;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -71,6 +71,9 @@ public class AgentOsClient {
     /**
      * Runs one agent turn and returns the reply text.
      *
+     * @param agentId   which AgentOS agent answers; the caller routes by intent
+     *                  so a data question reaches the SQL agent and a post
+     *                  question reaches the post answerer
      * @param sessionId conversation key; the same post reuses one session so the
      *                  agent keeps its thread across comments
      * @param userId    the real logged-in user, forwarded so AgentOS can scope
@@ -80,20 +83,22 @@ public class AgentOsClient {
      * @throws IllegalStateException on transport failure, non-2xx status or an
      *                               AgentOS run that ended in ERROR
      */
-    public String ask(String sessionId, long userId, String message) {
+    public String ask(String agentId, String sessionId, long userId, String message) {
         if (!isConfigured()) {
             throw new IllegalStateException("AgentOS 尚未配置（agent.agentos-base-url / agent.agentos-agent-id）");
         }
-        String configured = props.getAgentosAgentId();
-        if (!ALLOWED_ANSWER_AGENTS.contains(configured)) {
+        if (agentId == null || agentId.isBlank()) {
+            throw new IllegalStateException("未指定 AgentOS agent");
+        }
+        if (!ALLOWED_ANSWER_AGENTS.contains(agentId)) {
             // Fail before spending a model call: an @知光 comment must never be
-            // answered by the resume workflow, the SQL analyst or a manager.
-            throw new IllegalStateException("配置的 agent 不允许回答帖子评论: " + configured
+            // answered by the resume workflow or an internal manager.
+            throw new IllegalStateException("配置的 agent 不允许回答帖子评论: " + agentId
                     + "（允许: " + ALLOWED_ANSWER_AGENTS + "）");
         }
 
         String url = props.getAgentosBaseUrl().replaceAll("/+$", "")
-                + "/agents/" + props.getAgentosAgentId() + "/runs";
+                + "/agents/" + agentId + "/runs";
 
         // AgentOS wants multipart/form-data. Java 21 has no multipart publisher,
         // so the body is encoded by hand — the fields are all plain strings.
@@ -126,7 +131,7 @@ public class AgentOsClient {
                 throw new IllegalStateException("AgentOS HTTP " + response.statusCode()
                         + ": " + abbreviate(response.body()));
             }
-            return extractReply(response.body());
+            return extractReply(response.body(), agentId);
         } catch (java.net.http.HttpTimeoutException e) {
             throw new IllegalStateException("AgentOS 调用超时（" + props.getTimeoutSeconds() + "s）", e);
         } catch (InterruptedException e) {
@@ -148,18 +153,17 @@ public class AgentOsClient {
      *
      * <p>The returned {@code agent_id} is also verified against the id we asked
      * for, and that id must be on {@link #ALLOWED_ANSWER_AGENTS}. This is the
-     * guard against misconfiguration: if {@code agent.agentos-agent-id} were
-     * ever pointed at a different agent, its output would otherwise be posted
-     * as an @知光 reply. The caller must be able to trust that the text it
-     * writes back came from the post-answering agent and nothing else.</p>
+     * guard against misconfiguration: if the configured id were ever pointed at
+     * a different agent, its output would otherwise be posted as an @知光 reply.
+     * The caller must be able to trust that the text it writes back came from
+     * the agent it routed to and nothing else.</p>
      */
-    private String extractReply(String responseBody) throws java.io.IOException {
+    private String extractReply(String responseBody, String expectedAgentId) throws java.io.IOException {
         JsonNode root = objectMapper.readTree(responseBody);
         String answeredBy = root.path("agent_id").asText("");
-        String expected = props.getAgentosAgentId();
-        if (!answeredBy.isBlank() && !answeredBy.equals(expected)) {
+        if (!answeredBy.isBlank() && !answeredBy.equals(expectedAgentId)) {
             throw new IllegalStateException(
-                    "AgentOS 返回的 agent 不符：期望 " + expected + "，实际 " + answeredBy);
+                    "AgentOS 返回的 agent 不符：期望 " + expectedAgentId + "，实际 " + answeredBy);
         }
         if (!answeredBy.isBlank() && !ALLOWED_ANSWER_AGENTS.contains(answeredBy)) {
             throw new IllegalStateException(
