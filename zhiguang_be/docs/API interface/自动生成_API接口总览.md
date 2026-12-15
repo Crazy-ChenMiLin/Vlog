@@ -5,7 +5,7 @@
 - 版本：`v1`
 - 说明：知光知识社区（zhiguang）后端 HTTP 接口契约，由 springdoc 从 Controller 自动生成。  - 鉴权：除登录、公开 Feed 等少数接口外，均需在请求头携带 `Authorization: Bearer <accessToken>`；   点击右上角 Authorize 填入令牌后，Try it out 会自动附带。 - 错误响应：统一为 `{"code": "<错误
 - 服务地址：http://127.0.0.1:18080
-- 生成时间：2026-12-14 11:44:06 UTC
+- 生成时间：2026-12-15 14:53:24 UTC
 
 共 **77** 个路径，**74** 个数据模型。
 
@@ -239,12 +239,12 @@
 | --- | --- | --- |
 | `POST` | `/api/v1/knowposts/{postId}/apply-lines` | 提交商品上架申请 |
 | `GET` | `/api/v1/market/application-rules` | 获取市集申请规则 |
-| `POST` | `/api/v1/market/listings/{listingId}/order-lines` | 创建商品订单 |
-| `PATCH` | `/api/v1/market/listings/{listingId}/status` | 切换商品上下架 |
 | `GET` | `/api/v1/market/listing-apply-lines` | 分页查询我的申请 |
 | `GET` | `/api/v1/market/listing-apply-lines/pending-count` | 统计待处理申请数 |
 | `GET` | `/api/v1/market/listing-order-lines` | 分页查询我的订单 |
 | `GET` | `/api/v1/market/listings/mine` | 查询我的市集作品 |
+| `POST` | `/api/v1/market/listings/{listingId}/order-lines` | 创建商品订单 |
+| `PATCH` | `/api/v1/market/listings/{listingId}/status` | 切换商品上下架 |
 | `GET` | `/api/v1/market/notice-reads` | 轮询市集公告 |
 | `GET` | `/api/v1/market/notice-reads/page` | 分页查询我的消息 |
 | `POST` | `/api/v1/market/notice-reads/read` | 标记消息已读 |
@@ -278,44 +278,6 @@
 获取市集申请规则
 
 需登录访问，返回上架商品需遵循的申请规则说明。
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### POST /api/v1/market/listings/{listingId}/order-lines
-
-创建商品订单
-
-需登录；对指定商品下单并返回订单视图。
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `listingId` | path | 是 |  |
-
-**响应**
-
-| 状态码 | 说明 | 类型 |
-| --- | --- | --- |
-| 200 | OK | — |
-
-### PATCH /api/v1/market/listings/{listingId}/status
-
-切换商品上下架
-
-需登录；仅支持在 ON_SALE 与 OFF_SALE 之间切换。
-
-**参数**
-
-| 名称 | 位置 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `listingId` | path | 是 |  |
-
-**请求体**：`ListingStatusRequest`
 
 **响应**
 
@@ -397,6 +359,44 @@
 | --- | --- | --- |
 | 200 | OK | — |
 
+### POST /api/v1/market/listings/{listingId}/order-lines
+
+创建商品订单
+
+需登录；对指定商品下单并返回订单视图。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `listingId` | path | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### PATCH /api/v1/market/listings/{listingId}/status
+
+切换商品上下架
+
+需登录；仅支持在 ON_SALE 与 OFF_SALE 之间切换。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `listingId` | path | 是 |  |
+
+**请求体**：`ListingStatusRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
 ### GET /api/v1/market/notice-reads
 
 轮询市集公告
@@ -419,12 +419,15 @@
 
 分页查询我的消息
 
-需登录；倒序返回市集消息，含总条数、未读数与已读位置。
+需登录；倒序返回市集消息，支持按消息类型、未读状态与关键词筛选，含总条数、未读数与已读位置。
 
 **参数**
 
 | 名称 | 位置 | 必填 | 说明 |
 | --- | --- | --- | --- |
+| `event` | query | 否 |  |
+| `unreadOnly` | query | 否 |  |
+| `keyword` | query | 否 |  |
 | `page` | query | 否 |  |
 | `size` | query | 否 |  |
 
@@ -1901,7 +1904,7 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `lastReadId` | integer | 否 |  |
+| `lastReadId` | string | 否 |  |
 
 ### MarketApplyRequest
 
