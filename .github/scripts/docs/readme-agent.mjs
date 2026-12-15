@@ -183,6 +183,10 @@ const git = (gitArgs, options = {}) =>
 /**
  * 直接推 main。main 开了分支保护时会失败，此时退回「推分支 + 开 PR」，
  * 让维护者手动合并——总比流水线红掉或强推要好。
+ *
+ * 复用已存在的同名 PR：定时流水线每周都会跑，如果每次都无条件 POST /pulls，
+ * 从第二次起 GitHub 会回 422（head 分支已有开启的 PR），fail() 直接让流水线
+ * 永久红灯。所以先查一次开启中的 PR，有就复用。
  */
 const pushOrOpenPr = async ({ branch, title, body }) => {
   try {
@@ -200,14 +204,30 @@ const pushOrOpenPr = async ({ branch, title, body }) => {
     if (!repo || !token) {
       fail(`推 main 失败且缺少 GITHUB_REPOSITORY/GITHUB_TOKEN，无法自动开 PR：${detail}`);
     }
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "Content-Type": "application/json",
+      "User-Agent": "zhiguang-docs-readme"
+    };
+
+    // 复用已开启的同名 PR，避免 422 让流水线红掉。
+    const existingResponse = await fetch(
+      `https://api.github.com/repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${repo.split("/")[0]}:${branch}`)}`,
+      { headers }
+    );
+    if (existingResponse.ok) {
+      const existing = await existingResponse.json();
+      if (Array.isArray(existing) && existing.length > 0) {
+        const pr = existing[0];
+        log(`复用已存在的 PR：${pr.html_url}`);
+        return pr.html_url;
+      }
+    }
+
     const response = await fetch(`https://api.github.com/repos/${repo}/pulls`, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github+json",
-        "Content-Type": "application/json",
-        "User-Agent": "zhiguang-docs-readme"
-      },
+      headers,
       body: JSON.stringify({ title, head: branch, base: "main", body })
     });
     const text = await response.text();
@@ -227,7 +247,9 @@ const commitChanges = async ({ message, files, branch, title, body }) => {
     log("没有需要提交的改动");
     return false;
   }
-  git(["commit", "-m", message]);
+  // 只提交本次要维护的文件。不带 pathspec 的 git commit 会把工作区里其它
+  // 已暂存的内容一并带走，在共享 runner 上等于替别人提交。
+  git(["commit", "-m", message, "--", ...files]);
   log(`待提交：${staged.split("\n").join(", ")}`);
   await pushOrOpenPr({ branch, title, body });
   return true;
