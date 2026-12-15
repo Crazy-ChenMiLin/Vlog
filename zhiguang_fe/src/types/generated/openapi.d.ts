@@ -901,7 +901,7 @@ export interface paths {
         };
         /**
          * 分页查询我的消息
-         * @description 需登录；倒序返回市集消息，含总条数、未读数与已读位置。
+         * @description 需登录；倒序返回市集消息，支持按消息类型、未读状态与关键词筛选，含总条数、未读数与已读位置。
          */
         get: operations["notices"];
         put?: never;
@@ -1152,6 +1152,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/know-posts-bot/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询资讯 Feed
+         * @description 公开访问、无需鉴权；默认每页 20 条、上限 50，可按 channel 筛选。
+         */
+        get: operations["feed_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/know-posts-bot/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询资讯来源频道
+         * @description 公开访问、无需鉴权；返回已发布资讯的来源频道及各自条数。
+         */
+        get: operations["channels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/geo/sitemap.xml": {
         parameters: {
             query?: never;
@@ -1284,46 +1324,6 @@ export interface paths {
          * @description 需登录；metrics 为逗号分隔指标，缺省返回全部支持指标，未知指标自动忽略。
          */
         get: operations["getCounts"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/know-posts-bot/feed": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 分页查询资讯 Feed
-         * @description 公开访问、无需鉴权；默认每页 20 条、上限 50，可按 channel 筛选。
-         */
-        get: operations["feed_1"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/know-posts-bot/channels": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 查询资讯来源频道
-         * @description 公开访问、无需鉴权；返回已发布资讯的来源频道及各自条数。
-         */
-        get: operations["channels"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2089,27 +2089,6 @@ export interface components {
             totalStock?: number;
             status?: string;
         };
-        CounterReadResponse: {
-            entityType?: string;
-            entityId?: string;
-            counts?: {
-                [key: string]: number;
-            };
-        };
-        CommentResponse: {
-            /** Format: int64 */
-            id?: number;
-            /** Format: int64 */
-            postId?: number;
-            /** Format: int64 */
-            userId?: number;
-            authorType?: string;
-            content?: string;
-            nickname?: string;
-            avatar?: string;
-            /** Format: date-time */
-            createTime?: string;
-        };
         BotPostItemResponse: {
             id?: string;
             channel?: string;
@@ -2134,6 +2113,27 @@ export interface components {
         };
         BotPostChannelsResponse: {
             channels?: components["schemas"]["BotPostChannelResponse"][];
+        };
+        CounterReadResponse: {
+            entityType?: string;
+            entityId?: string;
+            counts?: {
+                [key: string]: number;
+            };
+        };
+        CommentResponse: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            postId?: number;
+            /** Format: int64 */
+            userId?: number;
+            authorType?: string;
+            content?: string;
+            nickname?: string;
+            avatar?: string;
+            /** Format: date-time */
+            createTime?: string;
         };
         OAuthLoginUrlResponse: {
             /** Format: int32 */
@@ -3293,6 +3293,9 @@ export interface operations {
     notices: {
         parameters: {
             query?: {
+                event?: string;
+                unreadOnly?: boolean;
+                keyword?: string;
                 page?: number;
                 size?: number;
             };
@@ -3595,6 +3598,50 @@ export interface operations {
             };
         };
     };
+    feed_1: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+                channel?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BotPostPageResponse"];
+                };
+            };
+        };
+    };
+    channels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BotPostChannelsResponse"];
+                };
+            };
+        };
+    };
     sitemap: {
         parameters: {
             query?: never;
@@ -3740,50 +3787,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CounterReadResponse"];
-                };
-            };
-        };
-    };
-    feed_1: {
-        parameters: {
-            query?: {
-                page?: number;
-                size?: number;
-                channel?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["BotPostPageResponse"];
-                };
-            };
-        };
-    };
-    channels: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["BotPostChannelsResponse"];
                 };
             };
         };
