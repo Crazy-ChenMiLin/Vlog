@@ -260,119 +260,129 @@ const MyOrdersPage = () => {
             <span>在知识广场购买单篇付费知文后，订单与阅读权益会出现在这里</span>
           </div>
         ) : (
-          <div className={styles.table} role="table" aria-label="我的订单列表">
-            <div className={styles.rowHead} role="row">
-              <span role="columnheader">知文 / 订单</span>
-              <span role="columnheader">金额</span>
-              <span role="columnheader">订单状态</span>
-              <span role="columnheader">时间</span>
-              <span role="columnheader">操作</span>
+          <div className={styles.tableCard}>
+            <div className={styles.tableWrap}>
+              <table className={styles.table} aria-label="我的订单列表">
+                <thead>
+                  <tr>
+                    <th className={styles.colTitle}>知文标题</th>
+                    <th className={styles.colOrderNo}>订单号</th>
+                    <th className={styles.colAuthor}>作者</th>
+                    <th className={styles.colAmount}>金额</th>
+                    <th className={styles.colStatus}>订单状态</th>
+                    <th className={styles.colTime}>下单时间</th>
+                    <th className={styles.colAction}>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map(item => {
+                    const validPayLink = hasValidPayLink(item);
+                    const busy = busyOrderNo === item.orderNo;
+                    return (
+                      <tr key={item.id}>
+                        <td className={styles.colTitle}>
+                          <Link className={styles.postLink} to={`/post/${item.postId}`} title={item.title}>
+                            {item.title}
+                          </Link>
+                        </td>
+                        <td className={styles.colOrderNo}>
+                          <span className={styles.orderNo} title={item.orderNo}>
+                            {item.orderNo}
+                          </span>
+                        </td>
+                        <td className={styles.colAuthor}>{item.sellerNickname || "-"}</td>
+                        <td className={styles.colAmount}>{formatFen(item.amountFen)}</td>
+                        <td className={styles.colStatus}>
+                          <span className={clsx(styles.badge, styles[orderTone(item.status)])}>
+                            {item.statusLabel || ORDER_LABELS[item.status] || item.status}
+                          </span>
+                          {!item.hasEntitlement && item.status === "PENDING_PAYMENT" && item.listingStatus === "OFF_SALE" ? (
+                            <span className={styles.subHint}>商品已停售</span>
+                          ) : null}
+                        </td>
+                        <td className={styles.colTime}>
+                          <span>{formatTime(item.createdAt) || "-"}</span>
+                        </td>
+                        <td className={styles.colAction}>
+                          <div className={styles.actionGroup}>
+                            {item.hasEntitlement || item.status === "PAID" ? (
+                              <Link className={styles.primaryAction} to={`/post/${item.postId}`}>
+                                阅读知文
+                              </Link>
+                            ) : item.status === "PENDING_PAYMENT" ? (
+                              <>
+                                {validPayLink && item.purchaseUrl ? (
+                                  <a
+                                    className={styles.primaryAction}
+                                    href={item.purchaseUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    去支付
+                                  </a>
+                                ) : canContinuePay(item) ? (
+                                  <button
+                                    type="button"
+                                    className={styles.primaryAction}
+                                    disabled={busy}
+                                    onClick={() => void handleContinuePay(item)}
+                                  >
+                                    {busy ? "准备中…" : "继续支付"}
+                                  </button>
+                                ) : null}
+                                {validPayLink && item.purchaseQrCode ? (
+                                  <button
+                                    type="button"
+                                    className={styles.ghostLink}
+                                    onClick={() => {
+                                      setQrFailed(false);
+                                      setQrOrder(item);
+                                    }}
+                                  >
+                                    扫码
+                                  </button>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  className={styles.actionButton}
+                                  disabled={busy}
+                                  onClick={() => void handleRefreshOrder(item)}
+                                >
+                                  {busy ? "核对中…" : "确认支付"}
+                                </button>
+                              </>
+                            ) : (
+                              <Link className={styles.ghostLink} to={`/post/${item.postId}`}>
+                                查看知文
+                              </Link>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-            {items.map(item => {
-              const validPayLink = hasValidPayLink(item);
-              const busy = busyOrderNo === item.orderNo;
-              return (
-                <div key={item.id} className={styles.row} role="row">
-                  <div className={styles.titleCell} role="cell">
-                    <Link to={`/post/${item.postId}`}>{item.title}</Link>
-                    <div className={styles.metaRow}>
-                      {item.sellerNickname ? <span>作者：{item.sellerNickname}</span> : null}
-                      <span>订单号：{item.orderNo}</span>
-                    </div>
-                  </div>
 
-                  <div className={styles.amountCell} role="cell">
-                    {formatFen(item.amountFen)}
-                  </div>
-
-                  <div className={styles.statusCell} role="cell">
-                    <span className={clsx(styles.badge, styles[orderTone(item.status)])}>
-                      {item.statusLabel || ORDER_LABELS[item.status] || item.status}
-                    </span>
-                    {!item.hasEntitlement && item.status === "PENDING_PAYMENT" && item.listingStatus === "OFF_SALE" ? (
-                      <span className={styles.muted}>商品已停售</span>
-                    ) : null}
-                  </div>
-
-                  <div className={styles.timeCell} role="cell">
-                    <span className={styles.time}>下单 {formatTime(item.createdAt)}</span>
-                    {item.paidAt ? (
-                      <span className={styles.muted}>支付 {formatTime(item.paidAt)}</span>
-                    ) : null}
-                  </div>
-
-                  <div className={styles.actionCell} role="cell">
-                    {item.hasEntitlement || item.status === "PAID" ? (
-                      <Link className={styles.primaryAction} to={`/post/${item.postId}`}>
-                        阅读知文
-                      </Link>
-                    ) : item.status === "PENDING_PAYMENT" ? (
-                      <>
-                        {validPayLink && item.purchaseUrl ? (
-                          <a
-                            className={styles.primaryAction}
-                            href={item.purchaseUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            去支付
-                          </a>
-                        ) : canContinuePay(item) ? (
-                          <button
-                            type="button"
-                            className={styles.primaryAction}
-                            disabled={busy}
-                            onClick={() => void handleContinuePay(item)}
-                          >
-                            {busy ? "准备中…" : "继续支付"}
-                          </button>
-                        ) : null}
-                        {validPayLink && item.purchaseQrCode ? (
-                          <button
-                            type="button"
-                            className={styles.ghostLink}
-                            onClick={() => {
-                              setQrFailed(false);
-                              setQrOrder(item);
-                            }}
-                          >
-                            扫码
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          className={styles.actionButton}
-                          disabled={busy}
-                          onClick={() => void handleRefreshOrder(item)}
-                        >
-                          {busy ? "核对中…" : "确认支付"}
-                        </button>
-                      </>
-                    ) : (
-                      <Link className={styles.ghostLink} to={`/post/${item.postId}`}>
-                        查看知文
-                      </Link>
-                    )}
-                  </div>
+            <div className={styles.tableFooter}>
+              <span className={styles.totalText}>共 {total} 条</span>
+              {totalPages > 1 ? (
+                <div className={styles.pager}>
+                  <button type="button" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
+                    上一页
+                  </button>
+                  <span className={styles.pageInfo}>
+                    {page} / {totalPages}
+                  </span>
+                  <button type="button" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>
+                    下一页
+                  </button>
                 </div>
-              );
-            })}
+              ) : null}
+            </div>
           </div>
         )}
-
-        {totalPages > 1 ? (
-          <div className={styles.pager}>
-            <button type="button" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
-              上一页
-            </button>
-            <span>
-              {page} / {totalPages}
-            </span>
-            <button type="button" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>
-              下一页
-            </button>
-          </div>
-        ) : null}
       </div>
     </AppLayout>
   );

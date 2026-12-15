@@ -149,100 +149,116 @@ const AdminProductsPage = () => {
         {notice ? <div className={styles.success}>{notice}</div> : null}
         {error ? <div className={styles.error} role="alert">{error}</div> : null}
 
-        <div className={styles.table} role="table" aria-label="商品列表">
-          <div className={`${styles.row} ${styles.rowHead}`} role="row">
-            <span role="columnheader">商品</span>
-            <span role="columnheader">作者</span>
-            <span role="columnheader">状态</span>
-            <span role="columnheader">可见性</span>
-            <span role="columnheader">发布时间</span>
-            <span role="columnheader">操作</span>
+        <div className={styles.tableCard}>
+          <div className={styles.tableWrap}>
+            {loading && data.items.length === 0 ? (
+              <div className={styles.empty}>正在加载商品…</div>
+            ) : data.items.length === 0 ? (
+              <div className={styles.empty}>{search ? "没有匹配的商品" : "暂无商品"}</div>
+            ) : (
+              <table className={styles.table} aria-label="商品列表">
+                <thead>
+                  <tr>
+                    <th className={styles.colTitle}>商品标题</th>
+                    <th className={styles.colId}>ID</th>
+                    <th className={styles.colAuthor}>作者</th>
+                    <th className={styles.colStatus}>状态</th>
+                    <th className={styles.colVisible}>可见性</th>
+                    <th className={styles.colTime}>发布时间</th>
+                    <th className={styles.colAction}>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.items.map(item => (
+                    <tr key={item.id}>
+                      <td className={styles.colTitle}>
+                        <strong className={styles.titleText} title={item.title || "（无标题商品）"}>
+                          {item.title || "（无标题商品）"}
+                        </strong>
+                      </td>
+                      <td className={styles.colId}>
+                        <span className={styles.meta}>#{item.id}</span>
+                      </td>
+                      <td className={styles.colAuthor}>
+                        <span className={styles.authorText} title={item.authorNickname || "-"}>
+                          {item.authorNickname || "-"}
+                        </span>
+                      </td>
+                      <td className={styles.colStatus}>
+                        <span className={styles.status} data-status={item.status}>
+                          {STATUS_LABELS[item.status] ?? item.status}
+                        </span>
+                      </td>
+                      <td className={styles.colVisible}>
+                        {VISIBLE_LABELS[item.visible] ?? item.visible ?? "-"}
+                      </td>
+                      <td className={styles.colTime}>
+                        {formatTime(item.publishTime ?? item.createTime) || "-"}
+                      </td>
+                      <td className={styles.colAction}>
+                        {canDelete ? (
+                          <button
+                            type="button"
+                            className={styles.deleteButton}
+                            disabled={deletingId === item.id}
+                            onClick={() => void handleDelete(item)}
+                          >
+                            {deletingId === item.id ? "删除中…" : "删除"}
+                          </button>
+                        ) : (
+                          <span className={styles.noPermission}>无删除权限</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
 
-          {loading && data.items.length === 0 ? (
-            <div className={styles.empty}>正在加载商品…</div>
-          ) : data.items.length === 0 ? (
-            <div className={styles.empty}>{search ? "没有匹配的商品" : "暂无商品"}</div>
-          ) : (
-            data.items.map(item => (
-              <div className={styles.row} role="row" key={item.id}>
-                <div className={`${styles.cell} ${styles.titleCell}`} role="cell">
-                  <strong>{item.title || "（无标题商品）"}</strong>
-                  <span className={styles.meta}>#{item.id}</span>
-                </div>
-                <div className={`${styles.cell} ${styles.authorCell}`} role="cell">
-                  {item.authorNickname || "—"}
-                </div>
-                <div className={styles.cell} role="cell">
-                  <span className={styles.status} data-status={item.status}>
-                    {STATUS_LABELS[item.status] ?? item.status}
-                  </span>
-                </div>
-                <div className={styles.cell} role="cell">
-                  {VISIBLE_LABELS[item.visible] ?? item.visible ?? "—"}
-                </div>
-                <div className={`${styles.cell} ${styles.timeCell}`} role="cell">
-                  {formatTime(item.publishTime ?? item.createTime)}
-                </div>
-                <div className={`${styles.cell} ${styles.actionCell}`} role="cell">
-                  {canDelete ? (
-                    <button
-                      type="button"
-                      className={styles.deleteButton}
-                      disabled={deletingId === item.id}
-                      onClick={() => void handleDelete(item)}
-                    >
-                      {deletingId === item.id ? "删除中…" : "删除"}
-                    </button>
-                  ) : (
-                    <span className={styles.noPermission}>无删除权限</span>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
+          <footer className={styles.tableFooter}>
+            <span className={styles.total}>共 {data.total} 条</span>
+            <div className={styles.pager}>
+              <label className={styles.pageSize}>
+                <select
+                  value={size}
+                  onChange={event => {
+                    setSize(Number(event.target.value));
+                    setPage(1);
+                  }}
+                  aria-label="每页条数"
+                >
+                  {PAGE_SIZE_OPTIONS.map(option => (
+                    <option key={option} value={option}>
+                      {option} 条/页
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className={styles.pageButton}
+                disabled={page <= 1 || loading}
+                onClick={() => setPage(current => Math.max(1, current - 1))}
+                aria-label="上一页"
+              >
+                ‹
+              </button>
+              <span className={styles.pageIndicator}>
+                {page} / {totalPages}
+              </span>
+              <button
+                type="button"
+                className={styles.pageButton}
+                disabled={page >= totalPages || loading}
+                onClick={() => setPage(current => Math.min(totalPages, current + 1))}
+                aria-label="下一页"
+              >
+                ›
+              </button>
+            </div>
+          </footer>
         </div>
-
-        <footer className={styles.pager}>
-          <span className={styles.total}>共 {data.total} 条</span>
-          <label className={styles.pageSize}>
-            <select
-              value={size}
-              onChange={event => {
-                setSize(Number(event.target.value));
-                setPage(1);
-              }}
-              aria-label="每页条数"
-            >
-              {PAGE_SIZE_OPTIONS.map(option => (
-                <option key={option} value={option}>
-                  {option} 条/页
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className={styles.pageButton}
-            disabled={page <= 1 || loading}
-            onClick={() => setPage(current => Math.max(1, current - 1))}
-            aria-label="上一页"
-          >
-            ‹
-          </button>
-          <span className={styles.pageIndicator}>
-            {page} / {totalPages}
-          </span>
-          <button
-            type="button"
-            className={styles.pageButton}
-            disabled={page >= totalPages || loading}
-            onClick={() => setPage(current => Math.min(totalPages, current + 1))}
-            aria-label="下一页"
-          >
-            ›
-          </button>
-        </footer>
       </div>
     </AppLayout>
   );

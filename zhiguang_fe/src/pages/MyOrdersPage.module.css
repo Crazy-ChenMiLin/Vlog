@@ -169,47 +169,100 @@
   flex-shrink: 0;
 }
 
-.table {
-  display: flex;
-  flex-direction: column;
+.tableCard {
   border: 1px solid var(--color-border-soft);
   border-radius: 16px;
   overflow: hidden;
   background: #fff;
 }
 
-.rowHead,
-.row {
-  display: grid;
-  grid-template-columns: minmax(0, 2.2fr) minmax(82px, 100px) minmax(105px, 124px) minmax(124px, 150px) minmax(144px, 176px);
-  gap: 12px;
-  padding: 12px 16px;
-  align-items: center;
+.tableWrap {
+  width: 100%;
+  overflow-x: auto;
 }
 
-.rowHead {
-  font-size: 12px;
-  color: var(--color-text-muted);
-  background: rgba(195, 95, 47, 0.06);
-}
-
-.row {
-  border-top: 1px solid var(--color-border-soft);
+.table {
+  width: 100%;
+  min-width: 920px;
+  border-collapse: collapse;
+  text-align: left;
   font-size: 13px;
 }
 
-.row > div {
-  min-width: 0;
+.table thead tr {
+  background: #faf8f4;
+  border-bottom: 1px solid var(--color-border-soft);
 }
 
-.titleCell {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
+.table th {
+  padding: 12px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
-.titleCell a {
+.table td {
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--color-border-soft);
+  vertical-align: middle;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.table tbody tr:hover {
+  background: #fcfaf6;
+}
+
+.colTitle {
+  min-width: 180px;
+  max-width: 240px;
+}
+
+.colOrderNo {
+  width: 170px;
+  white-space: nowrap;
+}
+
+.colAuthor {
+  width: 110px;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+
+.colAmount {
+  width: 96px;
+  text-align: right;
+  font-weight: 600;
+  color: var(--color-text-strong);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.colStatus {
+  width: 120px;
+  white-space: nowrap;
+}
+
+.colTime {
+  width: 148px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.colAction {
+  width: 180px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.postLink {
+  display: inline-block;
+  max-width: 100%;
   color: var(--color-text-strong);
   font-weight: 600;
   text-decoration: none;
@@ -218,36 +271,29 @@
   white-space: nowrap;
 }
 
-.titleCell a:hover {
+.postLink:hover {
   color: var(--color-primary);
+  text-decoration: underline;
 }
 
-.metaRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 10px;
+.orderNo {
   font-size: 12px;
   color: var(--color-text-muted);
-  word-break: break-all;
+  font-variant-numeric: tabular-nums;
 }
 
-.amountCell {
-  font-weight: 600;
-  color: var(--color-text-strong);
-}
-
-.statusCell,
-.timeCell {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-
-.time,
-.muted {
-  font-size: 12px;
+.subHint {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
   color: var(--color-text-muted);
+}
+
+.actionGroup {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .badge {
@@ -349,51 +395,42 @@
   text-underline-offset: 3px;
 }
 
+.tableFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--color-border-soft);
+  background: #faf8f4;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.totalText,
+.pageInfo {
+  font-variant-numeric: tabular-nums;
+}
+
 .pager {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 14px;
-  font-size: 13px;
-  color: var(--color-text-muted);
+  gap: 10px;
+}
+
+.pager button {
+  padding: 5px 12px;
+  border: 1px solid var(--color-border-soft);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--color-text-strong);
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .pager button:disabled {
   opacity: 0.4;
   cursor: not-allowed;
-}
-
-@media (max-width: 960px) {
-  .rowHead {
-    display: none;
-  }
-
-  .table {
-    background: transparent;
-    border: none;
-    gap: 10px;
-  }
-
-  .row {
-    grid-template-columns: 1fr 1fr;
-    gap: 10px 12px;
-    padding: 14px;
-    border: 1px solid var(--color-border-soft);
-    border-radius: 14px;
-    background: #fff;
-  }
-
-  .titleCell,
-  .actionCell {
-    grid-column: 1 / -1;
-  }
-
-  .titleCell a {
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-  }
 }
 
 @media (max-width: 768px) {

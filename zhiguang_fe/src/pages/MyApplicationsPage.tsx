@@ -172,81 +172,95 @@ const MyApplicationsPage = () => {
           <span>在知文详情页申请收费上架后，会出现在这里</span>
         </div>
       ) : (
-        <div className={styles.table} role="table" aria-label="我的申请列表">
-          <div className={styles.rowHead} role="row">
-            <span role="columnheader">知文</span>
-            <span role="columnheader">申请信息</span>
-            <span role="columnheader">审批状态</span>
-            <span role="columnheader">上架状态</span>
-            <span role="columnheader">操作</span>
-          </div>
-          {items.map(item => (
-            <div key={item.id} className={styles.row} role="row">
-              <div className={styles.titleCell} role="cell">
-                <Link to={`/post/${item.postId}`}>{item.title}</Link>
-                <span className={styles.time}>{formatTime(item.createdAt)}</span>
-              </div>
-
-              <div className={styles.priceCell} role="cell">
-                <span>{formatFen(item.requestedPriceFen)}</span>
-                <span className={styles.muted}>
-                  {item.requestedTotalStock == null ? "不限量" : `限 ${item.requestedTotalStock} 份`}
-                </span>
-              </div>
-
-              <div role="cell">
-                <span className={clsx(styles.badge, styles[approvalTone(item.approvalStatus)])}>
-                  {item.approvalStatusLabel || APPROVAL_LABELS[item.approvalStatus]}
-                </span>
-                {item.rejectReason ? (
-                  <span className={styles.reason}>{item.rejectReason}</span>
-                ) : null}
-              </div>
-
-              <div role="cell">
-                <span className={clsx(styles.badge, styles[listingTone(item.listingStatus)])}>
-                  {item.listingStatusLabel || LISTING_LABELS[item.listingStatus]}
-                </span>
-                {item.finalPriceFen != null ? (
-                  <span className={styles.muted}>售价 {formatFen(item.finalPriceFen)}</span>
-                ) : null}
-              </div>
-
-              <div role="cell" className={styles.actionCell}>
-                {(() => {
+        <div className={styles.tableCard}>
+          <div className={styles.tableWrap}>
+            <table className={styles.table} aria-label="我的申请列表">
+              <thead>
+                <tr>
+                  <th className={styles.colTitle}>知文标题</th>
+                  <th className={styles.colPrice}>申请价格</th>
+                  <th className={styles.colStock}>库存</th>
+                  <th className={styles.colStatus}>审批状态</th>
+                  <th className={styles.colReason}>说明</th>
+                  <th className={styles.colStatus}>上架状态</th>
+                  <th className={styles.colTime}>申请时间</th>
+                  <th className={styles.colAction}>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map(item => {
                   const action = listingAction(item.approvalStatus, item.listingStatus);
-                  if (!action) return <span className={styles.muted}>—</span>;
                   const busy = pendingId === item.id;
                   return (
-                    <button
-                      type="button"
-                      className={styles.actionButton}
-                      disabled={busy}
-                      onClick={() => void changeListing(item)}
-                    >
-                      {busy ? "处理中…" : action === "ON_SALE" ? "上架" : "停售"}
-                    </button>
+                    <tr key={item.id}>
+                      <td className={styles.colTitle}>
+                        <Link className={styles.postLink} to={`/post/${item.postId}`} title={item.title}>
+                          {item.title}
+                        </Link>
+                      </td>
+                      <td className={styles.colPrice}>{formatFen(item.requestedPriceFen)}</td>
+                      <td className={styles.colStock}>
+                        {item.requestedTotalStock == null ? "不限量" : `限 ${item.requestedTotalStock} 份`}
+                      </td>
+                      <td className={styles.colStatus}>
+                        <span className={clsx(styles.badge, styles[approvalTone(item.approvalStatus)])}>
+                          {item.approvalStatusLabel || APPROVAL_LABELS[item.approvalStatus]}
+                        </span>
+                      </td>
+                      <td className={styles.colReason}>
+                        {item.rejectReason ? (
+                          <span className={styles.reason} title={item.rejectReason}>
+                            {item.rejectReason}
+                          </span>
+                        ) : (
+                          <span className={styles.muted}>-</span>
+                        )}
+                      </td>
+                      <td className={styles.colStatus}>
+                        <span className={clsx(styles.badge, styles[listingTone(item.listingStatus)])}>
+                          {item.listingStatusLabel || LISTING_LABELS[item.listingStatus]}
+                        </span>
+                      </td>
+                      <td className={styles.colTime}>{formatTime(item.createdAt) || "-"}</td>
+                      <td className={styles.colAction}>
+                        {action ? (
+                          <button
+                            type="button"
+                            className={styles.actionButton}
+                            disabled={busy}
+                            onClick={() => void changeListing(item)}
+                          >
+                            {busy ? "处理中…" : action === "ON_SALE" ? "上架" : "停售"}
+                          </button>
+                        ) : (
+                          <span className={styles.muted}>-</span>
+                        )}
+                      </td>
+                    </tr>
                   );
-                })()}
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className={styles.tableFooter}>
+            <span className={styles.totalText}>共 {total} 条</span>
+            {totalPages > 1 ? (
+              <div className={styles.pager}>
+                <button type="button" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
+                  上一页
+                </button>
+                <span className={styles.pageInfo}>
+                  {page} / {totalPages}
+                </span>
+                <button type="button" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>
+                  下一页
+                </button>
               </div>
-            </div>
-          ))}
+            ) : null}
+          </div>
         </div>
       )}
-
-      {totalPages > 1 ? (
-        <div className={styles.pager}>
-          <button type="button" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
-            上一页
-          </button>
-          <span>
-            {page} / {totalPages}
-          </span>
-          <button type="button" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>
-            下一页
-          </button>
-        </div>
-      ) : null}
       </div>
     </AppLayout>
   );
