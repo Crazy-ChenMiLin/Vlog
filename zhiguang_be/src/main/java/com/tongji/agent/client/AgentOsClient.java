@@ -42,6 +42,19 @@ public class AgentOsClient {
     /** Terminal statuses an AgentOS run may return. */
     private static final String STATUS_ERROR = "ERROR";
 
+    /**
+     * The only AgentOS agents allowed to answer an @知光 comment.
+     *
+     * <p>AgentOS hosts several unrelated agents — a SQL analyst, the resume
+     * ReAct workflow, internal managers. {@code agent.agentos-agent-id} is an
+     * operator setting, so a typo or a copy-paste could point the comment
+     * channel at one of them and its output would be posted as an @知光 reply.
+     * This allowlist is the code-level guarantee that cannot be misconfigured:
+     * only agents designed for post Q&A may speak in a comment thread.</p>
+     */
+    private static final java.util.Set<String> ALLOWED_ANSWER_AGENTS =
+            java.util.Set.of("zhiguang-post-answerer");
+
     private final AgentProperties props;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient http = HttpClient.newBuilder()
@@ -70,6 +83,13 @@ public class AgentOsClient {
     public String ask(String sessionId, long userId, String message) {
         if (!isConfigured()) {
             throw new IllegalStateException("AgentOS 尚未配置（agent.agentos-base-url / agent.agentos-agent-id）");
+        }
+        String configured = props.getAgentosAgentId();
+        if (!ALLOWED_ANSWER_AGENTS.contains(configured)) {
+            // Fail before spending a model call: an @知光 comment must never be
+            // answered by the resume workflow, the SQL analyst or a manager.
+            throw new IllegalStateException("配置的 agent 不允许回答帖子评论: " + configured
+                    + "（允许: " + ALLOWED_ANSWER_AGENTS + "）");
         }
 
         String url = props.getAgentosBaseUrl().replaceAll("/+$", "")
@@ -125,9 +145,26 @@ public class AgentOsClient {
      * HTTP 200 with the failure text in {@code content}, so the status must be
      * checked explicitly — otherwise an upstream model outage would be posted
      * as if it were a real answer.</p>
+     *
+     * <p>The returned {@code agent_id} is also verified against the id we asked
+     * for, and that id must be on {@link #ALLOWED_ANSWER_AGENTS}. This is the
+     * guard against misconfiguration: if {@code agent.agentos-agent-id} were
+     * ever pointed at a different agent, its output would otherwise be posted
+     * as an @知光 reply. The caller must be able to trust that the text it
+     * writes back came from the post-answering agent and nothing else.</p>
      */
     private String extractReply(String responseBody) throws java.io.IOException {
         JsonNode root = objectMapper.readTree(responseBody);
+        String answeredBy = root.path("agent_id").asText("");
+        String expected = props.getAgentosAgentId();
+        if (!answeredBy.isBlank() && !answeredBy.equals(expected)) {
+            throw new IllegalStateException(
+                    "AgentOS 返回的 agent 不符：期望 " + expected + "，实际 " + answeredBy);
+        }
+        if (!answeredBy.isBlank() && !ALLOWED_ANSWER_AGENTS.contains(answeredBy)) {
+            throw new IllegalStateException(
+                    "AgentOS 返回了非问答 agent 的回复: " + answeredBy + "，拒绝写入评论");
+        }
         String status = root.path("status").asText("");
         String content = root.path("content").asText("");
         if (STATUS_ERROR.equalsIgnoreCase(status)) {
