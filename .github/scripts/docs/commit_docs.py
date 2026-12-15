@@ -62,6 +62,9 @@ def allowed(repo_path):
         or repo_path.startswith("zhiguang_be/docs/")
         # 前端契约快照也是流水线产物（禁止手改），Docs 任务需要提交它
         or repo_path == "zhiguang_fe/public/openapi.json"
+        # 前端类型同样由 spec 派生（禁止手改）。spec 与类型必须出自同一次提交，
+        # 否则 main 会带着「类型过期」的脏状态，挡住下一个正常 push。
+        or repo_path == "zhiguang_fe/src/types/generated/openapi.d.ts"
     )
 
 

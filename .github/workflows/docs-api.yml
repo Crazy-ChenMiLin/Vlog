@@ -64,13 +64,30 @@ jobs:
       - name: Render markdown
         run: python3 /tmp/docs-scripts/gen_api_docs.py /tmp/openapi.json /tmp/api-docs.md
 
+      # 契约变了就必须同步前端类型。这个 bot 提交带 [skip ci]，流水线不会复核它；
+      # 如果只提交 spec 不提交 openapi.d.ts，「spec 与类型不一致」的脏状态会直接
+      # 进 main，下一个正常 push 会被契约检查拦住（2026-12-16 实际发生，挡了一次
+      # 与契约无关的发布）。所以类型生成失败就中止本次提交——文档晚一天没关系，
+      # 脏契约不能进 main。版本与 test/contract/package.json 保持一致。
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Generate FE types
+        env:
+          # runner 在国内，走镜像源取包；版本已固定，镜像内容与官方一致
+          npm_config_registry: https://registry.npmmirror.com
+        run: |
+          npx --yes openapi-typescript@7.13.0 /tmp/openapi.json -o /tmp/openapi.d.ts
+          test -s /tmp/openapi.d.ts || { echo "::error::前端类型生成失败，中止提交"; exit 1; }
+
       - name: Commit docs via API
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DOCS_FILES: >-
             zhiguang_be/docs/API interface/openapi.json=/tmp/openapi.json,
             zhiguang_be/docs/API interface/自动生成_API接口总览.md=/tmp/api-docs.md,
-            zhiguang_fe/public/openapi.json=/tmp/openapi.json
+            zhiguang_fe/public/openapi.json=/tmp/openapi.json,
+            zhiguang_fe/src/types/generated/openapi.d.ts=/tmp/openapi.d.ts
         run: python3 /tmp/docs-scripts/commit_docs.py
 
       # 契约驱动的集成测试（放在提交文档之后：失败不丢当天的契约快照）
