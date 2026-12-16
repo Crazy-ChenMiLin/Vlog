@@ -1,0 +1,86 @@
+name: Contract / API · 契约模糊测试（Schemathesis）
+
+# 独立于部署主流水线：避免每次 push 被 10 分钟的模糊测试占住 deploy-zhiguang-main 并发锁。
+on:
+  schedule:
+    - cron: "0 20 * * *"   # 每日 UTC 20:00（北京时间 04:00）
+  workflow_dispatch:
+
+concurrency:
+  group: contract-fuzz
+  cancel-in-progress: true
+
+jobs:
+  api-fuzz:
+    name: Contract / API · 契约模糊测试（Schemathesis）
+    runs-on: self-hosted
+    timeout-minutes: 20
+    continue-on-error: true
+
+    steps:
+      - name: Pick git mirror
+        run: |
+          REPO="${GIT_MIRROR_REPO:-Crazy-ChenMiLin/Vlog}"
+          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-15}"
+          git config --global http.version HTTP/1.1
+          CANDIDATES=(
+            ""
+            "https://ghfast.top/https://github.com/"
+            "https://gh-proxy.com/https://github.com/"
+            "https://github.moeyy.xyz/https://github.com/"
+            "https://v4.gh-proxy.org/https://github.com/"
+          )
+
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          for m in "${CANDIDATES[@]}"; do
+            [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
+          done
+
+          for m in "${CANDIDATES[@]}"; do
+            label="${m:-直连}"
+            target="${m}${REPO}.git"
+            if [[ -z "$m" ]]; then
+              target="https://github.com/${REPO}.git"
+            fi
+            if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
+              if [[ -z "$m" ]]; then
+                echo "使用直连 github.com（ls-remote ${PROBE_TIMEOUT}s 内成功）"
+                exit 0
+              fi
+              git config --global "url.${m}.insteadOf" https://github.com/
+              echo "使用镜像：$m（ls-remote ${PROBE_TIMEOUT}s 内成功）"
+              exit 0
+            fi
+            echo "不可用：$label（ls-remote ${PROBE_TIMEOUT}s 内未成功）"
+          done
+          echo "::warning::没有可用的 GitHub 访问路径，将直连重试；失败时请检查 runner 出网"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          clean: false
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Schemathesis
+        run: python -m pip install --quiet "schemathesis==4.35.3"
+
+      - name: Run contract fuzz (read-only endpoints only)
+        env:
+          FUZZ_BASE_URL: ${{ vars.BENCHMARK_BASE_URL || 'http://127.0.0.1:18080' }}
+          FUZZ_MAX_TIME: "600"
+        run: bash test/contract/fuzz.sh --strict
+
+      - name: Upload fuzz report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-fuzz-report
+          path: .tmp/api-fuzz
+          retention-days: 14
+          if-no-files-found: ignore

@@ -14,6 +14,7 @@ on:
       - '.github/workflows/docs-api.yml'
       - '.github/scripts/**'
       - '.github/workflows/ops-diag-feedback.yml'
+      - '.github/workflows/contract-fuzz.yml'
   workflow_dispatch:
 
 concurrency:
@@ -21,8 +22,72 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  changes:
+    name: Detect changed scopes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      e2e: ${{ steps.filter.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          backend=false
+          frontend=false
+          e2e=false
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            backend=true
+            frontend=true
+            e2e=true
+          else
+            BEFORE="${{ github.event.before }}"
+            if [ -z "$BEFORE" ] || [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+              backend=true
+              frontend=true
+              e2e=true
+            else
+              CHANGED="$(git diff --name-only "$BEFORE" "$GITHUB_SHA")"
+              echo "Changed files:"
+              printf '%s\n' "$CHANGED"
+
+              if printf '%s\n' "$CHANGED" | grep -Eq '^\.github/workflows/cd-deploy\.yml$|^zhiguang_be/scripts/(deploy|ci)/|^test/pipeline_test/'; then
+                backend=true
+                frontend=true
+                e2e=true
+              else
+                if printf '%s\n' "$CHANGED" | grep -Eq '^zhiguang_be/|^test/[^/]+/backend/|^test/contract/'; then
+                  if printf '%s\n' "$CHANGED" | grep -Evq '^zhiguang_be/docs/.*\.(png|jpg|md)$|^zhiguang_be/scripts/(AUTO_Benchwork|rag-eval)/'; then
+                    backend=true
+                  fi
+                fi
+                if printf '%s\n' "$CHANGED" | grep -Eq '^zhiguang_fe/'; then
+                  if printf '%s\n' "$CHANGED" | grep -Evq '^zhiguang_fe/docs/'; then
+                    frontend=true
+                  fi
+                fi
+                if [ "$backend" = "true" ] || [ "$frontend" = "true" ]; then
+                  e2e=true
+                fi
+              fi
+            fi
+          fi
+
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+          echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
+          echo "Detected scopes: backend=$backend frontend=$frontend e2e=$e2e"
+
   ci-backend:
     name: CI / Backend · 单元测试
+    needs: [changes]
+    if: needs.changes.outputs.backend == 'true'
     # 单元测试不依赖内网：交给 GitHub 托管 Runner，不占用服务器
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -44,6 +109,8 @@ jobs:
 
   ci-frontend:
     name: CI / Frontend · 类型检查与构建单测
+    needs: [changes]
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -57,7 +124,7 @@ jobs:
         working-directory: zhiguang_fe
         shell: bash
         run: |
-          npm ci
+          npm ci --prefer-offline --no-audit --no-fund
           set +e
           npm run lint; LINT=$?
           npm run build; BUILD=$?
@@ -69,12 +136,18 @@ jobs:
           fi
       - name: Check frontend GEO/SEO dist artifacts
         run: bash zhiguang_be/scripts/ci/check-frontend-geo-dist.sh zhiguang_fe/dist
+      - name: Upload frontend dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhiguang-fe-dist
+          path: zhiguang_fe/dist
+          retention-days: 1
 
   # ══ 静态契约检查（Spectral / 路由对齐 / 生成类型 / 破坏性变更）══
-  # 纯静态、不启服务，约 1~2 分钟；失败则阻断后续 pipeline 与部署。
-  # 细则见 test/contract/README.md
   contract-static:
     name: Contract · 静态契约检查（规范/路由/类型/破坏性）
+    needs: [changes]
+    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -90,20 +163,39 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Cache contract node_modules
+        id: cache-contract-npm
+        uses: actions/cache@v4
+        with:
+          path: test/contract/node_modules
+          key: contract-npm-${{ hashFiles('test/contract/package-lock.json') }}
+
       - name: Install contract tooling
+        if: steps.cache-contract-npm.outputs.cache-hit != 'true'
         working-directory: test/contract
         run: npm ci --no-audit --no-fund
+
+      - name: Cache oasdiff binary
+        id: cache-oasdiff
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/bin/oasdiff
+          key: oasdiff-1.43.0-linux-amd64
 
       # 官方 oasdiff（Go 二进制）：比内置精简比较器覆盖更全
       - name: Install oasdiff
         run: |
           set -e
-          VERSION=1.43.0
-          curl -fsSL -o /tmp/oasdiff.tgz \
-            "https://github.com/oasdiff/oasdiff/releases/download/v${VERSION}/oasdiff_${VERSION}_linux_amd64.tar.gz"
-          tar -xzf /tmp/oasdiff.tgz -C /tmp oasdiff
-          sudo install -m 0755 /tmp/oasdiff /usr/local/bin/oasdiff
-          oasdiff --version
+          mkdir -p "$HOME/.local/bin"
+          if [ ! -x "$HOME/.local/bin/oasdiff" ]; then
+            VERSION=1.43.0
+            curl -fsSL -o /tmp/oasdiff.tgz \
+              "https://github.com/oasdiff/oasdiff/releases/download/v${VERSION}/oasdiff_${VERSION}_linux_amd64.tar.gz"
+            tar -xzf /tmp/oasdiff.tgz -C /tmp oasdiff
+            install -m 0755 /tmp/oasdiff "$HOME/.local/bin/oasdiff"
+          fi
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/oasdiff" --version
 
       # 主分支 push：baseline 用上一个提交；手动触发同样适用
       - name: 静态契约四项
@@ -114,30 +206,14 @@ jobs:
             exit 1
           }
 
-  # ══ 动态契约检查（待接入：真发请求 / CORS 预检 / 鉴权与参数校验负例）══
-  # 与上面的静态检查互补：静态管「文档与代码是否一致」，动态管「接口是否真的能用」。
-  # 必须用 self-hosted runner——它要访问内网后端（100.83.242.114:18080），
-  # GitHub 托管 Runner 到不了内网/Tailscale。复用 zhiguang_be/scripts/ci/api_smoke.py。
-  # 接入时取消下面注释，并把 pipeline-backend 的 needs 补上 contract-dynamic。
-  #
-  # contract-dynamic:
-  #   name: Contract · 动态契约检查（运行时接口 + CORS 预检）
-  #   runs-on: self-hosted
-  #   needs: [contract-static]
-  #   timeout-minutes: 15
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - name: 运行时契约冒烟（路由 / CORS 预检 / 负例）
-  #       run: |
-  #         python3 zhiguang_be/scripts/ci/api_smoke.py \
-  #           --base "${BACKEND_BASE_URL:-http://127.0.0.1:18080}" \
-  #           --spec "zhiguang_be/docs/API interface/openapi.json" \
-  #           --cors-origin "${SMOKE_CORS_ORIGINS:-https://web.chenmilin.xyz,http://localhost:5173}" \
-  #           --negative --fail-on route,cors,neg
-
   pipeline-backend:
     name: Pipeline / Backend · 交易全链路 (zhiguang_auth_test)
-    needs: [ci-backend, ci-frontend, contract-static]
+    needs: [changes, ci-backend, contract-static]
+    if: >-
+      always() &&
+      needs.changes.outputs.backend == 'true' &&
+      needs.ci-backend.result == 'success' &&
+      (needs.contract-static.result == 'success' || needs.contract-static.result == 'skipped')
     runs-on: self-hosted
     timeout-minutes: 20
 
@@ -149,35 +225,19 @@ jobs:
           echo "$SUDO_PASSWORD" | sudo -S chown -R "$(id -u):$(id -g)" "${RUNNER_WORKSPACE:-$GITHUB_WORKSPACE/..}" || true
 
       - name: Pick git mirror
-        # 这一步必须在 checkout 之前：它决定 checkout 走哪条路径，所以不能依赖
-        # 仓库里的文件，所以逻辑内联在这里而不是调用脚本。
+        # 这一步必须在 checkout 之前：它决定 checkout 走哪条路径，不能调用仓库里的脚本。
         run: |
-          # 选一个能真正完成 git 握手的 GitHub 访问方式，并写进 git 的 insteadOf。
-          #
-          # 为什么不用 curl 探测：上一版用 `curl -fsS -m 8 .../info/refs` 判断镜像可用，
-          # 镜像回 200 就算通过。但 curl 拿到的只是一个 HTTP 响应，git 之后还要走
-          # 多轮 smart-HTTP 交互，实测 ghfast.top 探测通过、git fetch 却卡 129 秒超时，
-          # 最终把 AI 审批和部署一起拖死。
-          #
-          # 这里的判定标准是「git ls-remote 在限时内成功」，也就是真正要用的那条路径。
-          # 顺序上先试直连：服务器到 github.com 本来就是通的，代理只是历史遗留的加速手段，
-          # 现在反而更容易挂。
-
           REPO="${GIT_MIRROR_REPO:-Crazy-ChenMiLin/Vlog}"
-          # 探测窗口要留够：实测国内出口到 github.com 直连会拖到 2 分钟才超时，20 秒窗口
-          # 会把「慢但能用」误判成「不可用」，随后 fallback 到一条更差的路径。
-          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-60}"
-
-          # 直连放在第一位。镜像只在直连确实不通时才考虑。
+          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-15}"
+          git config --global http.version HTTP/1.1
           CANDIDATES=(
-            ""                                            # 直连
+            ""
             "https://ghfast.top/https://github.com/"
             "https://gh-proxy.com/https://github.com/"
             "https://github.moeyy.xyz/https://github.com/"
             "https://v4.gh-proxy.org/https://github.com/"
           )
 
-          # 每次运行先清掉旧规则，避免上一次的残留影响这次判断。
           git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
           for m in "${CANDIDATES[@]}"; do
             [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
@@ -189,9 +249,6 @@ jobs:
             if [[ -z "$m" ]]; then
               target="https://github.com/${REPO}.git"
             fi
-
-            # ls-remote 只做 ref 发现；真正的 checkout 还要传 objects。两者都过才算可用，
-            # 否则会出现「探测通过、fetch 卡死」的老问题。
             if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
               if [[ -z "$m" ]]; then
                 echo "使用直连 github.com（ls-remote ${PROBE_TIMEOUT}s 内成功）"
@@ -201,17 +258,13 @@ jobs:
               echo "使用镜像：$m（ls-remote ${PROBE_TIMEOUT}s 内成功）"
               exit 0
             fi
-
             echo "不可用：$label（ls-remote ${PROBE_TIMEOUT}s 内未成功）"
           done
-
-          # 全部失败时什么都不设，让 checkout 直接报出真实错误，而不是被一条
-          # 指向死代理的 insteadOf 掩盖成超时。
           echo "::warning::没有可用的 GitHub 访问路径，将直连重试；失败时请检查 runner 出网"
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
           clean: false
           fetch-depth: 1
           persist-credentials: false
@@ -256,9 +309,15 @@ jobs:
 
   pipeline-e2e:
     name: Pipeline / E2E · 双角色交易全链路 (Playwright)
-    needs: [ci-frontend, pipeline-backend]
+    needs: [changes, ci-frontend, contract-static, pipeline-backend]
+    if: >-
+      always() &&
+      needs.changes.outputs.e2e == 'true' &&
+      (needs.ci-frontend.result == 'success' || needs.ci-frontend.result == 'skipped') &&
+      (needs.contract-static.result == 'success' || needs.contract-static.result == 'skipped') &&
+      (needs.pipeline-backend.result == 'success' || needs.pipeline-backend.result == 'skipped')
     runs-on: self-hosted
-    timeout-minutes: 20
+    timeout-minutes: 15
 
     steps:
       - name: Fix workspace ownership
@@ -268,35 +327,18 @@ jobs:
           echo "$SUDO_PASSWORD" | sudo -S chown -R "$(id -u):$(id -g)" "${RUNNER_WORKSPACE:-$GITHUB_WORKSPACE/..}" || true
 
       - name: Pick git mirror
-        # 这一步必须在 checkout 之前：它决定 checkout 走哪条路径，所以不能依赖
-        # 仓库里的文件，所以逻辑内联在这里而不是调用脚本。
         run: |
-          # 选一个能真正完成 git 握手的 GitHub 访问方式，并写进 git 的 insteadOf。
-          #
-          # 为什么不用 curl 探测：上一版用 `curl -fsS -m 8 .../info/refs` 判断镜像可用，
-          # 镜像回 200 就算通过。但 curl 拿到的只是一个 HTTP 响应，git 之后还要走
-          # 多轮 smart-HTTP 交互，实测 ghfast.top 探测通过、git fetch 却卡 129 秒超时，
-          # 最终把 AI 审批和部署一起拖死。
-          #
-          # 这里的判定标准是「git ls-remote 在限时内成功」，也就是真正要用的那条路径。
-          # 顺序上先试直连：服务器到 github.com 本来就是通的，代理只是历史遗留的加速手段，
-          # 现在反而更容易挂。
-
           REPO="${GIT_MIRROR_REPO:-Crazy-ChenMiLin/Vlog}"
-          # 探测窗口要留够：实测国内出口到 github.com 直连会拖到 2 分钟才超时，20 秒窗口
-          # 会把「慢但能用」误判成「不可用」，随后 fallback 到一条更差的路径。
-          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-60}"
-
-          # 直连放在第一位。镜像只在直连确实不通时才考虑。
+          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-15}"
+          git config --global http.version HTTP/1.1
           CANDIDATES=(
-            ""                                            # 直连
+            ""
             "https://ghfast.top/https://github.com/"
             "https://gh-proxy.com/https://github.com/"
             "https://github.moeyy.xyz/https://github.com/"
             "https://v4.gh-proxy.org/https://github.com/"
           )
 
-          # 每次运行先清掉旧规则，避免上一次的残留影响这次判断。
           git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
           for m in "${CANDIDATES[@]}"; do
             [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
@@ -308,9 +350,6 @@ jobs:
             if [[ -z "$m" ]]; then
               target="https://github.com/${REPO}.git"
             fi
-
-            # ls-remote 只做 ref 发现；真正的 checkout 还要传 objects。两者都过才算可用，
-            # 否则会出现「探测通过、fetch 卡死」的老问题。
             if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
               if [[ -z "$m" ]]; then
                 echo "使用直连 github.com（ls-remote ${PROBE_TIMEOUT}s 内成功）"
@@ -320,17 +359,13 @@ jobs:
               echo "使用镜像：$m（ls-remote ${PROBE_TIMEOUT}s 内成功）"
               exit 0
             fi
-
             echo "不可用：$label（ls-remote ${PROBE_TIMEOUT}s 内未成功）"
           done
-
-          # 全部失败时什么都不设，让 checkout 直接报出真实错误，而不是被一条
-          # 指向死代理的 insteadOf 掩盖成超时。
           echo "::warning::没有可用的 GitHub 访问路径，将直连重试；失败时请检查 runner 出网"
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
           clean: false
           fetch-depth: 1
           persist-credentials: false
@@ -343,11 +378,39 @@ jobs:
         timeout-minutes: 5
         run: bash zhiguang_be/scripts/deploy/setup-frontend-node.sh
 
-      - name: Build frontend preview bundle
+      - name: Ensure frontend preview deps are ready
         working-directory: zhiguang_fe
         run: |
-          npm install --prefer-offline --no-audit --no-fund
-          npm run build
+          LOCK_TREE="$(git rev-parse HEAD:zhiguang_fe/package-lock.json 2>/dev/null || echo none)"
+          if [ ! -x node_modules/.bin/vite ] || [ "$(cat node_modules/.lock-tree 2>/dev/null || true)" != "$LOCK_TREE" ]; then
+            npm install --prefer-offline --no-audit --no-fund
+            printf '%s\n' "$LOCK_TREE" > node_modules/.lock-tree
+          else
+            echo "Reuse cached zhiguang_fe/node_modules"
+          fi
+
+      - name: Clear stale frontend dist before artifact download
+        if: needs.changes.outputs.frontend == 'true'
+        run: rm -rf zhiguang_fe/dist
+
+      - name: Download frontend dist artifact
+        if: needs.changes.outputs.frontend == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: zhiguang-fe-dist
+          path: zhiguang_fe/dist
+
+      - name: Build frontend preview bundle if frontend job skipped
+        if: needs.changes.outputs.frontend != 'true'
+        working-directory: zhiguang_fe
+        run: |
+          FE_TREE="$(git rev-parse HEAD:zhiguang_fe 2>/dev/null || echo none)"
+          if [ ! -f dist/index.html ] || [ "$(cat dist/.fe-tree 2>/dev/null || true)" != "$FE_TREE" ]; then
+            npm run build
+            printf '%s\n' "$FE_TREE" > dist/.fe-tree
+          else
+            echo "Reuse cached zhiguang_fe/dist"
+          fi
 
       - name: Ensure Playwright image is cached
         env:
@@ -403,40 +466,29 @@ jobs:
 
   ai-gate:
     name: Gate / AI 审批（拒绝则阻止上线）
-    needs: [ci-frontend]
+    needs: [changes, ci-backend, ci-frontend, contract-static]
+    if: >-
+      always() &&
+      (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true') &&
+      (needs.ci-backend.result == 'success' || needs.ci-backend.result == 'skipped') &&
+      (needs.ci-frontend.result == 'success' || needs.ci-frontend.result == 'skipped') &&
+      (needs.contract-static.result == 'success' || needs.contract-static.result == 'skipped')
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
       - name: Pick git mirror
-        # 这一步必须在 checkout 之前：它决定 checkout 走哪条路径，所以不能依赖
-        # 仓库里的文件，所以逻辑内联在这里而不是调用脚本。
         run: |
-          # 选一个能真正完成 git 握手的 GitHub 访问方式，并写进 git 的 insteadOf。
-          #
-          # 为什么不用 curl 探测：上一版用 `curl -fsS -m 8 .../info/refs` 判断镜像可用，
-          # 镜像回 200 就算通过。但 curl 拿到的只是一个 HTTP 响应，git 之后还要走
-          # 多轮 smart-HTTP 交互，实测 ghfast.top 探测通过、git fetch 却卡 129 秒超时，
-          # 最终把 AI 审批和部署一起拖死。
-          #
-          # 这里的判定标准是「git ls-remote 在限时内成功」，也就是真正要用的那条路径。
-          # 顺序上先试直连：服务器到 github.com 本来就是通的，代理只是历史遗留的加速手段，
-          # 现在反而更容易挂。
-
           REPO="${GIT_MIRROR_REPO:-Crazy-ChenMiLin/Vlog}"
-          # 探测窗口要留够：实测国内出口到 github.com 直连会拖到 2 分钟才超时，20 秒窗口
-          # 会把「慢但能用」误判成「不可用」，随后 fallback 到一条更差的路径。
-          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-60}"
-
-          # 直连放在第一位。镜像只在直连确实不通时才考虑。
+          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-15}"
+          git config --global http.version HTTP/1.1
           CANDIDATES=(
-            ""                                            # 直连
+            ""
             "https://ghfast.top/https://github.com/"
             "https://gh-proxy.com/https://github.com/"
             "https://github.moeyy.xyz/https://github.com/"
             "https://v4.gh-proxy.org/https://github.com/"
           )
 
-          # 每次运行先清掉旧规则，避免上一次的残留影响这次判断。
           git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
           for m in "${CANDIDATES[@]}"; do
             [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
@@ -448,9 +500,6 @@ jobs:
             if [[ -z "$m" ]]; then
               target="https://github.com/${REPO}.git"
             fi
-
-            # ls-remote 只做 ref 发现；真正的 checkout 还要传 objects。两者都过才算可用，
-            # 否则会出现「探测通过、fetch 卡死」的老问题。
             if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
               if [[ -z "$m" ]]; then
                 echo "使用直连 github.com（ls-remote ${PROBE_TIMEOUT}s 内成功）"
@@ -460,17 +509,13 @@ jobs:
               echo "使用镜像：$m（ls-remote ${PROBE_TIMEOUT}s 内成功）"
               exit 0
             fi
-
             echo "不可用：$label（ls-remote ${PROBE_TIMEOUT}s 内未成功）"
           done
-
-          # 全部失败时什么都不设，让 checkout 直接报出真实错误，而不是被一条
-          # 指向死代理的 insteadOf 掩盖成超时。
           echo "::warning::没有可用的 GitHub 访问路径，将直连重试；失败时请检查 runner 出网"
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
           clean: false
           fetch-depth: 2
           fetch-tags: false
@@ -493,43 +538,36 @@ jobs:
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: node .github/scripts/ai/ai-gate.mjs
 
-  cd-backend:
-    name: CD / Backend · 容器发布
-    needs: [pipeline-backend, pipeline-e2e, ai-gate]
+  cd-release:
+    name: CD / Release · 发布与线上巡检
+    needs: [changes, ci-backend, ci-frontend, contract-static, pipeline-backend, pipeline-e2e, ai-gate]
+    if: >-
+      always() &&
+      !cancelled() &&
+      (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true') &&
+      (needs.ci-backend.result == 'success' || needs.ci-backend.result == 'skipped') &&
+      (needs.ci-frontend.result == 'success' || needs.ci-frontend.result == 'skipped') &&
+      (needs.contract-static.result == 'success' || needs.contract-static.result == 'skipped') &&
+      (needs.pipeline-backend.result == 'success' || needs.pipeline-backend.result == 'skipped') &&
+      (needs.pipeline-e2e.result == 'success' || needs.pipeline-e2e.result == 'skipped') &&
+      (needs.ai-gate.result == 'success' || needs.ai-gate.result == 'skipped')
     runs-on: self-hosted
-    timeout-minutes: 20
+    timeout-minutes: 25
 
     steps:
       - name: Pick git mirror
-        # 这一步必须在 checkout 之前：它决定 checkout 走哪条路径，所以不能依赖
-        # 仓库里的文件，所以逻辑内联在这里而不是调用脚本。
         run: |
-          # 选一个能真正完成 git 握手的 GitHub 访问方式，并写进 git 的 insteadOf。
-          #
-          # 为什么不用 curl 探测：上一版用 `curl -fsS -m 8 .../info/refs` 判断镜像可用，
-          # 镜像回 200 就算通过。但 curl 拿到的只是一个 HTTP 响应，git 之后还要走
-          # 多轮 smart-HTTP 交互，实测 ghfast.top 探测通过、git fetch 却卡 129 秒超时，
-          # 最终把 AI 审批和部署一起拖死。
-          #
-          # 这里的判定标准是「git ls-remote 在限时内成功」，也就是真正要用的那条路径。
-          # 顺序上先试直连：服务器到 github.com 本来就是通的，代理只是历史遗留的加速手段，
-          # 现在反而更容易挂。
-
           REPO="${GIT_MIRROR_REPO:-Crazy-ChenMiLin/Vlog}"
-          # 探测窗口要留够：实测国内出口到 github.com 直连会拖到 2 分钟才超时，20 秒窗口
-          # 会把「慢但能用」误判成「不可用」，随后 fallback 到一条更差的路径。
-          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-60}"
-
-          # 直连放在第一位。镜像只在直连确实不通时才考虑。
+          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-15}"
+          git config --global http.version HTTP/1.1
           CANDIDATES=(
-            ""                                            # 直连
+            ""
             "https://ghfast.top/https://github.com/"
             "https://gh-proxy.com/https://github.com/"
             "https://github.moeyy.xyz/https://github.com/"
             "https://v4.gh-proxy.org/https://github.com/"
           )
 
-          # 每次运行先清掉旧规则，避免上一次的残留影响这次判断。
           git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
           for m in "${CANDIDATES[@]}"; do
             [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
@@ -541,9 +579,6 @@ jobs:
             if [[ -z "$m" ]]; then
               target="https://github.com/${REPO}.git"
             fi
-
-            # ls-remote 只做 ref 发现；真正的 checkout 还要传 objects。两者都过才算可用，
-            # 否则会出现「探测通过、fetch 卡死」的老问题。
             if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
               if [[ -z "$m" ]]; then
                 echo "使用直连 github.com（ls-remote ${PROBE_TIMEOUT}s 内成功）"
@@ -553,17 +588,13 @@ jobs:
               echo "使用镜像：$m（ls-remote ${PROBE_TIMEOUT}s 内成功）"
               exit 0
             fi
-
             echo "不可用：$label（ls-remote ${PROBE_TIMEOUT}s 内未成功）"
           done
-
-          # 全部失败时什么都不设，让 checkout 直接报出真实错误，而不是被一条
-          # 指向死代理的 insteadOf 掩盖成超时。
           echo "::warning::没有可用的 GitHub 访问路径，将直连重试；失败时请检查 runner 出网"
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
           clean: false
           fetch-depth: 1
           persist-credentials: false
@@ -573,6 +604,7 @@ jobs:
           GIT_CONFIG_VALUE_0: HTTP/1.1
 
       - name: Deploy backend container on internal server
+        if: needs.changes.outputs.backend == 'true'
         env:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
           NACOS_SERVER_ADDR: ${{ vars.NACOS_SERVER_ADDR || '100.83.242.114:8848' }}
@@ -581,96 +613,19 @@ jobs:
           NACOS_NAMESPACE: zhiguang-prod
         run: bash zhiguang_be/scripts/deploy/internal-backend.sh
 
-  cd-frontend:
-    name: CD / Frontend · 静态发布
-    needs: [pipeline-backend, pipeline-e2e, ai-gate]
-    runs-on: self-hosted
-    timeout-minutes: 15
+      - name: Clear stale frontend dist before artifact download
+        if: needs.changes.outputs.frontend == 'true'
+        run: rm -rf zhiguang_fe/dist
 
-    steps:
-      - name: Pick git mirror
-        # 这一步必须在 checkout 之前：它决定 checkout 走哪条路径，所以不能依赖
-        # 仓库里的文件，所以逻辑内联在这里而不是调用脚本。
-        run: |
-          # 选一个能真正完成 git 握手的 GitHub 访问方式，并写进 git 的 insteadOf。
-          #
-          # 为什么不用 curl 探测：上一版用 `curl -fsS -m 8 .../info/refs` 判断镜像可用，
-          # 镜像回 200 就算通过。但 curl 拿到的只是一个 HTTP 响应，git 之后还要走
-          # 多轮 smart-HTTP 交互，实测 ghfast.top 探测通过、git fetch 却卡 129 秒超时，
-          # 最终把 AI 审批和部署一起拖死。
-          #
-          # 这里的判定标准是「git ls-remote 在限时内成功」，也就是真正要用的那条路径。
-          # 顺序上先试直连：服务器到 github.com 本来就是通的，代理只是历史遗留的加速手段，
-          # 现在反而更容易挂。
-
-          REPO="${GIT_MIRROR_REPO:-Crazy-ChenMiLin/Vlog}"
-          # 探测窗口要留够：实测国内出口到 github.com 直连会拖到 2 分钟才超时，20 秒窗口
-          # 会把「慢但能用」误判成「不可用」，随后 fallback 到一条更差的路径。
-          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-60}"
-
-          # 直连放在第一位。镜像只在直连确实不通时才考虑。
-          CANDIDATES=(
-            ""                                            # 直连
-            "https://ghfast.top/https://github.com/"
-            "https://gh-proxy.com/https://github.com/"
-            "https://github.moeyy.xyz/https://github.com/"
-            "https://v4.gh-proxy.org/https://github.com/"
-          )
-
-          # 每次运行先清掉旧规则，避免上一次的残留影响这次判断。
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in "${CANDIDATES[@]}"; do
-            [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
-          done
-
-          for m in "${CANDIDATES[@]}"; do
-            label="${m:-直连}"
-            target="${m}${REPO}.git"
-            if [[ -z "$m" ]]; then
-              target="https://github.com/${REPO}.git"
-            fi
-
-            # ls-remote 只做 ref 发现；真正的 checkout 还要传 objects。两者都过才算可用，
-            # 否则会出现「探测通过、fetch 卡死」的老问题。
-            if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
-              if [[ -z "$m" ]]; then
-                echo "使用直连 github.com（ls-remote ${PROBE_TIMEOUT}s 内成功）"
-                exit 0
-              fi
-              git config --global "url.${m}.insteadOf" https://github.com/
-              echo "使用镜像：$m（ls-remote ${PROBE_TIMEOUT}s 内成功）"
-              exit 0
-            fi
-
-            echo "不可用：$label（ls-remote ${PROBE_TIMEOUT}s 内未成功）"
-          done
-
-          # 全部失败时什么都不设，让 checkout 直接报出真实错误，而不是被一条
-          # 指向死代理的 insteadOf 掩盖成超时。
-          echo "::warning::没有可用的 GitHub 访问路径，将直连重试；失败时请检查 runner 出网"
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Download frontend dist artifact
+        if: needs.changes.outputs.frontend == 'true'
+        uses: actions/download-artifact@v4
         with:
-          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
-          clean: false
-          fetch-depth: 1
-          persist-credentials: false
-        env:
-          GIT_CONFIG_COUNT: 1
-          GIT_CONFIG_KEY_0: http.version
-          GIT_CONFIG_VALUE_0: HTTP/1.1
-
-      - name: Set up Node
-        timeout-minutes: 5
-        run: bash zhiguang_be/scripts/deploy/setup-frontend-node.sh
-
-      - name: Build frontend
-        working-directory: zhiguang_fe
-        run: |
-          npm install --prefer-offline --no-audit --no-fund
-          npm run build
+          name: zhiguang-fe-dist
+          path: zhiguang_fe/dist
 
       - name: Deploy frontend to cloud gateway
+        if: needs.changes.outputs.frontend == 'true'
         env:
           CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
           CLOUD_USER: ${{ secrets.CLOUD_USER }}
@@ -679,85 +634,6 @@ jobs:
           CLOUD_SITE_DOMAIN: ${{ vars.CLOUD_SITE_DOMAIN || 'web.chenmilin.xyz' }}
           CLOUD_WEB_ROOT: /opt/1panel/www/sites/zhiguang-web/index
         run: bash zhiguang_be/scripts/deploy/cloud-frontend.sh zhiguang_fe/dist
-
-  cd-verify:
-    name: CD / Verify · 线上巡检
-    needs: [cd-backend, cd-frontend]
-    runs-on: self-hosted
-    timeout-minutes: 15
-
-    steps:
-      - name: Pick git mirror
-        # 这一步必须在 checkout 之前：它决定 checkout 走哪条路径，所以不能依赖
-        # 仓库里的文件，所以逻辑内联在这里而不是调用脚本。
-        run: |
-          # 选一个能真正完成 git 握手的 GitHub 访问方式，并写进 git 的 insteadOf。
-          #
-          # 为什么不用 curl 探测：上一版用 `curl -fsS -m 8 .../info/refs` 判断镜像可用，
-          # 镜像回 200 就算通过。但 curl 拿到的只是一个 HTTP 响应，git 之后还要走
-          # 多轮 smart-HTTP 交互，实测 ghfast.top 探测通过、git fetch 却卡 129 秒超时，
-          # 最终把 AI 审批和部署一起拖死。
-          #
-          # 这里的判定标准是「git ls-remote 在限时内成功」，也就是真正要用的那条路径。
-          # 顺序上先试直连：服务器到 github.com 本来就是通的，代理只是历史遗留的加速手段，
-          # 现在反而更容易挂。
-
-          REPO="${GIT_MIRROR_REPO:-Crazy-ChenMiLin/Vlog}"
-          # 探测窗口要留够：实测国内出口到 github.com 直连会拖到 2 分钟才超时，20 秒窗口
-          # 会把「慢但能用」误判成「不可用」，随后 fallback 到一条更差的路径。
-          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-60}"
-
-          # 直连放在第一位。镜像只在直连确实不通时才考虑。
-          CANDIDATES=(
-            ""                                            # 直连
-            "https://ghfast.top/https://github.com/"
-            "https://gh-proxy.com/https://github.com/"
-            "https://github.moeyy.xyz/https://github.com/"
-            "https://v4.gh-proxy.org/https://github.com/"
-          )
-
-          # 每次运行先清掉旧规则，避免上一次的残留影响这次判断。
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in "${CANDIDATES[@]}"; do
-            [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
-          done
-
-          for m in "${CANDIDATES[@]}"; do
-            label="${m:-直连}"
-            target="${m}${REPO}.git"
-            if [[ -z "$m" ]]; then
-              target="https://github.com/${REPO}.git"
-            fi
-
-            # ls-remote 只做 ref 发现；真正的 checkout 还要传 objects。两者都过才算可用，
-            # 否则会出现「探测通过、fetch 卡死」的老问题。
-            if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
-              if [[ -z "$m" ]]; then
-                echo "使用直连 github.com（ls-remote ${PROBE_TIMEOUT}s 内成功）"
-                exit 0
-              fi
-              git config --global "url.${m}.insteadOf" https://github.com/
-              echo "使用镜像：$m（ls-remote ${PROBE_TIMEOUT}s 内成功）"
-              exit 0
-            fi
-
-            echo "不可用：$label（ls-remote ${PROBE_TIMEOUT}s 内未成功）"
-          done
-
-          # 全部失败时什么都不设，让 checkout 直接报出真实错误，而不是被一条
-          # 指向死代理的 insteadOf 掩盖成超时。
-          echo "::warning::没有可用的 GitHub 访问路径，将直连重试；失败时请检查 runner 出网"
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
-          clean: false
-          fetch-depth: 1
-          persist-credentials: false
-        env:
-          GIT_CONFIG_COUNT: 1
-          GIT_CONFIG_KEY_0: http.version
-          GIT_CONFIG_VALUE_0: HTTP/1.1
 
       - name: Post-deploy GEO/SEO smoke check & IndexNow ping
         env:
@@ -792,273 +668,3 @@ jobs:
             -e NODE_PATH=/pw-node/node_modules \
             mcr.microsoft.com/playwright:v1.49.1-jammy \
             bash -lc '[ -d /pw-node/node_modules/playwright ] || npm --prefix /pw-node install --no-save --registry=https://registry.npmmirror.com playwright@1.49.1; node /check.cjs'
-
-  # ══ 契约模糊测试（Schemathesis）：发布后拿真实接口做边界值探测 ══════════════
-  # 放在 CD / Verify 之后：测的是「刚发布的这个 build」，不是上一版。
-  # 只测公开、只读的 GET 接口，白名单见 test/contract/fuzz.sh（不碰下单 / 反馈建 issue / RAG 流）。
-  # 观察期先不阻断：稳定 2~4 周、噪声清零后，删掉 continue-on-error 这行即变成门禁。
-  api-fuzz:
-    name: Contract / API · 契约模糊测试（Schemathesis）
-    needs: [cd-verify]
-    runs-on: self-hosted
-    timeout-minutes: 20
-    continue-on-error: true
-
-    steps:
-      - name: Pick git mirror
-        # 这一步必须在 checkout 之前：它决定 checkout 走哪条路径，所以不能依赖
-        # 仓库里的文件，所以逻辑内联在这里而不是调用脚本。
-        run: |
-          # 选一个能真正完成 git 握手的 GitHub 访问方式，并写进 git 的 insteadOf。
-          #
-          # 为什么不用 curl 探测：上一版用 `curl -fsS -m 8 .../info/refs` 判断镜像可用，
-          # 镜像回 200 就算通过。但 curl 拿到的只是一个 HTTP 响应，git 之后还要走
-          # 多轮 smart-HTTP 交互，实测 ghfast.top 探测通过、git fetch 却卡 129 秒超时，
-          # 最终把 AI 审批和部署一起拖死。
-          #
-          # 这里的判定标准是「git ls-remote 在限时内成功」，也就是真正要用的那条路径。
-          # 顺序上先试直连：服务器到 github.com 本来就是通的，代理只是历史遗留的加速手段，
-          # 现在反而更容易挂。
-
-          REPO="${GIT_MIRROR_REPO:-Crazy-ChenMiLin/Vlog}"
-          # 探测窗口要留够：实测国内出口到 github.com 直连会拖到 2 分钟才超时，20 秒窗口
-          # 会把「慢但能用」误判成「不可用」，随后 fallback 到一条更差的路径。
-          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-60}"
-
-          # 直连放在第一位。镜像只在直连确实不通时才考虑。
-          CANDIDATES=(
-            ""                                            # 直连
-            "https://ghfast.top/https://github.com/"
-            "https://gh-proxy.com/https://github.com/"
-            "https://github.moeyy.xyz/https://github.com/"
-            "https://v4.gh-proxy.org/https://github.com/"
-          )
-
-          # 每次运行先清掉旧规则，避免上一次的残留影响这次判断。
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in "${CANDIDATES[@]}"; do
-            [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
-          done
-
-          for m in "${CANDIDATES[@]}"; do
-            label="${m:-直连}"
-            target="${m}${REPO}.git"
-            if [[ -z "$m" ]]; then
-              target="https://github.com/${REPO}.git"
-            fi
-
-            # ls-remote 只做 ref 发现；真正的 checkout 还要传 objects。两者都过才算可用，
-            # 否则会出现「探测通过、fetch 卡死」的老问题。
-            if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
-              if [[ -z "$m" ]]; then
-                echo "使用直连 github.com（ls-remote ${PROBE_TIMEOUT}s 内成功）"
-                exit 0
-              fi
-              git config --global "url.${m}.insteadOf" https://github.com/
-              echo "使用镜像：$m（ls-remote ${PROBE_TIMEOUT}s 内成功）"
-              exit 0
-            fi
-
-            echo "不可用：$label（ls-remote ${PROBE_TIMEOUT}s 内未成功）"
-          done
-
-          # 全部失败时什么都不设，让 checkout 直接报出真实错误，而不是被一条
-          # 指向死代理的 insteadOf 掩盖成超时。
-          echo "::warning::没有可用的 GitHub 访问路径，将直连重试；失败时请检查 runner 出网"
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
-          clean: false
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install Schemathesis
-        run: python -m pip install --quiet "schemathesis==4.35.3"
-
-      - name: Run contract fuzz (read-only endpoints only)
-        env:
-          FUZZ_BASE_URL: ${{ vars.BENCHMARK_BASE_URL || 'http://127.0.0.1:18080' }}
-          FUZZ_MAX_TIME: "600"
-        run: bash test/contract/fuzz.sh --strict
-
-      - name: Upload fuzz report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: api-fuzz-report
-          path: .tmp/api-fuzz
-          retention-days: 14
-          if-no-files-found: ignore
-
-  cd-benchmark:
-    name: CD / Benchmark · RAG 五场景评测
-    needs: [api-fuzz]
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      contains(github.event.head_commit.message, '[run-bench]')
-    runs-on: self-hosted
-    # 五场景评测偶尔会卡住（实测有一次跑满 15 分钟仍未结束），而 concurrency
-    # 组 deploy-zhiguang-main 是串行的：一个卡住的 benchmark 会把后面所有部署
-    # 堵在队列里。6 小时是 GitHub 的上限，等于没有超时保护，改成 45 分钟——
-    # 正常一轮约 10 分钟，超过 45 分钟必然是挂了，让 job 失败好过堵住发布。
-    timeout-minutes: 45
-
-    steps:
-      - name: Checkout evaluated revision
-        id: checkout
-        uses: actions/checkout@v4
-        with:
-          # 自托管 runner 复用 node_modules / target / 浏览器缓存，避免每次冷启动
-          clean: false
-          fetch-depth: 1
-          persist-credentials: false
-        env:
-          GIT_CONFIG_COUNT: 1
-          GIT_CONFIG_KEY_0: http.version
-          GIT_CONFIG_VALUE_0: HTTP/1.1
-
-      - name: Set up Python
-        id: setup-python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Prepare Benchmark run
-        id: prepare
-        shell: bash
-        run: |
-          run_id="benchmark-${GITHUB_RUN_ID}-${GITHUB_SHA:0:7}"
-          run_dir="${GITHUB_WORKSPACE}/zhiguang_be/target/rag-benchmark/${run_id}"
-          echo "BENCHMARK_RUN_ID=${run_id}" >> "$GITHUB_ENV"
-          echo "BENCHMARK_RUN_DIR=${run_dir}" >> "$GITHUB_ENV"
-
-      - name: Verify deployed backend health
-        shell: bash
-        env:
-          BENCHMARK_BASE_URL: ${{ vars.BENCHMARK_BASE_URL || 'http://127.0.0.1:18080' }}
-        run: |
-          for _ in $(seq 1 20); do
-            if curl -fsS "${BENCHMARK_BASE_URL}/actuator/health" >/dev/null; then
-              exit 0
-            fi
-            sleep 3
-          done
-          echo "Benchmark backend health check failed" >&2
-          exit 1
-
-      - name: Verify Benchmark authentication
-        shell: bash
-        env:
-          BENCHMARK_BASE_URL: ${{ vars.BENCHMARK_BASE_URL || 'http://127.0.0.1:18080' }}
-          BENCHMARK_TOKEN: ${{ secrets.BENCHMARK_TOKEN }}
-        run: |
-          if [[ -z "$BENCHMARK_TOKEN" ]]; then
-            echo "GitHub Secret BENCHMARK_TOKEN is missing" >&2
-            exit 1
-          fi
-
-          status="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' \
-            -H "X-Benchmark-Token: $BENCHMARK_TOKEN" \
-            -H 'Content-Type: application/json' \
-            -d '{}' \
-            "${BENCHMARK_BASE_URL}/api/internal/rag-benchmark/single-case" || true)"
-
-          if [[ "$status" != "400" ]]; then
-            echo "Benchmark authentication preflight failed: expected HTTP 400 after authentication, got ${status:-no response}" >&2
-            echo "HTTP 401 means the credential was rejected; HTTP 503 means the backend credential is not configured." >&2
-            exit 1
-          fi
-
-          echo "Benchmark authentication preflight passed"
-
-      - name: Run all five Benchmark scenarios
-        id: five_scenario
-        continue-on-error: true
-        shell: bash
-        working-directory: zhiguang_be
-        env:
-          BENCHMARK_BASE_URL: ${{ vars.BENCHMARK_BASE_URL || 'http://127.0.0.1:18080' }}
-          BENCHMARK_TOKEN: ${{ secrets.BENCHMARK_TOKEN }}
-          QIANFAN_JUDGE_API_KEY: ${{ secrets.QIANFAN_JUDGE_API_KEY }}
-          BENCHMARK_ES_URL: http://127.0.0.1:9200
-          BENCHMARK_ES_INDEX: zhiguang-ai-index
-        run: |
-          # 单步再兜一层超时：job 级 45 分钟是为了释放 concurrency 队列，
-          # 这里 25 分钟是为了让卡住的评测尽快收尾、留下 summary 和 artifact。
-          timeout --signal=TERM --kill-after=60s 25m \
-            python scripts/AUTO_Benchwork/pipeline/run_five_scenario_benchmark.py \
-              --base-url "$BENCHMARK_BASE_URL" \
-              --run-id "$BENCHMARK_RUN_ID" \
-              --output-dir "$BENCHMARK_RUN_DIR"
-
-      - name: Show five-scenario Benchmark summary
-        if: always() && steps.prepare.outcome == 'success'
-        shell: bash
-        run: |
-          if [[ -f "${BENCHMARK_RUN_DIR}/five-scenario-report.md" ]]; then
-            cat "${BENCHMARK_RUN_DIR}/five-scenario-report.md" >> "$GITHUB_STEP_SUMMARY"
-          elif [[ -f "${BENCHMARK_RUN_DIR}/five-scenario-run-status.md" ]]; then
-            cat "${BENCHMARK_RUN_DIR}/five-scenario-run-status.md" >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Annotate partial five-scenario results
-        if: always() && steps.prepare.outcome == 'success'
-        continue-on-error: true
-        shell: bash
-        run: |
-          python - "${BENCHMARK_RUN_DIR}" <<'PY'
-          import json
-          import sys
-          from pathlib import Path
-
-          run_dir = Path(sys.argv[1])
-          status_path = run_dir / "five-scenario-run-status.json"
-          report_path = run_dir / "five-scenario-report.json"
-          if status_path.is_file():
-              status = json.loads(status_path.read_text(encoding="utf-8"))
-              for scenario in status.get("scenarios", []):
-                  if scenario.get("executionStatus") != "COMPLETE":
-                      phases = ", ".join(
-                          f"{phase.get('phase')}={phase.get('status')}"
-                          for phase in scenario.get("phases", [])
-                      )
-                      print(
-                          f"::warning title=Benchmark scenario incomplete::"
-                          f"{scenario.get('topic')} ({scenario.get('slug')}): {phases}"
-                      )
-          if report_path.is_file():
-              report = json.loads(report_path.read_text(encoding="utf-8"))
-              if report.get("reportStatus") != "COMPLETE":
-                  print(
-                      f"::warning title=Five-scenario score is partial::"
-                      f"Complete scenarios: {report.get('completeScenarioCount', 0)} / 5. "
-                      "Missing metrics were not silently reweighted."
-                  )
-          PY
-
-      - name: Upload Benchmark Artifact
-        if: always() && steps.prepare.outcome == 'success'
-        uses: actions/upload-artifact@v4
-        with:
-          name: rag-benchmark-${{ github.run_id }}
-          path: ${{ env.BENCHMARK_RUN_DIR }}
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Report five-scenario execution outcome
-        if: always() && steps.prepare.outcome == 'success'
-        shell: bash
-        env:
-          FIVE_SCENARIO_OUTCOME: ${{ steps.five_scenario.outcome }}
-        run: |
-          if [[ "$FIVE_SCENARIO_OUTCOME" != "success" ]]; then
-            echo "::warning title=Five-scenario Benchmark needs review::At least one scenario or phase was incomplete; all available reports and artifacts were retained."
-          else
-            echo "All five Benchmark scenarios completed."
-          fi
