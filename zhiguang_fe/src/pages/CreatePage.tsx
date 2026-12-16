@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Navigate, useNavigate } from "react-router-dom";
 import AppLayout from "@/components/layout/AppLayout";
 import MainHeader from "@/components/layout/MainHeader";
+import DocumentFileUpload from "@/components/common/DocumentFileUpload";
+import type { UploadFileItem } from "@/components/common/DocumentFileUpload";
 import AuthStatus from "@/features/auth/AuthStatus";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/services/apiClient";
@@ -24,10 +26,10 @@ const SUGGESTED_TAGS = [
 const QUICK_EMOJIS = ["❤️", "👍", "🔥", "☕", "🌟", "👏", "😊", "🎉", "🥳", "🚀", "✨", "👀", "💯", "🐱", "🐾", "💡", "💪", "🙌"];
 
 const MAX_IMAGES = 18;
+const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp";
 
 const MAX_VIDEO_SIZE = 500 * 1024 * 1024; // 500MB，单次 PUT 直传的舒适上限
 const VIDEO_ACCEPT = "video/mp4,video/webm,.mov,.mkv";
-const SUPPORTED_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime", "video/x-matroska"];
 
 const DefaultDevilGraphic = () => (
   <svg viewBox="0 0 100 100" width="80" height="80">
@@ -57,19 +59,22 @@ const CreatePage = () => {
   const [showMoreSettings, setShowMoreSettings] = useState(true);
   const [visiblePublic, setVisiblePublic] = useState(true);
 
-  const [uploadedImgUrls, setUploadedImgUrls] = useState<string[]>([]);
-  const [imageUploading, setImageUploading] = useState(false);
-  const [uploadedVideoUrl, setUploadedVideoUrl] = useState<string | null>(null);
-  const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
-  const [videoUploading, setVideoUploading] = useState(false);
+  const [imageItems, setImageItems] = useState<UploadFileItem[]>([]);
+  const [videoItems, setVideoItems] = useState<UploadFileItem[]>([]);
   const [previewTab, setPreviewTab] = useState<"feed" | "detail">("feed");
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [postId, setPostId] = useState<string | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadedImgUrls = imageItems.map(it => it.url).filter((u): u is string => Boolean(u));
+  const imageUploading = imageItems.some(it => it.status === "uploading" || it.status === "ready");
+  const videoPreviewUrl = videoItems[0]?.url ?? null;
+  const uploadedVideoUrl =
+    videoItems[0]?.status === "done" && videoItems[0]?.url && !videoItems[0].url.startsWith("blob:")
+      ? videoItems[0].url
+      : null;
+  const videoUploading = videoItems.some(it => it.status === "uploading" || it.status === "ready");
 
   // 所有 hooks 之后再判断登录态：未登录直接去登录页，避免写完才在发布时报 401。
   if (isLoading) {
@@ -89,107 +94,57 @@ const CreatePage = () => {
     return idStr;
   };
 
-  const handleSelectImages = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+  const uploadImageFile = async (
+    file: File,
+    helpers: { onProgress: (percent: number) => void }
+  ) => {
     setError(null);
     setMessage(null);
-    setImageUploading(true);
-
-    const remaining = Math.max(0, MAX_IMAGES - uploadedImgUrls.length);
-    if (remaining <= 0) {
-      setError(`最多只可上传 ${MAX_IMAGES} 张图片`);
-      setImageUploading(false);
-      return;
-    }
-
-    const selectedList = Array.from(files).slice(0, remaining);
-
-    const localPreviewUrls = selectedList.map(f => URL.createObjectURL(f));
-    setUploadedImgUrls(prev => [...prev, ...localPreviewUrls]);
-
-    try {
-      const id = await ensureDraft();
-      const uploadedRemoteUrls: string[] = [];
-
-      for (const f of selectedList) {
-        const match = f.name.match(/\.[^.]+$/);
-        const ext = match ? match[0] : ".jpg";
-        const contentType = f.type || "image/jpeg";
-        const presign = await knowpostService.presign({
-          scene: "knowpost_image",
-          postId: id,
-          contentType,
-          ext
-        });
-        await uploadToPresigned(presign.putUrl, presign.headers, f);
-        const publicUrl = presign.publicUrl ?? presign.putUrl.split("?")[0];
-        uploadedRemoteUrls.push(publicUrl);
-      }
-
-      setUploadedImgUrls(prev => {
-        const base = prev.slice(0, prev.length - localPreviewUrls.length);
-        return [...base, ...uploadedRemoteUrls];
-      });
-    } catch {
-      // 保留本地预览 URL
-    } finally {
-      setImageUploading(false);
-    }
+    const id = await ensureDraft();
+    const match = file.name.match(/\.[^.]+$/);
+    const ext = match ? match[0] : ".jpg";
+    const contentType = file.type || "image/jpeg";
+    const presign = await knowpostService.presign({
+      scene: "knowpost_image",
+      postId: id,
+      contentType,
+      ext
+    });
+    await uploadToPresigned(presign.putUrl, presign.headers, file, helpers.onProgress);
+    return { url: presign.publicUrl ?? presign.putUrl.split("?")[0] };
   };
 
   const handleDeleteImage = (index: number) => {
-    setUploadedImgUrls(prev => prev.filter((_, i) => i !== index));
+    setImageItems(prev => prev.filter((_, i) => i !== index));
   };
 
-  const handleSelectVideo = async (files: FileList | null) => {
-    const file = files?.[0];
-    if (!file) return;
+  const uploadVideoFile = async (
+    file: File,
+    helpers: { onProgress: (percent: number) => void }
+  ) => {
     setError(null);
     setMessage(null);
-
-    if (!SUPPORTED_VIDEO_TYPES.includes(file.type)) {
-      setError("仅支持 MP4 / WebM / MOV / MKV 格式视频");
-      return;
-    }
-    if (file.size > MAX_VIDEO_SIZE) {
-      setError("视频太大啦，请控制在 500MB 以内");
-      return;
-    }
-
-    setVideoUploading(true);
-    const preview = URL.createObjectURL(file);
-    setVideoPreviewUrl(preview);
-
-    try {
-      const id = await ensureDraft();
-      const match = file.name.match(/\.[^.]+$/);
-      const ext = match ? match[0] : ".mp4";
-      const contentType = file.type || "video/mp4";
-      const presign = await knowpostService.presign({
-        scene: "knowpost_video",
-        postId: id,
-        contentType,
-        ext
-      });
-      await uploadToPresigned(presign.putUrl, presign.headers, file);
-      setUploadedVideoUrl(presign.publicUrl ?? presign.putUrl.split("?")[0]);
-      setMessage("视频上传成功");
-    } catch {
-      // 保留本地预览，用户可直接重试
-      setError("视频上传失败，请重试");
-    } finally {
-      setVideoUploading(false);
-    }
+    const id = await ensureDraft();
+    const match = file.name.match(/\.[^.]+$/);
+    const ext = match ? match[0] : ".mp4";
+    const contentType = file.type || "video/mp4";
+    const presign = await knowpostService.presign({
+      scene: "knowpost_video",
+      postId: id,
+      contentType,
+      ext
+    });
+    await uploadToPresigned(presign.putUrl, presign.headers, file, helpers.onProgress);
+    setMessage("视频上传成功");
+    return { url: presign.publicUrl ?? presign.putUrl.split("?")[0] };
   };
 
   const handleDeleteVideo = () => {
-    if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
-    setVideoPreviewUrl(null);
-    setUploadedVideoUrl(null);
+    setVideoItems([]);
   };
 
   const handleClearImages = () => {
-    setUploadedImgUrls([]);
+    setImageItems([]);
   };
 
   const handleToggleTag = (tag: string) => {
@@ -301,6 +256,7 @@ const CreatePage = () => {
               <div className={styles.imageTitleWrap}>
                 <span>图片编辑</span>
                 <span className={styles.imageCount}>{uploadedImgUrls.length}/{MAX_IMAGES}</span>
+                <span className={styles.videoHint}>JPG / PNG / WebP / GIF / BMP</span>
               </div>
               {uploadedImgUrls.length > 0 && (
                 <button
@@ -315,26 +271,25 @@ const CreatePage = () => {
             </div>
 
             <div className={styles.imageGrid}>
-              <div
-                className={styles.uploadBox}
-                role="button"
-                tabIndex={0}
-                onClick={() => fileInputRef.current?.click()}
-                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") fileInputRef.current?.click(); }}
+              <DocumentFileUpload
+                value={imageItems}
+                onChange={setImageItems}
+                uploadRequest={uploadImageFile}
+                accept={IMAGE_ACCEPT}
+                limit={MAX_IMAGES}
+                multiple
+                showFileList={false}
+                ariaLabel="上传知文图片"
+                onError={msg => setError(msg)}
               >
-                +
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept="image/*"
-                  className={styles.fileInput}
-                  onChange={(e) => handleSelectImages(e.target.files)}
-                />
-              </div>
+                <div className={styles.uploadBox} role="button" tabIndex={0}>
+                  <span>+</span>
+                  <span className={styles.uploadBoxHint}>点击 / 拖拽<br />Ctrl+V 粘贴</span>
+                </div>
+              </DocumentFileUpload>
 
               {uploadedImgUrls.map((url, index) => (
-                <div key={index} className={styles.imageThumbWrap}>
+                <div key={imageItems[index]?.uid ?? index} className={styles.imageThumbWrap}>
                   <img src={url} alt={`已上传 ${index + 1}`} className={styles.thumbImg} />
                   <span className={styles.indexBadge}>{index + 1}</span>
                   {index === 0 && <span className={styles.coverBadge}>封面</span>}
@@ -367,22 +322,22 @@ const CreatePage = () => {
                   </button>
                 </div>
               ) : (
-                <div
-                  className={styles.uploadBox}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => videoInputRef.current?.click()}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") videoInputRef.current?.click(); }}
+                <DocumentFileUpload
+                  value={videoItems}
+                  onChange={setVideoItems}
+                  uploadRequest={uploadVideoFile}
+                  accept={VIDEO_ACCEPT}
+                  limit={1}
+                  maxSize={MAX_VIDEO_SIZE}
+                  showFileList={false}
+                  ariaLabel="上传知文视频"
+                  onError={msg => setError(msg)}
                 >
-                  🎬
-                  <input
-                    ref={videoInputRef}
-                    type="file"
-                    accept={VIDEO_ACCEPT}
-                    className={styles.fileInput}
-                    onChange={(e) => handleSelectVideo(e.target.files)}
-                  />
-                </div>
+                  <div className={styles.uploadBox} role="button" tabIndex={0}>
+                    <span>🎬</span>
+                    <span className={styles.uploadBoxHint}>点击 / 拖拽<br />Ctrl+V 粘贴</span>
+                  </div>
+                </DocumentFileUpload>
               )}
               {videoUploading && (
                 <div className={styles.videoHint} style={{ marginTop: 8 }}>

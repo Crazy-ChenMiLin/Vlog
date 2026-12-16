@@ -1,7 +1,11 @@
 import { knowpostService, uploadToPresigned } from "@/services/knowpostService";
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
+import DocumentFileUpload from "@/components/common/DocumentFileUpload";
+import type { UploadFileItem } from "@/components/common/DocumentFileUpload";
 import type { ApplicationRules, ApplyForSale } from "@/types/market";
 import styles from "./SaleApplicationFields.module.css";
+
+const SALE_ATTACHMENT_ACCEPT = ".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt";
 
 export type SaleFields = {
   price: string;
@@ -68,6 +72,14 @@ type Props = {
 
 export default function SaleApplicationFields({ values, onChange, rules, previousAttachment }: Props) {
   const fileLabelId = useId();
+  const [fileItems, setFileItems] = useState<UploadFileItem[]>([]);
+
+  useEffect(() => {
+    if (!values.attachment && fileItems.length > 0) {
+      setFileItems([]);
+    }
+  }, [values.attachment, fileItems.length]);
+
   return (
     <div className={styles.fields}>
       <div className={styles.numbers}>
@@ -89,18 +101,24 @@ export default function SaleApplicationFields({ values, onChange, rules, previou
           onChange={event => onChange({ ...values, reason: event.target.value })} />
         <small>5 至 500 字</small>
       </label>
-      <label>
-        <span id={fileLabelId}>审批附件</span>
-        <span className={styles.filePicker}>
-          <input type="file" aria-labelledby={fileLabelId} required={!previousAttachment}
-            onChange={event => onChange({ ...values, attachment: event.target.files?.[0] ?? null })} />
-          <span className={styles.fileName}>
-            {values.attachment?.name ?? (previousAttachment ? "已保留上一份附件" : "尚未选择文件")}
-          </span>
-          <span className={styles.fileAction}>{values.attachment || previousAttachment ? "更换文件" : "选择文件"}</span>
-        </span>
+      <div className={styles.attachmentField}>
+        <span id={fileLabelId} className={styles.attachmentLabel}>审批附件</span>
+        <DocumentFileUpload
+          value={fileItems}
+          onChange={items => {
+            setFileItems(items);
+            onChange({ ...values, attachment: items[0]?.file ?? null });
+          }}
+          autoUpload={false}
+          accept={SALE_ATTACHMENT_ACCEPT}
+          limit={1}
+          required={!previousAttachment}
+          ariaLabelledBy={fileLabelId}
+          placeholder={previousAttachment ? "已保留上一份附件，点击更换" : "点击或拖拽选择审批附件"}
+          hint="支持图片、PDF、Office 文档、TXT"
+        />
         <small>{previousAttachment ? "可保留上一份附件，或重新上传" : "附件链接将发送给飞书审批人"}</small>
-      </label>
+      </div>
     </div>
   );
 }

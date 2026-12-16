@@ -131,7 +131,40 @@ export const knowpostService = {
 /**
  * 直传到预签名 URL。注意：S3/OSS 会在响应头返回 ETag。
  */
-export async function uploadToPresigned(putUrl: string, headers: Record<string, string>, file: File) {
+export async function uploadToPresigned(
+  putUrl: string,
+  headers: Record<string, string>,
+  file: File,
+  onProgress?: (percent: number) => void
+) {
+  if (onProgress && typeof XMLHttpRequest !== "undefined") {
+    return await new Promise<{ etag: string }>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", putUrl, true);
+      Object.entries(headers).forEach(([k, v]) => {
+        xhr.setRequestHeader(k, v);
+      });
+      xhr.upload.onprogress = evt => {
+        if (evt.lengthComputable && evt.total > 0) {
+          onProgress(Math.round((evt.loaded / evt.total) * 100));
+        }
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          onProgress(100);
+          const etag = xhr.getResponseHeader("ETag") || xhr.getResponseHeader("etag") || "";
+          resolve({ etag });
+        } else {
+          reject(new Error(xhr.responseText || `上传失败：${xhr.status}`));
+        }
+      };
+      xhr.onerror = () => {
+        reject(new Error("网络异常，文件上传失败"));
+      };
+      xhr.send(file);
+    });
+  }
+
   const resp = await fetch(putUrl, {
     method: "PUT",
     headers,

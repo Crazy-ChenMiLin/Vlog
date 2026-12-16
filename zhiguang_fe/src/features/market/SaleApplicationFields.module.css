@@ -11,10 +11,11 @@
   gap: .7rem;
 }
 
-.fields label { display: grid; min-width: 0; align-content: start; gap: .32rem; font-size: .9rem; font-weight: 600; }
+.fields label, .attachmentField { display: grid; min-width: 0; align-content: start; gap: .32rem; font-size: .9rem; font-weight: 600; }
+.attachmentLabel { font-size: .9rem; font-weight: 600; }
 .fields small { color: var(--color-text-muted); font-weight: 400; }
 
-.fields input, .fields textarea {
+.fields input:not([type="file"]), .fields textarea {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AppLayout from "@/components/layout/AppLayout";
 import MainHeader from "@/components/layout/MainHeader";
 import SectionHeader from "@/components/common/SectionHeader";
 import TagInput from "@/components/common/TagInput";
+import DocumentFileUpload from "@/components/common/DocumentFileUpload";
 import AuthStatus from "@/features/auth/AuthStatus";
 import { useAuth } from "@/context/AuthContext";
 import { profileService } from "@/services/profileService";
@@ -35,11 +36,8 @@ const EditProfilePage = () => {
   const [saveMessage, setSaveMessage] = useState<string>("");
   const [uploading, setUploading] = useState<boolean>(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(user?.avatar ?? null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const onAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const uploadAvatarFile = async (file: File) => {
     setUploading(true);
     setSaveMessage("");
     try {
@@ -50,16 +48,14 @@ const EditProfilePage = () => {
       try {
         await reloadUser?.();
       } catch {}
+      return { url: result.avatar || undefined };
     } catch (error) {
       console.error(error);
       setSaveMessage("头像上传失败，请稍后重试");
+      throw error;
     } finally {
       setUploading(false);
     }
-  };
-
-  const onAvatarClick = () => {
-    fileInputRef.current?.click();
   };
 
   const onSubmit = async (e: React.FormEvent) => {
@@ -180,15 +176,27 @@ const EditProfilePage = () => {
 
         <div className={styles.grid}>
           <div className={styles.avatarPanel}>
-            <div className={styles.avatarPreview} onClick={onAvatarClick} role="button" aria-label="点击上传头像" tabIndex={0}>
-              {avatarUrl ? (
-                <img src={avatarUrl} alt="avatar" className={styles.avatarImg} />
-              ) : (
-                <span>{avatarInitial}</span>
-              )}
-            </div>
-            {/* 隐藏的文件输入，由点击头像触发 */}
-            <input ref={fileInputRef} id="avatar" type="file" accept="image/*" onChange={onAvatarFileChange} style={{ display: "none" }} />
+            <DocumentFileUpload
+              inputId="avatar"
+              accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+              limit={1}
+              preventDuplicate={false}
+              showFileList={false}
+              ariaLabel="点击上传头像"
+              uploadRequest={uploadAvatarFile}
+              onError={msg => setSaveMessage(msg)}
+            >
+              <div className={styles.avatarPreview} role="button" aria-label="点击上传头像" tabIndex={0}>
+                {avatarUrl ? (
+                  <img src={avatarUrl} alt="avatar" className={styles.avatarImg} />
+                ) : (
+                  <span>{avatarInitial}</span>
+                )}
+              </div>
+            </DocumentFileUpload>
+            <span style={{ fontSize: "0.78rem", color: "var(--color-text-muted)", textAlign: "center" }}>
+              点击、拖拽或 Ctrl+V 粘贴头像（PNG/JPG）
+            </span>
             {uploading ? <span style={{ color: "var(--color-text-muted)" }}>上传中...</span> : null}
           </div>
 
