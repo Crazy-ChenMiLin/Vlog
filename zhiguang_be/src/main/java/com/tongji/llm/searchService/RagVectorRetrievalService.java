@@ -2,6 +2,7 @@ package com.tongji.llm.searchService;
 
 import com.tongji.common.exception.BusinessException;
 import com.tongji.common.exception.ErrorCode;
+import com.tongji.llm.config.NvidiaEmbeddingContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
@@ -38,7 +39,10 @@ public class RagVectorRetrievalService {
                         .build();
                 requestBuilder.filterExpression(postFilter);
             }
-            List<Document> docs = vectorStore.similaritySearch(requestBuilder.build());
+            List<Document> docs = NvidiaEmbeddingContext.withInputType(
+                    NvidiaEmbeddingContext.QUERY,
+                    () -> vectorStore.similaritySearch(requestBuilder.build())
+            );
             return filterTextDocs(docs);
         } catch (Exception e) {
             throw new BusinessException(ErrorCode.RAG_RETRIEVAL_FAILED, "知识检索暂时不可用");

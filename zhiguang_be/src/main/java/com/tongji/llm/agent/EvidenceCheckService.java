@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tongji.llm.agent.state.EvidenceAction;
 import com.tongji.llm.agent.state.EvidenceResult;
+import com.tongji.llm.config.LlmJsonCallSupport;
 import com.tongji.llm.config.RagLlmProperties;
 import com.tongji.llm.config.RagPromptService;
 import com.tongji.llm.graphService.model.GraphContext;
@@ -11,8 +12,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.document.Document;
-import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.ResponseFormat;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -48,19 +47,13 @@ public class EvidenceCheckService {
                 + "\n\nRetrieved chunks:\n" + chunkSummary(docs);
 
         try {
-            String content = chatClient
-                    .prompt()
-                    .system(system)
-                    .user(user)
-                    .options(OpenAiChatOptions.builder()
-                            .model(ragLlmProperties.evidenceModel())
-                            .temperature(0.0)
-                            .responseFormat(ResponseFormat.builder()
-                                    .type(ResponseFormat.Type.JSON_OBJECT)
-                                    .build())
-                            .build())
-                    .call()
-                    .content();
+            String content = LlmJsonCallSupport.callJsonObject(
+                    chatClient,
+                    ragLlmProperties.evidenceModel(),
+                    system,
+                    user,
+                    0.0
+            );
             EvidenceResult result = parse(content);
             if (!result.sufficient() && retryCount > 0 && result.suggestedAction() == EvidenceAction.EXPAND_TOP_K) {
                 return new EvidenceResult(false, result.score(), result.reason(), EvidenceAction.ANSWER_WITH_LIMITATION);

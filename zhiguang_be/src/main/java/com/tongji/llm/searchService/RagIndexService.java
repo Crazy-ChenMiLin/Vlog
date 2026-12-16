@@ -9,6 +9,7 @@ import com.tongji.knowpost.pojo.dto.KnowPostDetailRow;
 import com.tongji.config.EsProperties;
 import com.tongji.common.exception.BusinessException;
 import com.tongji.common.exception.ErrorCode;
+import com.tongji.llm.config.NvidiaEmbeddingContext;
 import com.tongji.storage.OssStorageService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -106,7 +107,10 @@ public class RagIndexService {
             docs.add(new Document(chunk.text(), meta));
         }
         try {
-            vectorStore.add(docs);
+            NvidiaEmbeddingContext.runWithInputType(
+                    NvidiaEmbeddingContext.PASSAGE,
+                    () -> vectorStore.add(docs)
+            );
         } catch (Exception e) {
             log.error("VectorStore add failed for post {}: {}", postId, e.getMessage(), e);
             throw new BusinessException(ErrorCode.RAG_INDEX_FAILED, "知识索引写入失败");

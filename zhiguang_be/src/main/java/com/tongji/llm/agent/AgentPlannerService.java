@@ -5,13 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tongji.llm.agent.state.QuestionType;
 import com.tongji.llm.agent.state.RagAgentPlan;
 import com.tongji.llm.agent.state.RetrievalMode;
+import com.tongji.llm.config.LlmJsonCallSupport;
 import com.tongji.llm.config.RagLlmProperties;
 import com.tongji.llm.config.RagPromptService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.ResponseFormat;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -40,19 +39,13 @@ public class AgentPlannerService {
         String user = "Question:\n" + question.trim() + "\nRequested topK: " + requestedTopK;
 
         try {
-            String content = chatClient
-                    .prompt()
-                    .system(system)
-                    .user(user)
-                    .options(OpenAiChatOptions.builder()
-                            .model(ragLlmProperties.plannerModel())
-                            .temperature(0.0)
-                            .responseFormat(ResponseFormat.builder()
-                                    .type(ResponseFormat.Type.JSON_OBJECT)
-                                    .build())
-                            .build())
-                    .call()
-                    .content();
+            String content = LlmJsonCallSupport.callJsonObject(
+                    chatClient,
+                    ragLlmProperties.plannerModel(),
+                    system,
+                    user,
+                    0.0
+            );
             return parse(content, requestedTopK);
         } catch (Exception e) {
             log.warn("RAG agent planner failed, fallback to hybrid plan: {}", e.getMessage());

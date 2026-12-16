@@ -2,6 +2,7 @@ package com.tongji.llm.graphService;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tongji.llm.config.LlmJsonCallSupport;
 import com.tongji.llm.config.RagLlmProperties;
 import com.tongji.llm.config.RagConfig;
 import com.tongji.llm.config.RagPromptService;
@@ -10,8 +11,6 @@ import com.tongji.llm.graphService.model.GraphQueryUnderstanding;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.ResponseFormat;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -50,19 +49,13 @@ public class QueryUnderstandingService {
         String user = "Question:\n" + question.trim();
 
         try {
-            String content = chatClient
-                    .prompt()
-                    .system(system)
-                    .user(user)
-                    .options(OpenAiChatOptions.builder()
-                            .model(ragLlmProperties.graphModel())
-                            .temperature(0.0)
-                            .responseFormat(ResponseFormat.builder()
-                                    .type(ResponseFormat.Type.JSON_OBJECT)
-                                    .build())
-                            .build())
-                    .call()
-                    .content();
+            String content = LlmJsonCallSupport.callJsonObject(
+                    chatClient,
+                    ragLlmProperties.graphModel(),
+                    system,
+                    user,
+                    0.0
+            );
             return parse(content);
         } catch (Exception e) {
             log.warn("Graph query understanding failed, fallback to dictionary matching: {}", e.getMessage());
