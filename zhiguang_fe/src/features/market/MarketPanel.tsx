@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { knowpostService } from "@/services/knowpostService";
 import { marketService } from "@/services/marketService";
@@ -38,6 +38,7 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const [qrFailed, setQrFailed] = useState(false);
+  const autoOrderedKeyRef = useRef<string | null>(null);
   const listing = detail.listing;
   const locked = detail.canRead === false;
   const pendingApplication = application?.status === "PENDING_NOTIFY" || application?.status === "PENDING_APPROVAL";
@@ -146,7 +147,7 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
     }
   }
 
-  async function startOrder() {
+  const startOrder = useCallback(async () => {
     if (!accessToken) {
       onLogin();
       return;
@@ -164,7 +165,18 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
     } finally {
       setBusy(false);
     }
-  }
+  }, [accessToken, listing, onChanged, onLogin]);
+
+  // 已登录用户点开无限售付费知文时自动生成支付宝付款码，实现“点开即可扫码”
+  useEffect(() => {
+    if (!locked || !listing || listing.status !== "ON_SALE") return;
+    if (listing.totalStock != null) return;
+    if (!accessToken || returnedOrder || order) return;
+    const autoKey = `${listing.id}:${accessToken}`;
+    if (autoOrderedKeyRef.current === autoKey) return;
+    autoOrderedKeyRef.current = autoKey;
+    void startOrder();
+  }, [locked, listing, accessToken, returnedOrder, order, startOrder]);
 
   async function confirmOrder() {
     if (!order) return;
@@ -183,18 +195,23 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
 
   if (locked && listing) {
     const purchasable = listing.status === "ON_SALE";
-    const status = order?.paymentMessage ?? (checking ? "正在核对付款" : null);
+    const autoQrMode = purchasable && listing.totalStock == null && Boolean(accessToken);
+    const status = order?.paymentMessage
+      ?? (checking ? "正在核对付款" : busy && autoQrMode ? "正在生成支付宝付款码…" : null);
     return (
       <section className={styles.section} aria-label="购买知文">
         <div className={styles.heading}>
           <div>
             <h2>解锁完整知文</h2>
-            <p>{purchasable ? "一次购买，永久阅读" : "这篇知文已停止新购"}</p>
+            <p>{purchasable ? "一次购买，永久阅读 · 支持支付宝扫码解锁" : "这篇知文已停止新购"}</p>
           </div>
           {listing.priceFen !== null && <strong className={styles.amount}>{formatPrice(listing.priceFen)}</strong>}
         </div>
         {order?.purchaseQrCode && !qrFailed && (
-          <img className={styles.qr} src={order.purchaseQrCode} alt="支付宝付款二维码" onError={() => setQrFailed(true)} />
+          <div className={styles.qrBox}>
+            <img className={styles.qr} src={order.purchaseQrCode} alt="支付宝付款二维码" onError={() => setQrFailed(true)} />
+            <span className={styles.qrTip}>请使用支付宝扫码完成支付，付款后自动解锁</span>
+          </div>
         )}
         <div className={styles.actions}>
           {order?.purchaseUrl && <a className={styles.primary} href={order.purchaseUrl}>打开支付宝</a>}
@@ -202,8 +219,16 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
             <a className={styles.secondary} href={order.purchaseQrCode} target="_blank" rel="noreferrer">打开扫码入口</a>
           )}
           {purchasable && !order?.purchaseUrl && (
-            <button className={styles.primary} type="button" onClick={startOrder} disabled={busy || checking}>
-              {busy ? "正在准备…" : !accessToken ? "登录后购买" : order ? "继续支付" : "购买知文"}
+            <button className={styles.primary} type="button" onClick={() => void startOrder()} disabled={busy || checking}>
+              {busy
+                ? "正在准备…"
+                : !accessToken
+                  ? "登录后扫码购买"
+                  : order
+                    ? "继续支付"
+                    : autoQrMode
+                      ? "重新获取付款码"
+                      : "购买知文"}
             </button>
           )}
           {order?.status === "PENDING_PAYMENT" && (

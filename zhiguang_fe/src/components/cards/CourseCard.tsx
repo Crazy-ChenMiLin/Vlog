@@ -59,6 +59,12 @@ const buildCoverLines = (topic: string, title: string) => {
   return lines.slice(0, 2);
 };
 
+const formatPriceLabel = (fen?: number | null) => {
+  if (fen === null || fen === undefined) return "付费";
+  const yuan = fen / 100;
+  return Number.isInteger(yuan) ? `¥${yuan}` : `¥${yuan.toFixed(2)}`;
+};
+
 export type CourseCardProps = {
   id: string;
   title: string;
@@ -66,6 +72,9 @@ export type CourseCardProps = {
   tags: string[];
   authorTags?: string[];
   isFree?: boolean;
+  isPaid?: boolean;
+  priceFen?: number | null;
+  hasEntitlement?: boolean | null;
   isTop?: boolean;
   teacher: {
     name: string;
@@ -93,6 +102,9 @@ const CourseCard = ({
   tags,
   authorTags,
   isFree = true,
+  isPaid = false,
+  priceFen = null,
+  hasEntitlement = null,
   isTop,
   teacher,
   stats,
@@ -235,6 +247,15 @@ const CourseCard = ({
               <polygon points="6,4 12,8 6,12" fill="currentColor" />
             </svg>
           </div>
+        ) : null}
+        {isPaid || !isFree ? (
+          <span
+            className={clsx(styles.paidBadge, hasEntitlement && styles.paidBadgeOwned)}
+          >
+            {hasEntitlement
+              ? `已购 · ${formatPriceLabel(priceFen)}`
+              : `付费 · ${formatPriceLabel(priceFen)}`}
+          </span>
         ) : null}
       </div>
 

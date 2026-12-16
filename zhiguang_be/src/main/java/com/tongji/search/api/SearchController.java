@@ -5,6 +5,7 @@ import com.tongji.search.api.dto.SuggestResponse;
 import com.tongji.search.service.SearchService;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -41,16 +42,17 @@ public class SearchController {
      * @param tagsCsv 标签过滤（逗号分隔，可选）
      * @param after 游标（Base64URL，可选）
      */
-    @Operation(summary = "关键词检索知文", description = "公开访问、无需鉴权；支持标签过滤与 Base64URL 游标分页，登录后按已解锁付费内容返回。")
+    @Operation(summary = "关键词检索知文", description = "公开访问、无需鉴权；支持标签过滤、priceType（all/free/paid）筛选与 Base64URL 游标分页，登录后按已解锁付费内容返回。")
     @GetMapping
     public SearchResponse search(@RequestParam("q") @NotBlank String q,
                                  @RequestParam(value = "size", required = false, defaultValue = "20") @Min(1) int size,
                                  @RequestParam(value = "tags", required = false) String tagsCsv,
                                  @RequestParam(value = "after", required = false) String after,
+                                 @RequestParam(value = "priceType", required = false, defaultValue = "all") @Pattern(regexp = "all|free|paid") String priceType,
                                  @AuthenticationPrincipal Jwt jwt) {
         Long userId = jwt == null || !"access".equals(jwt.getClaimAsString("token_type"))
                 ? null : jwtService.extractUserId(jwt);
-        return searchService.search(q, size, tagsCsv, after, userId);
+        return searchService.search(q, size, tagsCsv, after, priceType, userId);
     }
 
     /**

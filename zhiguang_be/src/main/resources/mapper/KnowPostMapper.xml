@@ -103,7 +103,7 @@
         WHERE id = #{id} AND creator_id = #{creatorId}
     </update>
 
-    <!-- 首页 Feed 列表查询（公开可见 + 已发布），置顶优先，其次按发布时间倒序 -->
+    <!-- 首页 Feed 列表查询（公开可见 + 已发布），支持按是否付费筛选（all/free/paid），按发布时间倒序 -->
     <select id="listFeedPublic" resultType="com.tongji.knowpost.pojo.dto.KnowPostFeedRow">
         SELECT
             p.id,
@@ -115,10 +115,19 @@
             u.nickname AS authorNickname,
             u.tags_json AS authorTagJson,
             p.publish_time AS publishTime,
-            p.is_top AS isTop
+            p.is_top AS isTop,
+            CASE WHEN l.id IS NOT NULL THEN TRUE ELSE FALSE END AS isPaid,
+            l.price_fen AS priceFen
         FROM know_posts p
         JOIN users u ON p.creator_id = u.id
+        LEFT JOIN market_listing l ON l.post_id = p.id AND l.status IN ('ON_SALE', 'OFF_SALE')
         WHERE p.status = 'published' AND p.visible = 'public'
+        <if test="priceType == 'free'">
+            AND l.id IS NULL
+        </if>
+        <if test="priceType == 'paid'">
+            AND l.id IS NOT NULL
+        </if>
         ORDER BY p.publish_time DESC
         LIMIT #{limit} OFFSET #{offset}
     </select>
@@ -135,9 +144,12 @@
             u.nickname AS authorNickname,
             u.tags_json AS authorTagJson,
             p.publish_time AS publishTime,
-            p.is_top AS isTop
+            p.is_top AS isTop,
+            CASE WHEN l.id IS NOT NULL THEN TRUE ELSE FALSE END AS isPaid,
+            l.price_fen AS priceFen
         FROM know_posts p
         JOIN users u ON p.creator_id = u.id
+        LEFT JOIN market_listing l ON l.post_id = p.id AND l.status IN ('ON_SALE', 'OFF_SALE')
         WHERE p.creator_id = #{creatorId} AND p.status = 'published'
         ORDER BY p.is_top DESC, p.publish_time DESC
         LIMIT #{limit} OFFSET #{offset}

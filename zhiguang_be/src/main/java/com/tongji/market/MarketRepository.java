@@ -6,7 +6,9 @@ import org.springframework.stereotype.Repository;
 import javax.sql.DataSource;
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Repository
@@ -235,6 +237,35 @@ public class MarketRepository {
         if (postIds != null) query.param("ids", postIds);
         if (viewer != null) query.param("viewer", viewer);
         return query.query(Long.class).set();
+    }
+
+    public Set<Long> paidPostIds() {
+        return jdbc.sql("SELECT l.post_id FROM market_listing l WHERE l.status IN ('ON_SALE','OFF_SALE')")
+                .query(Long.class)
+                .set();
+    }
+
+    public Map<Long, Listing> activeListingsByPostIds(Collection<Long> postIds) {
+        if (postIds == null || postIds.isEmpty()) return Map.of();
+        List<Listing> listings = jdbc.sql(
+                        "SELECT * FROM market_listing WHERE status IN ('ON_SALE','OFF_SALE') AND post_id IN (:ids)")
+                .param("ids", postIds)
+                .query(Listing.class)
+                .list();
+        Map<Long, Listing> byPostId = new HashMap<>(listings.size());
+        for (Listing listing : listings) {
+            byPostId.put(listing.postId(), listing);
+        }
+        return byPostId;
+    }
+
+    public Set<Long> entitledPostIds(Collection<Long> postIds, long viewer) {
+        if (postIds == null || postIds.isEmpty()) return Set.of();
+        return jdbc.sql("SELECT post_id FROM post_entitlement WHERE user_id = :viewer AND post_id IN (:ids)")
+                .param("viewer", viewer)
+                .param("ids", postIds)
+                .query(Long.class)
+                .set();
     }
 
 

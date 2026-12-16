@@ -10,7 +10,7 @@ import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
 import { knowpostService } from "@/services/knowpostService";
 import { botpostService } from "@/services/botpostService";
 import { searchService } from "@/services/searchService";
-import type { FeedItem } from "@/types/knowpost";
+import type { FeedItem, FeedPriceType } from "@/types/knowpost";
 import type { BotPostChannelItem, BotPostItem } from "@/types/botpost";
 import NewsEditorialFeed from "@/components/cards/NewsEditorialFeed";
 import AuthStatus from "@/features/auth/AuthStatus";
@@ -84,8 +84,11 @@ const HomePage = () => {
   const query = (searchParams.get("q") ?? "").trim();
   const searching = query.length > 0;
   const tab: "posts" | "news" = searchParams.get("tab") === "news" ? "news" : "posts";
+  const rawPrice = searchParams.get("price");
+  const priceType: FeedPriceType = rawPrice === "free" || rawPrice === "paid" ? rawPrice : "all";
   const activeChannel = tab === "news" ? (searchParams.get("channel") ?? "").trim() : "";
   const { user } = useAuth();
+  const isLoggedIn = Boolean(user);
 
   // ---------- 搜索框与联想 ----------
   const [input, setInput] = useState(query);
@@ -112,6 +115,7 @@ const HomePage = () => {
   const loadingMoreRef = useRef(false);
   const pageRef = useRef(1);
   const hasMoreRef = useRef(false);
+  const feedReqSeqRef = useRef(0);
 
   // ---------- 来源 tab：精选知文 / 科技资讯 ----------
   const [newsItems, setNewsItems] = useState<BotPostItem[]>([]);
@@ -139,7 +143,7 @@ const HomePage = () => {
   const searchAfterRef = useRef<string | null>(null);
   const searchHasMoreRef = useRef(false);
   const searchLoadingMoreRef = useRef(false);
-  const lastQueryRef = useRef("");
+  const lastSearchKeyRef = useRef("");
 
   const homeJsonLd = useMemo(() => {
     const topItems = items.slice(0, 12);
@@ -183,18 +187,22 @@ const HomePage = () => {
     jsonLd: searching ? null : homeJsonLd
   });
 
-  const loadPage = useCallback(async (nextPage: number, append = false) => {
+  const loadPage = useCallback(async (nextPage: number, append = false, targetPriceType: FeedPriceType = priceType) => {
     if (append) {
       if (loadingMoreRef.current) return;
       loadingMoreRef.current = true;
       setLoadingMore(true);
     } else {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
       setLoading(true);
     }
     setError(null);
+    const reqSeq = ++feedReqSeqRef.current;
 
     try {
-      const resp = await knowpostService.feed(nextPage, PAGE_SIZE);
+      const resp = await knowpostService.feed(nextPage, PAGE_SIZE, targetPriceType);
+      if (reqSeq !== feedReqSeqRef.current) return;
       const incoming = resp.items ?? [];
       const resolvedPage = resp.page ?? nextPage;
       const resolvedHasMore = append && incoming.length === 0 ? false : Boolean(resp.hasMore);
@@ -209,21 +217,24 @@ const HomePage = () => {
       hasMoreRef.current = resolvedHasMore;
       setHasMore(resolvedHasMore);
     } catch (err) {
+      if (reqSeq !== feedReqSeqRef.current) return;
       const msg = err instanceof Error ? err.message : "加载失败";
       setError(msg);
     } finally {
-      if (append) {
-        loadingMoreRef.current = false;
-        setLoadingMore(false);
-      } else {
-        setLoading(false);
+      if (reqSeq === feedReqSeqRef.current) {
+        if (append) {
+          loadingMoreRef.current = false;
+          setLoadingMore(false);
+        } else {
+          setLoading(false);
+        }
       }
     }
-  }, []);
+  }, [priceType]);
 
   useEffect(() => {
-    void loadPage(1);
-  }, [loadPage]);
+    void loadPage(1, false, priceType);
+  }, [loadPage, priceType]);
 
   const loadNewsPage = useCallback(async (nextPage: number, append = false, channel = "") => {
     if (append) {
@@ -294,12 +305,24 @@ const HomePage = () => {
     next.delete("q");
     if (nextTab === "news") {
       next.set("tab", "news");
+      next.delete("price");
     } else {
       next.delete("tab");
       next.delete("channel");
     }
     setSearchParams(next);
   }, [tab, searchParams, setSearchParams]);
+
+  const selectPriceType = useCallback((nextPriceType: FeedPriceType) => {
+    if (nextPriceType === priceType) return;
+    const next = new URLSearchParams(searchParams);
+    if (nextPriceType === "all") {
+      next.delete("price");
+    } else {
+      next.set("price", nextPriceType);
+    }
+    setSearchParams(next);
+  }, [priceType, searchParams, setSearchParams]);
 
   const selectNewsChannel = useCallback((nextChannel: string) => {
     const normalized = nextChannel.trim();
@@ -339,14 +362,14 @@ const HomePage = () => {
     return () => window.clearInterval(timer);
   }, []);
 
-  const executeSearch = useCallback(async (keyword: string) => {
+  const executeSearch = useCallback(async (keyword: string, targetPriceType: FeedPriceType = priceType) => {
     const text = keyword.trim();
     if (!text) return;
-    if (!user) setShowLoginHint(true);
+    if (!isLoggedIn) setShowLoginHint(true);
     setSearchLoading(true);
     setSearchError(null);
     try {
-      const resp = await searchService.query({ q: text, size: PAGE_SIZE });
+      const resp = await searchService.query({ q: text, size: PAGE_SIZE, priceType: targetPriceType });
       setSearchItems(resp.items ?? []);
       searchAfterRef.current = resp.nextAfter ?? null;
       searchHasMoreRef.current = Boolean(resp.hasMore);
@@ -360,11 +383,11 @@ const HomePage = () => {
     } finally {
       setSearchLoading(false);
     }
-  }, [user]);
+  }, [isLoggedIn, priceType]);
 
   useEffect(() => {
     if (!query) {
-      lastQueryRef.current = "";
+      lastSearchKeyRef.current = "";
       searchAfterRef.current = null;
       searchHasMoreRef.current = false;
       setSearchItems([]);
@@ -372,10 +395,11 @@ const HomePage = () => {
       setSearchError(null);
       return;
     }
-    if (lastQueryRef.current === query) return;
-    lastQueryRef.current = query;
-    void executeSearch(query);
-  }, [query, executeSearch]);
+    const searchKey = `${query}::${priceType}`;
+    if (lastSearchKeyRef.current === searchKey) return;
+    lastSearchKeyRef.current = searchKey;
+    void executeSearch(query, priceType);
+  }, [query, priceType, executeSearch]);
 
   const loadSearchMore = useCallback(async () => {
     if (searchLoadingMoreRef.current || !searchHasMoreRef.current || !query || !searchAfterRef.current) return;
@@ -383,7 +407,12 @@ const HomePage = () => {
     setSearchLoadingMore(true);
     setSearchError(null);
     try {
-      const resp = await searchService.query({ q: query, size: PAGE_SIZE, after: searchAfterRef.current });
+      const resp = await searchService.query({
+        q: query,
+        size: PAGE_SIZE,
+        after: searchAfterRef.current,
+        priceType
+      });
       const incoming = resp.items ?? [];
       setSearchItems(prev => {
         const seen = new Set(prev.map(x => x.id));
@@ -400,7 +429,7 @@ const HomePage = () => {
       searchLoadingMoreRef.current = false;
       setSearchLoadingMore(false);
     }
-  }, [query]);
+  }, [query, priceType]);
 
   const submitSearch = useCallback((raw?: string) => {
     const text = (raw ?? input).trim();
@@ -458,8 +487,8 @@ const HomePage = () => {
       return;
     }
     if (loadingMoreRef.current || !hasMoreRef.current) return;
-    void loadPage(pageRef.current + 1, true);
-  }, [searching, loadSearchMore, loadPage, tab, activeChannel, loadNewsPage]);
+    void loadPage(pageRef.current + 1, true, priceType);
+  }, [searching, loadSearchMore, loadPage, priceType, tab, activeChannel, loadNewsPage]);
 
   const sentinelRef = useInfiniteScroll({
     hasMore: searching ? searchHasMore : tab === "news" ? newsHasMore : hasMore,
@@ -479,6 +508,9 @@ const HomePage = () => {
       title={item.title}
       summary={item.description ?? ""}
       tags={item.tags ?? []}
+      isPaid={Boolean(item.isPaid)}
+      priceFen={item.priceFen ?? null}
+      hasEntitlement={item.hasEntitlement ?? null}
       isTop={item.isTop}
       authorTags={parseAuthorTags(item)}
       teacher={{ name: item.authorNickname, avatarUrl: item.authorAvatar ?? item.authorAvator }}
@@ -603,25 +635,91 @@ const HomePage = () => {
                   </button>
                 ) : null}
               </div>
-            ) : null}
+            ) : (
+              <div className={styles.newsFilterBar} aria-label="原创文章类型筛选">
+                <div className={styles.channelChips}>
+                  {(
+                    [
+                      { value: "all", label: "全部文章" },
+                      { value: "free", label: "公开文章" },
+                      { value: "paid", label: "付费文章" }
+                    ] as const
+                  ).map(option => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      className={`${styles.channelChip} ${priceType === option.value ? styles.channelChipActive : ""}`}
+                      onClick={() => selectPriceType(option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <div className={styles.filterMeta}>
+                  <span className={styles.filterTip}>
+                    {priceType === "paid" ? "点开付费文章可直接查看并扫码解锁" : "支持按公开与付费专栏筛选"}
+                  </span>
+                  {priceType !== "all" ? (
+                    <button
+                      type="button"
+                      className={styles.resetFilterButton}
+                      onClick={() => selectPriceType("all")}
+                    >
+                      恢复全部
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            )}
           </div>
         ) : null}
         {searching ? (
-          <header className={`${styles.feedHeader} ${styles.searchHeader}`}>
-            <div className={styles.searchTitle}>
-              <h2>搜索「{query}」</h2>
-              <span className={styles.searchMeta}>
-                {searchLoading
-                  ? "搜索中…"
-                  : searchItems.length
-                    ? `已加载 ${searchItems.length} 条${searchHasMore ? "，继续下滑加载更多" : ""}`
-                    : "没有找到相关内容"}
-              </span>
+          <>
+            <header className={`${styles.feedHeader} ${styles.searchHeader}`}>
+              <div className={styles.searchTitle}>
+                <h2>搜索「{query}」</h2>
+                <span className={styles.searchMeta}>
+                  {searchLoading
+                    ? "搜索中…"
+                    : searchItems.length
+                      ? `已加载 ${searchItems.length} 条${searchHasMore ? "，继续下滑加载更多" : ""}`
+                      : "没有找到相关内容"}
+                </span>
+              </div>
+              <button type="button" className={styles.clearButton} onClick={clearSearch}>
+                {tab === "news" ? "返回科技资讯" : "返回知识广场"}
+              </button>
+            </header>
+            <div className={styles.newsFilterBar} aria-label="搜索结果文章类型筛选">
+              <div className={styles.channelChips}>
+                {(
+                  [
+                    { value: "all", label: "全部文章" },
+                    { value: "free", label: "公开文章" },
+                    { value: "paid", label: "付费文章" }
+                  ] as const
+                ).map(option => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`${styles.channelChip} ${priceType === option.value ? styles.channelChipActive : ""}`}
+                    onClick={() => selectPriceType(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              {priceType !== "all" ? (
+                <button
+                  type="button"
+                  className={styles.resetFilterButton}
+                  onClick={() => selectPriceType("all")}
+                >
+                  恢复全部
+                </button>
+              ) : null}
             </div>
-            <button type="button" className={styles.clearButton} onClick={clearSearch}>
-              {tab === "news" ? "返回科技资讯" : "返回知识广场"}
-            </button>
-          </header>
+          </>
         ) : null}
 
         {searching && showLoginHint && !user ? (
@@ -692,7 +790,22 @@ const HomePage = () => {
         ) : loading ? (
           <div className={styles.feedState}>加载中...</div>
         ) : items.length === 0 ? (
-          <div className={styles.feedState}>暂无内容</div>
+          <div className={styles.feedState}>
+            {priceType !== "all" ? (
+              <div className={styles.emptyWithAction}>
+                <span>{priceType === "paid" ? "暂无付费文章" : "暂无公开文章"}</span>
+                <button
+                  type="button"
+                  className={styles.retryButton}
+                  onClick={() => selectPriceType("all")}
+                >
+                  查看全部文章
+                </button>
+              </div>
+            ) : (
+              "暂无内容"
+            )}
+          </div>
         ) : null}
 
         <div ref={sentinelRef} className={styles.feedActions}>

@@ -39,6 +39,8 @@ export type UpdateKnowPostRequest = {
   description?: string;
 };
 
+export type FeedPriceType = "all" | "free" | "paid";
+
 // Feed 列表数据结构
 export type FeedItem = {
   id: string;
@@ -56,6 +58,9 @@ export type FeedItem = {
   faved?: boolean;
   isTop?: boolean;
   visible?: VisibleScope;
+  isPaid?: boolean;
+  priceFen?: number | null;
+  hasEntitlement?: boolean | null;
 };
 
 export type FeedResponse = {

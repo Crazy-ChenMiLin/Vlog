@@ -163,6 +163,8 @@ public class FeedCacheInvalidationListener {
                     Boolean liked = preserveUserFlags ? it.liked() : null;
                     Boolean faved = preserveUserFlags ? it.faved() : null;
 
+                    Boolean hasEntitlement = preserveUserFlags ? it.hasEntitlement() : null;
+
                     it = new FeedItemResponse(
                             it.id(),
                             it.title(),
@@ -176,7 +178,10 @@ public class FeedCacheInvalidationListener {
                             fav,
                             liked,
                             faved,
-                            it.isTop()
+                            it.isTop(),
+                            it.isPaid(),
+                            it.priceFen(),
+                            hasEntitlement
                     );
                 }
                 items.add(it);

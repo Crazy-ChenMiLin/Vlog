@@ -1,16 +1,18 @@
 import { ApiError, apiFetch } from "./apiClient";
+import type { FeedPriceType } from "@/types/knowpost";
 import type { SearchResponse, SuggestResponse } from "@/types/search";
 
 const SEARCH_PREFIX = "/api/v1/search";
 
 export const searchService = {
-  query: async (params: { q: string; size?: number; tags?: string; after?: string | null }) => {
-    const { q, size = 20, tags, after } = params;
+  query: async (params: { q: string; size?: number; tags?: string; after?: string | null; priceType?: FeedPriceType }) => {
+    const { q, size = 20, tags, after, priceType = "all" } = params;
     const usp = new URLSearchParams();
     usp.set("q", q);
     if (size) usp.set("size", String(size));
     if (tags) usp.set("tags", tags);
     if (after) usp.set("after", after);
+    if (priceType !== "all") usp.set("priceType", priceType);
     const url = `${SEARCH_PREFIX}?${usp.toString()}`;
     try {
       return await apiFetch<SearchResponse>(url);

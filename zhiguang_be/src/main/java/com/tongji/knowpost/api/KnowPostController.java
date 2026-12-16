@@ -13,6 +13,7 @@ import com.tongji.market.MarketService;
 import com.tongji.knowpost.service.KnowPostFeedService;
 import com.tongji.knowpost.pojo.response.KnowPostDetailResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -131,13 +132,14 @@ public class KnowPostController {
     /**
      * 首页 Feed（公开、已发布）分页查询；默认每页 20，最大 50。
      */
-    @Operation(summary = "查询首页知文流", description = "公开接口；返回已发布公开知文的分页流，默认每页 20、最大 50。")
+    @Operation(summary = "查询首页知文流", description = "公开接口；返回已发布公开知文的分页流，默认每页 20、最大 50，支持按 priceType（all/free/paid）筛选公开与付费文章。")
     @GetMapping("/feed")
     public FeedPageResponse feed(@RequestParam(value = "page", defaultValue = "1") int page,
                                  @RequestParam(value = "size", defaultValue = "20") int size,
+                                 @RequestParam(value = "priceType", defaultValue = "all") @Pattern(regexp = "all|free|paid") String priceType,
                                  @AuthenticationPrincipal Jwt jwt) {
         Long userId = (jwt == null) ? null : jwtService.extractUserId(jwt);
-        return feedService.getPublicFeed(page, size, userId);
+        return feedService.getPublicFeed(page, size, priceType, userId);
     }
 
     /**

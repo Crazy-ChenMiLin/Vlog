@@ -350,6 +350,12 @@
   box-shadow: 0 0 0 2px rgba(195, 95, 47, 0.24);
 }
 
+.filterMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .filterTip {
   font-size: 12px;
   color: var(--color-text-muted);

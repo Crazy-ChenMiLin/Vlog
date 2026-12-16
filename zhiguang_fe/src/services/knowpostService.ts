@@ -11,7 +11,8 @@ import type {
   LikeActionResponse,
   FavActionResponse,
   CounterResponse,
-  VisibleScope
+  VisibleScope,
+  FeedPriceType
 } from "@/types/knowpost";
 
 const KNOWPOST_PREFIX = "/api/v1/knowposts";
@@ -61,9 +62,17 @@ export const knowpostService = {
     })
   ,
 
-  // 获取首页 Feed 列表（公开内容）
-  feed: (page = 1, size = 20) =>
-    apiFetch<FeedResponse>(`${KNOWPOST_PREFIX}/feed?page=${page}&size=${size}`)
+  // 获取首页 Feed 列表（公开内容，支持按公开/付费筛选）
+  feed: (page = 1, size = 20, priceType: FeedPriceType = "all") => {
+    const usp = new URLSearchParams({
+      page: String(page),
+      size: String(size)
+    });
+    if (priceType !== "all") {
+      usp.set("priceType", priceType);
+    }
+    return apiFetch<FeedResponse>(`${KNOWPOST_PREFIX}/feed?${usp.toString()}`);
+  }
   ,
 
   // 获取我的知文（需鉴权）

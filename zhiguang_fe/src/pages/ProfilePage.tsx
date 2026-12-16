@@ -168,6 +168,9 @@ const ProfilePage = () => {
                   title={item.title}
                   summary={item.description ?? ""}
                   tags={item.tags ?? []}
+                  isPaid={Boolean(item.isPaid)}
+                  priceFen={item.priceFen ?? null}
+                  hasEntitlement={item.hasEntitlement ?? null}
                   isTop={item.isTop}
                   authorTags={(() => {
                     try {

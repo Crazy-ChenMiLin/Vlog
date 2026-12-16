@@ -46,13 +46,28 @@ public class SearchServiceImpl implements SearchService {
      */
     private static final String INDEX = "zhiguang_content_index";
 
+    private String normalizePriceType(String priceType) {
+        if ("free".equalsIgnoreCase(priceType)) {
+            return "free";
+        }
+        if ("paid".equalsIgnoreCase(priceType)) {
+            return "paid";
+        }
+        return "all";
+    }
+
     /**
-     * 关键词检索：相关性 + 互动数据加权，支持游标分页与高亮。
+     * 关键词检索：相关性 + 互动数据加权，支持游标分页、高亮与公开/付费文章筛选。
      */
     @SuppressWarnings("unchecked")
-    public SearchResponse search(String q, int size, String tagsCsv, String after, Long currentUserIdNullable) {
+    public SearchResponse search(String q, int size, String tagsCsv, String after, String priceType, Long currentUserIdNullable) {
         List<String> tags = parseCsv(tagsCsv);
         List<FieldValue> afterValues = parseAfter(after);
+        String normalizedPriceType = normalizePriceType(priceType);
+        Set<Long> paidIds = "all".equals(normalizedPriceType) ? Collections.emptySet() : marketRepository.paidPostIds();
+        if ("paid".equals(normalizedPriceType) && paidIds.isEmpty()) {
+            return new SearchResponse(Collections.emptyList(), null, false);
+        }
         List<FieldValue> restricted = marketRepository.restrictedBodies(null, currentUserIdNullable).stream()
                 .map(FieldValue::of).toList();
 
@@ -97,6 +112,13 @@ public class SearchServiceImpl implements SearchService {
                                         bq.filter(f -> f.terms(t -> t.field("tags")
                                                 .terms(tv -> tv.value(tags.stream().map(FieldValue::of).toList()))));
                                     }
+                                    if ("paid".equals(normalizedPriceType)) {
+                                        bq.filter(f -> f.terms(t -> t.field("content_id")
+                                                .terms(tv -> tv.value(paidIds.stream().map(FieldValue::of).toList()))));
+                                    } else if ("free".equals(normalizedPriceType) && !paidIds.isEmpty()) {
+                                        bq.mustNot(m -> m.terms(t -> t.field("content_id")
+                                                .terms(tv -> tv.value(paidIds.stream().map(FieldValue::of).toList()))));
+                                    }
                                     return bq;
                                 }))
                                 // 对点赞数收藏数设置权重
@@ -127,9 +149,14 @@ public class SearchServiceImpl implements SearchService {
 
         List<FeedItemResponse> items = new ArrayList<>();
         List<Hit<Map<String, Object>>> hits = resp.hits() == null ? Collections.emptyList() : resp.hits().hits();
-        Set<Long> hiddenBodies = marketRepository.restrictedBodies(hits.stream()
+        List<Long> hitPostIds = hits.stream()
                 .map(Hit::source).filter(Objects::nonNull).map(source -> asLong(source.get("content_id")))
-                .filter(Objects::nonNull).distinct().toList(), currentUserIdNullable);
+                .filter(Objects::nonNull).distinct().toList();
+        Set<Long> hiddenBodies = marketRepository.restrictedBodies(hitPostIds, currentUserIdNullable);
+        Map<Long, MarketRepository.Listing> activeListings = marketRepository.activeListingsByPostIds(hitPostIds);
+        Set<Long> entitledIds = currentUserIdNullable != null
+                ? marketRepository.entitledPostIds(hitPostIds, currentUserIdNullable)
+                : Collections.emptySet();
 
         for (Hit<Map<String, Object>> hit : hits) {
             Map<String, Object> source = hit.source();
@@ -152,6 +179,12 @@ public class SearchServiceImpl implements SearchService {
             Long favoriteCount = asLong(source.get("favorite_count"));
             Boolean liked = currentUserIdNullable != null && counterReadService.isLiked("knowpost", id, currentUserIdNullable);
             Boolean faved = currentUserIdNullable != null && counterReadService.isFaved("knowpost", id, currentUserIdNullable);
+            MarketRepository.Listing listing = postId != null ? activeListings.get(postId) : null;
+            boolean isPaid = listing != null;
+            Long priceFen = isPaid ? listing.priceFen() : null;
+            Boolean hasEntitlement = isPaid && currentUserIdNullable != null
+                    ? entitledIds.contains(postId)
+                    : (isPaid ? Boolean.FALSE : null);
             items.add(new FeedItemResponse(
                     id,
                     title,
@@ -165,7 +198,10 @@ public class SearchServiceImpl implements SearchService {
                     favoriteCount,
                     liked,
                     faved,
-                    null
+                    null,
+                    isPaid,
+                    priceFen,
+                    hasEntitlement
             ));
         }
 

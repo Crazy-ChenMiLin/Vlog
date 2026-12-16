@@ -10,6 +10,7 @@ import com.tongji.knowpost.pojo.dto.KnowPostFeedRow;
 import com.tongji.counter.service.CounterReadService;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.tongji.cache.hotkey.HotKeyDetector;
+import com.tongji.market.MarketRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -21,8 +22,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
 @Service
@@ -33,24 +36,36 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
     private final CounterReadService counterReadService;
+    private final MarketRepository marketRepository;
     @Qualifier("feedPublicCache")
     private final Cache<String, FeedPageResponse> feedPublicCache;
     @Qualifier("feedMineCache")
     private final Cache<String, FeedPageResponse> feedMineCache;
     private final HotKeyDetector hotKey;
     private static final Logger log = LoggerFactory.getLogger(KnowPostFeedServiceImpl.class);
-    private static final int LAYOUT_VER = 1;
+    private static final int LAYOUT_VER = 2;
     private static final long PUBLIC_FEED_SHUFFLE_INTERVAL_MILLIS = 30_000L;
     private final ConcurrentHashMap<String, Object> singleFlight = new ConcurrentHashMap<>();
 
+    private String normalizePriceType(String priceType) {
+        if ("free".equalsIgnoreCase(priceType)) {
+            return "free";
+        }
+        if ("paid".equalsIgnoreCase(priceType)) {
+            return "paid";
+        }
+        return "all";
+    }
+
     /**
-     * 生成公共 Feed 页面的缓存 Key（包含分页与布局版本）。
+     * 生成公共 Feed 页面的缓存 Key（包含筛选类型、分页与布局版本）。
+     * @param priceType 筛选类型（all/free/paid）
      * @param page 页码（1 起）
      * @param size 每页大小
      * @return Redis/Page 缓存的 Key
      */
-    private String cacheKey(int page, int size, long shuffleSlot) {
-        return "feed:public:" + size + ":" + page + ":s" + shuffleSlot + ":v" + LAYOUT_VER;
+    private String cacheKey(String priceType, int page, int size, long shuffleSlot) {
+        return "feed:public:" + priceType + ":" + size + ":" + page + ":s" + shuffleSlot + ":v" + LAYOUT_VER;
     }
 
     private long publicFeedShuffleSlot() {
@@ -62,20 +77,22 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
      * 采用三级缓存：本地 Caffeine、Redis 页面缓存、Redis 片段缓存（ids/item/count）。
      * @param page 页码（≥1）
      * @param size 每页数量（1~50）
+     * @param priceType 价格筛选（all/free/paid）
      * @param currentUserIdNullable 当前用户 ID（为空表示匿名）
-     * @return 带分页信息的 Feed 列表（liked/faved 为用户维度）
+     * @return 带分页信息的 Feed 列表（liked/faved/hasEntitlement 为用户维度）
      */
-    public FeedPageResponse getPublicFeed(int page, int size, Long currentUserIdNullable) {
+    public FeedPageResponse getPublicFeed(int page, int size, String priceType, Long currentUserIdNullable) {
         int safeSize = Math.min(Math.max(size, 1), 50);
         int safePage = Math.max(page, 1);
+        String normalizedPriceType = normalizePriceType(priceType);
         long shuffleSlot = publicFeedShuffleSlot();
         // 这个 localPageKey 是本地缓存的页面 Key（非 Redis）
-        String localPageKey = cacheKey(safePage, safeSize, shuffleSlot);
+        String localPageKey = cacheKey(normalizedPriceType, safePage, safeSize, shuffleSlot);
 
         // 按小时分片的片段缓存键：降低跨小时内容更新导致的大面积失效风险
         // 将分页维度（size/page）与时间维度（hourSlot）组合，避免热门页在整站失效时同时回源
         long hourSlot = System.currentTimeMillis() / 3600000L;
-        String idsKey = "feed:public:ids:" + safeSize + ":" + hourSlot + ":" + safePage + ":s" + shuffleSlot;
+        String idsKey = "feed:public:ids:" + normalizedPriceType + ":" + safeSize + ":" + hourSlot + ":" + safePage + ":s" + shuffleSlot;
         String hasMoreKey = idsKey + ":hasMore";
 
         // L1: 先从本地缓存拿数据，高并发时抗 80% 流量
@@ -158,7 +175,7 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
 
             // 数据库回源：读取 size+1 以判断是否有下一页，后裁剪为当前页
             int offset = (safePage - 1) * safeSize;
-            List<KnowPostFeedRow> rows = mapper.listFeedPublic(safeSize + 1, offset);
+            List<KnowPostFeedRow> rows = mapper.listFeedPublic(safeSize + 1, offset, normalizedPriceType);
 
 
 
@@ -221,11 +238,37 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
      * @return 叠加 liked/faved 的列表
      */
     private List<FeedItemResponse> enrich(List<FeedItemResponse> base, Long uid) {
+        Set<Long> paidPostIds = new HashSet<>();
+        if (uid != null) {
+            for (FeedItemResponse it : base) {
+                if (Boolean.TRUE.equals(it.isPaid())) {
+                    try {
+                        paidPostIds.add(Long.parseLong(it.id()));
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+        }
+        Set<Long> entitledIds = (uid != null && !paidPostIds.isEmpty())
+                ? marketRepository.entitledPostIds(paidPostIds, uid)
+                : Collections.emptySet();
+
         List<FeedItemResponse> out = new ArrayList<>(base.size());
 
         for (FeedItemResponse it : base) {
             boolean liked = uid != null && counterReadService.isLiked("knowpost", it.id(), uid);
             boolean faved = uid != null && counterReadService.isFaved("knowpost", it.id(), uid);
+            Boolean hasEntitlement = null;
+            if (Boolean.TRUE.equals(it.isPaid())) {
+                if (uid == null) {
+                    hasEntitlement = false;
+                } else {
+                    try {
+                        hasEntitlement = entitledIds.contains(Long.parseLong(it.id()));
+                    } catch (NumberFormatException ignored) {
+                        hasEntitlement = false;
+                    }
+                }
+            }
             out.add(new FeedItemResponse(
                     it.id(),
                     it.title(),
@@ -239,7 +282,10 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
                     it.favoriteCount(),
                     liked,
                     faved,
-                    it.isTop()
+                    it.isTop(),
+                    it.isPaid(),
+                    it.priceFen(),
+                    hasEntitlement
             ));
         }
         return out;
@@ -340,7 +386,7 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
             Long likeCount = counts.getOrDefault("like", 0L);
             Long favoriteCount = counts.getOrDefault("fav", 0L);
 
-            // Shared caches never store user-specific liked/faved flags.
+            // Shared caches never store user-specific liked/faved/hasEntitlement flags.
             baseItems.add(new FeedItemResponse(
                     base.id(),
                     base.title(),
@@ -354,7 +400,10 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
                     favoriteCount,
                     null,
                     null,
-                    base.isTop())
+                    base.isTop(),
+                    base.isPaid(),
+                    base.priceFen(),
+                    null)
             );
         }
         // hasMore 优先使用软缓存值；若缺失，则以“满页”作为兜底判断
@@ -424,7 +473,7 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
      * @return Redis 页面缓存 Key
      */
     private String myCacheKey(long userId, int page, int size) {
-        return "feed:mine:" + userId + ":" + size + ":" + page;
+        return "feed:mine:" + userId + ":" + size + ":" + page + ":v" + LAYOUT_VER;
     }
 
     /**
@@ -511,6 +560,18 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
      * @return 条目列表
      */
     private List<FeedItemResponse> mapRowsToItems(List<KnowPostFeedRow> rows, Long userIdNullable, boolean includeIsTop) {
+        Set<Long> paidPostIds = new HashSet<>();
+        if (userIdNullable != null) {
+            for (KnowPostFeedRow r : rows) {
+                if (Boolean.TRUE.equals(r.getIsPaid()) && r.getId() != null) {
+                    paidPostIds.add(r.getId());
+                }
+            }
+        }
+        Set<Long> entitledIds = (userIdNullable != null && !paidPostIds.isEmpty())
+                ? marketRepository.entitledPostIds(paidPostIds, userIdNullable)
+                : Collections.emptySet();
+
         List<FeedItemResponse> items = new ArrayList<>(rows.size());
 
         for (KnowPostFeedRow r : rows) {
@@ -525,6 +586,9 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
             Boolean liked = userIdNullable != null && counterReadService.isLiked("knowpost", String.valueOf(r.getId()), userIdNullable);
             Boolean faved = userIdNullable != null && counterReadService.isFaved("knowpost", String.valueOf(r.getId()), userIdNullable);
             Boolean isTop = includeIsTop ? r.getIsTop() : null;
+            Boolean isPaid = Boolean.TRUE.equals(r.getIsPaid());
+            Long priceFen = isPaid ? r.getPriceFen() : null;
+            Boolean hasEntitlement = isPaid && userIdNullable != null ? entitledIds.contains(r.getId()) : null;
 
             items.add(new FeedItemResponse(
                     String.valueOf(r.getId()),
@@ -539,7 +603,10 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
                     favoriteCount,
                     liked,
                     faved,
-                    isTop
+                    isTop,
+                    isPaid,
+                    priceFen,
+                    hasEntitlement
             ));
         }
         return items;
