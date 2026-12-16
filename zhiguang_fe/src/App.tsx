@@ -19,6 +19,7 @@ import MyOrdersPage from "./pages/MyOrdersPage";
 import MyMessagesPage from "./pages/MyMessagesPage";
 import AdminProductsPage from "./pages/AdminProductsPage";
 import RequireAdmin from "./components/RequireAdmin";
+import GlobalRagChat from "./features/rag/components/GlobalRagChat";
 
 import VipPage from "./pages/VipPage";
 
@@ -55,6 +56,7 @@ function App() {
       <Route path="/oauth/callback/:provider" element={<OAuthCallbackPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    <GlobalRagChat />
     </>
   );
 }

@@ -9,6 +9,8 @@ type StartOptions = {
   body?: unknown;
   onMeta?: (meta: unknown) => void;
   onAgentStep?: (step: AgentStep) => void;
+  onUnauthorized?: () => void;
+  onForbidden?: () => void;
 };
 
 export type AgentStep = {
@@ -51,6 +53,7 @@ export const useRagStream = () => {
 
   const start = useCallback((url: string, options: StartOptions = {}) => {
     if (!accessToken) {
+      options.onUnauthorized?.();
       navigate("/login", { state: { from: returnTo } });
       return;
     }
@@ -120,12 +123,14 @@ export const useRagStream = () => {
         });
         if (controllerRef.current !== controller) return;
         if (response.status === 403) {
+          options.onForbidden?.();
           navigate("/vip", { state: { returnTo } });
           return;
         }
         if (response.status === 401) {
           await reloadUser();
           if (controllerRef.current === controller) {
+            options.onUnauthorized?.();
             navigate("/login", { state: { from: returnTo } });
           }
           return;

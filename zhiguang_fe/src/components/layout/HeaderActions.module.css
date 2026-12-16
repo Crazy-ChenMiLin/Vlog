@@ -1,0 +1,13 @@
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+@media (max-width: 768px) {
+  .actions {
+    gap: 8px;
+  }
+}

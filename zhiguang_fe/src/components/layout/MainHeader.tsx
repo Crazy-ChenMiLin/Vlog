@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
-import UserBadge from "@/components/common/UserBadge";
-import { ApiIcon, ChatBubbleIcon, GitHubIcon } from "@/components/icons/Icon";
+import HeaderActions from "./HeaderActions";
 import styles from "./MainHeader.module.css";
 
 export type HeaderTab = {
@@ -53,38 +51,7 @@ const MainHeader = ({ headline, subtitle, tabs, filters, rightSlot, children, us
           <h1 className={styles.headline}>{headline}</h1>
           {subtitle ? <p className={styles.subtitle}>{subtitle}</p> : null}
         </div>
-        <div className={styles.extras}>
-          <a
-            className="header-chip header-chip--icon"
-            href="https://github.com/Crazy-ChenMiLin/Vlog"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="在新标签页打开知光的 GitHub 仓库"
-            title="知光 · GitHub"
-          >
-            <GitHubIcon width={20} height={20} aria-hidden="true" />
-          </a>
-          <a
-            className="header-chip header-chip--icon"
-            href="/swagger-ui/index.html"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="在新标签页打开 API 接口文档"
-            title="API 接口文档（Swagger UI）"
-          >
-            <ApiIcon width={20} height={20} aria-hidden="true" />
-          </a>
-          <Link
-            className="header-chip header-chip--icon"
-            to="/feedback"
-            aria-label="反馈与建议"
-            title="反馈与建议"
-          >
-            <ChatBubbleIcon width={20} height={20} aria-hidden="true" />
-          </Link>
-          {rightSlot}
-          {user ? <UserBadge name={user.name} alias={user.alias} avatarUrl={user.avatarUrl} /> : null}
-        </div>
+        <HeaderActions className={styles.extras} rightSlot={rightSlot} user={user} />
       </div>
 
       {tabs && tabs.length ? <div className={styles.tabs}>{tabs.map(tab => renderTab(tab, "tab"))}</div> : null}

@@ -1,7 +1,9 @@
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
+import { useLocation, useNavigate } from "react-router-dom";
 import remarkGfm from "remark-gfm";
 import { ArrowRightIcon, CloseIcon, MinimizeIcon } from "@/components/icons/Icon";
+import { useAuth } from "@/context/AuthContext";
 import { AgentStep, useRagStream } from "@/features/rag/hooks/useRagStream";
 import { resolveApiUrl } from "@/services/apiClient";
 import styles from "./GlobalRagChat.module.css";
@@ -16,6 +18,9 @@ type ChatTurn = {
 };
 
 const GlobalRagChat = () => {
+  const { tokens, user } = useAuth();
+  const navigate = useNavigate();
+  const { pathname, search, hash } = useLocation();
   const [expanded, setExpanded] = useState(false);
   const [question, setQuestion] = useState("");
   const [turns, setTurns] = useState<ChatTurn[]>([]);
@@ -24,7 +29,7 @@ const GlobalRagChat = () => {
   const answerViewportRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const activeTurnIdRef = useRef<string | null>(null);
-  const { answer, agentSteps, loading, error, start, stop } = useRagStream();
+  const { answer, agentSteps, loading, error, start, stop, reset } = useRagStream();
   const activeStep = agentSteps[agentSteps.length - 1];
 
   useEffect(() => {
@@ -51,6 +56,12 @@ const GlobalRagChat = () => {
   }, [expanded]);
 
   useEffect(() => {
+    activeTurnIdRef.current = null;
+    setConversationId(null);
+    reset();
+  }, [user?.id, tokens?.accessToken, reset]);
+
+  useEffect(() => {
     if (!expanded) return;
     const handleEscape = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -62,9 +73,42 @@ const GlobalRagChat = () => {
     return () => window.removeEventListener("keydown", handleEscape);
   }, [expanded]);
 
+  const finishActiveTurnWithError = (message: string) => {
+    const activeTurnId = activeTurnIdRef.current;
+    activeTurnIdRef.current = null;
+    if (!activeTurnId) return;
+    setTurns((current) => current.map((turn) => (
+      turn.id === activeTurnId
+        ? { ...turn, loading: false, error: message }
+        : turn
+    )));
+  };
+
   const ask = () => {
     const normalizedQuestion = question.trim();
     if (!normalizedQuestion || loading) return;
+
+    if (!tokens?.accessToken) {
+      if (pathname === "/login" || pathname === "/register") {
+        setTurns((current) => [
+          ...current,
+          {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+            question: normalizedQuestion,
+            answer: "",
+            agentSteps: [],
+            loading: false,
+            error: "请先登录账号后再发起知识问答"
+          }
+        ]);
+        setQuestion("");
+        return;
+      }
+      setExpanded(false);
+      navigate("/login", { state: { from: pathname + search + hash } });
+      return;
+    }
+
     setAgentPanelOpen(true);
     setQuestion("");
 
@@ -94,6 +138,14 @@ const GlobalRagChat = () => {
         if (typeof meta === "object" && meta !== null && "conversationId" in meta) {
           setConversationId(String((meta as { conversationId: string }).conversationId));
         }
+      },
+      onUnauthorized: () => {
+        finishActiveTurnWithError("请先登录后再发起知识问答");
+        setExpanded(false);
+      },
+      onForbidden: () => {
+        finishActiveTurnWithError("开通知光 VIP 后即可发起全库知识问答");
+        setExpanded(false);
       }
     });
   };

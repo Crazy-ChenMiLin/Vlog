@@ -14,7 +14,6 @@ import type { FeedItem } from "@/types/knowpost";
 import type { BotPostChannelItem, BotPostItem } from "@/types/botpost";
 import NewsEditorialFeed from "@/components/cards/NewsEditorialFeed";
 import AuthStatus from "@/features/auth/AuthStatus";
-import GlobalRagChat from "@/features/rag/components/GlobalRagChat";
 import HomeSplash from "@/components/common/HomeSplash";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -523,7 +522,6 @@ const HomePage = () => {
       variant="cardless"
     >
       {searching || tab === "news" ? null : <HomeSplash />}
-      <GlobalRagChat />
 
       <section className={styles.feedSection} aria-labelledby="latest-knowposts-title">
         {!searching ? (

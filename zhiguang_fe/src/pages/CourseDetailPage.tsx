@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import AppLayout from "@/components/layout/AppLayout";
+import HeaderActions from "@/components/layout/HeaderActions";
 import Tag from "@/components/common/Tag";
 import { ArrowRightIcon, MinimizeIcon, SparkIcon } from "@/components/icons/Icon";
 import AuthStatus from "@/features/auth/AuthStatus";
@@ -417,7 +418,7 @@ const CourseDetailPage = () => {
         <ArrowRightIcon width={15} height={15} className={styles.backIcon} />
         <span className={styles.backLabel}>返回</span>
       </button>
-      <AuthStatus />
+      <HeaderActions rightSlot={<AuthStatus />} />
     </header>
   );
 

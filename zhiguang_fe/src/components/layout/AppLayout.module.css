@@ -6,6 +6,14 @@
   gap: 24px;
 }
 
+.utilityBar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 36px;
+  padding: 2px 0 0;
+}
+
 .content {
   display: flex;
   flex-direction: column;

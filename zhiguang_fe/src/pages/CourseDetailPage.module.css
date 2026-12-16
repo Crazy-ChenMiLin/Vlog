@@ -446,7 +446,7 @@
   flex-direction: column;
   gap: 14px;
   width: 360px;
-  max-height: calc(100vh - 120px);
+  max-height: calc(100vh - 208px);
   padding: 18px;
   border-radius: 22px;
   border: 1px solid rgba(195, 95, 47, 0.14);
@@ -1063,13 +1063,13 @@
     gap: 22px;
   }
 
-  /* 窄屏：问答面板固定在右下角，不占正文高度 */
+  /* 窄屏：问答面板固定在右下角（位于全站问答悬浮按钮上方），不占正文高度 */
   .ragPanel {
     top: auto;
     right: 12px;
-    bottom: 86px;
+    bottom: 108px;
     width: min(92vw, 380px);
-    max-height: 62vh;
+    max-height: calc(100vh - 130px);
     overflow: hidden;
     z-index: 60;
     box-shadow: 0 18px 48px rgba(44, 39, 33, 0.22);
@@ -1079,7 +1079,7 @@
   .ragFab {
     top: auto;
     right: 12px;
-    bottom: 86px;
+    bottom: 108px;
   }
 
   .ragAnswer {
@@ -1162,8 +1162,14 @@
   }
 
   .ragPanel {
+    bottom: calc(144px + env(safe-area-inset-bottom, 10px));
+    max-height: calc(100vh - 170px);
     padding: 16px;
     border-radius: 18px;
+  }
+
+  .ragFab {
+    bottom: calc(144px + env(safe-area-inset-bottom, 10px));
   }
 
   .ragInput {
