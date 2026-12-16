@@ -97,7 +97,10 @@ const CommentSection = ({ postId }: CommentSectionProps) => {
     }
   };
 
-  const countLabel = hasMore ? `${comments.length}+` : String(comments.length);
+  const isAgent = (item: CommentItem) => item.authorType === "AGENT";
+
+  const totalCount = comments.reduce((sum, c) => sum + 1 + (c.replies?.length ?? 0), 0);
+  const countLabel = hasMore ? `${totalCount}+` : String(totalCount);
 
   return (
     <section className={styles.section} aria-labelledby="comment-section-title">
@@ -170,29 +173,75 @@ const CommentSection = ({ postId }: CommentSectionProps) => {
             <p>还没有评论，来留下第一条想法吧</p>
           </div>
         ) : null}
-        {comments.map(c => (
-          <div key={c.id} className={styles.comment}>
-            <div className={styles.avatarWrap}>
-              {c.avatar ? (
-                <img className={styles.avatar} src={c.avatar} alt={c.nickname} />
-              ) : (
-                <div className={styles.avatarFallback}>
-                  {c.nickname?.charAt(0).toUpperCase() || "?"}
-                </div>
-              )}
-            </div>
-            <div className={styles.commentBody}>
-              <div className={styles.commentMeta}>
-                <span className={styles.nickname}>{c.nickname}</span>
-                {user && String(user.id) === String(c.userId) ? (
-                  <span className={styles.selfBadge}>我</span>
-                ) : null}
-                <span className={styles.time}>{formatTime(c.createTime)}</span>
+        {comments.map(c => {
+          const agent = isAgent(c);
+          const replies = c.replies ?? [];
+          return (
+            <div key={c.id} className={styles.comment}>
+              <div className={styles.avatarWrap}>
+                {c.avatar ? (
+                  <img className={styles.avatar} src={c.avatar} alt={c.nickname} />
+                ) : (
+                  <div className={agent ? `${styles.avatarFallback} ${styles.agentAvatarFallback}` : styles.avatarFallback}>
+                    {agent ? "光" : c.nickname?.charAt(0).toUpperCase() || "?"}
+                  </div>
+                )}
               </div>
-              <div className={styles.commentContent}>{c.content}</div>
+              <div className={styles.commentBody}>
+                <div className={styles.commentMeta}>
+                  <span className={styles.nickname}>{c.nickname || (agent ? "知光 Agent" : "用户")}</span>
+                  {agent ? <span className={styles.agentBadge}>知光 Agent</span> : null}
+                  {c.replyToNickname ? (
+                    <span className={styles.replyTarget}>回复 @{c.replyToNickname}</span>
+                  ) : null}
+                  {user && String(user.id) === String(c.userId) ? (
+                    <span className={styles.selfBadge}>我</span>
+                  ) : null}
+                  <span className={styles.time}>{formatTime(c.createTime)}</span>
+                </div>
+                <div className={styles.commentContent}>{c.content}</div>
+
+                {replies.length > 0 ? (
+                  <div className={styles.replies} aria-label="知光回复">
+                    {replies.map(reply => {
+                      const replyAgent = isAgent(reply);
+                      const targetName = reply.replyToNickname || c.nickname;
+                      return (
+                        <div key={reply.id} className={styles.replyItem}>
+                          <div className={styles.replyAvatarWrap}>
+                            {reply.avatar ? (
+                              <img className={styles.replyAvatar} src={reply.avatar} alt={reply.nickname} />
+                            ) : (
+                              <div className={replyAgent ? `${styles.replyAvatarFallback} ${styles.agentAvatarFallback}` : styles.replyAvatarFallback}>
+                                {replyAgent ? "光" : reply.nickname?.charAt(0).toUpperCase() || "?"}
+                              </div>
+                            )}
+                          </div>
+                          <div className={styles.replyBody}>
+                            <div className={styles.commentMeta}>
+                              <span className={styles.nickname}>
+                                {reply.nickname || (replyAgent ? "知光 Agent" : "用户")}
+                              </span>
+                              {replyAgent ? <span className={styles.agentBadge}>知光 Agent</span> : null}
+                              {targetName ? (
+                                <span className={styles.replyTarget}>回复 @{targetName}</span>
+                              ) : null}
+                              {user && String(user.id) === String(reply.userId) ? (
+                                <span className={styles.selfBadge}>我</span>
+                              ) : null}
+                              <span className={styles.time}>{formatTime(reply.createTime)}</span>
+                            </div>
+                            <div className={styles.replyContent}>{reply.content}</div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {hasMore ? (

@@ -1,11 +1,15 @@
 export type CommentItem = {
-  id: number;
-  postId: number;
-  userId: number;
+  id: number | string;
+  postId: number | string;
+  userId: number | string;
+  authorType?: "USER" | "AGENT" | string;
+  replyCommentId?: number | string | null;
+  replyToNickname?: string | null;
   content: string;
   nickname: string;
   avatar?: string;
   createTime: string;
+  replies?: CommentItem[];
 };
 
 export type CreateCommentRequest = {

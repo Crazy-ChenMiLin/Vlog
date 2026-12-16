@@ -2,6 +2,19 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.tongji.comment.mapper.CommentMapper">
 
+    <sql id="commentColumns">
+        c.id,
+        c.post_id AS postId,
+        c.user_id AS userId,
+        COALESCE(c.author_type, 'USER') AS authorType,
+        c.reply_comment_id AS replyCommentId,
+        pu.nickname AS replyToNickname,
+        c.content,
+        u.nickname,
+        u.avatar,
+        c.create_time AS createTime
+    </sql>
+
     <insert id="insert" parameterType="com.tongji.comment.model.Comment">
         INSERT INTO comments (id, post_id, user_id, author_type, reply_comment_id, content, create_time)
         VALUES (#{id}, #{postId}, #{userId},
@@ -9,21 +22,32 @@
                 #{replyCommentId}, #{content}, #{createTime})
     </insert>
 
-    <select id="listByPostId" resultType="com.tongji.comment.api.dto.CommentResponse">
+    <select id="listTopLevelByPostId" resultType="com.tongji.comment.model.CommentRow">
         SELECT
-            c.id,
-            c.post_id AS postId,
-            c.user_id AS userId,
-            COALESCE(c.author_type, 'USER') AS authorType,
-            c.content,
-            u.nickname,
-            u.avatar,
-            c.create_time AS createTime
+            <include refid="commentColumns"/>
         FROM comments c
         LEFT JOIN users u ON c.user_id = u.id
+        LEFT JOIN comments p ON c.reply_comment_id = p.id
+        LEFT JOIN users pu ON p.user_id = pu.id
         WHERE c.post_id = #{postId}
-        ORDER BY c.create_time ASC
+          AND (c.reply_comment_id IS NULL OR p.id IS NULL)
+        ORDER BY c.create_time ASC, c.id ASC
         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="listRepliesByParentIds" resultType="com.tongji.comment.model.CommentRow">
+        SELECT
+            <include refid="commentColumns"/>
+        FROM comments c
+        LEFT JOIN users u ON c.user_id = u.id
+        LEFT JOIN comments p ON c.reply_comment_id = p.id
+        LEFT JOIN users pu ON p.user_id = pu.id
+        WHERE c.post_id = #{postId}
+          AND c.reply_comment_id IN
+          <foreach collection="parentIds" item="pid" open="(" separator="," close=")">
+              #{pid}
+          </foreach>
+        ORDER BY c.create_time ASC, c.id ASC
     </select>
 
 </mapper>

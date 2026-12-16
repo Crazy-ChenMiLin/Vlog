@@ -208,7 +208,7 @@ public class MarketController {
 
 ## 六、CI/CD 红灯怎么查
 
-流水线红了，**先读 [`docs/ci-cd-runbook.md`](docs/ci-cd-runbook.md)**，不要从零翻日志。
+流水线红了，**先读 [`docs/ci-cd-runbook.md`](zhiguang_be/docs/CICD/ci-cd-runbook.md)**，不要从零翻日志。
 
 那份手册记录的是实际踩过并修好的故障，包含：定位顺序（先判断卡在哪一层，再读那一个 job）、每类故障的现象/根因/修法、发布前自检清单、以及服务器无 SSH 时的排障通道。
 

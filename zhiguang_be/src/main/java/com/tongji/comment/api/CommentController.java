@@ -47,7 +47,7 @@ public class CommentController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "分页查询帖子评论", description = "公开接口；按 postId 分页返回评论，page 从 1 开始，size 默认 20。")
+    @Operation(summary = "分页查询帖子评论", description = "公开接口；按 postId 分页返回主评论，并在每条主评论的 replies 中附带 @知光 回复，page 从 1 开始，size 默认 20。")
     @GetMapping
     public List<CommentResponse> list(@RequestParam("postId") long postId,
                                 @RequestParam(value = "page", defaultValue = "1") int page,
