@@ -580,9 +580,6 @@ const HomePage = () => {
                   <span className={styles.tabBadge}>实时</span>
                 </button>
               </div>
-              <span className={styles.tabHint}>
-                {tab === "posts" ? "站内原创专栏与深度教程" : "技术频道实时聚合 · 点击卡片直达原文"}
-              </span>
             </div>
 
             {tab === "news" ? (
@@ -655,20 +652,15 @@ const HomePage = () => {
                     </button>
                   ))}
                 </div>
-                <div className={styles.filterMeta}>
-                  <span className={styles.filterTip}>
-                    {priceType === "paid" ? "点开付费文章可直接查看并扫码解锁" : "支持按公开与付费专栏筛选"}
-                  </span>
-                  {priceType !== "all" ? (
-                    <button
-                      type="button"
-                      className={styles.resetFilterButton}
-                      onClick={() => selectPriceType("all")}
-                    >
-                      恢复全部
-                    </button>
-                  ) : null}
-                </div>
+                {priceType !== "all" ? (
+                  <button
+                    type="button"
+                    className={styles.resetFilterButton}
+                    onClick={() => selectPriceType("all")}
+                  >
+                    恢复全部
+                  </button>
+                ) : null}
               </div>
             )}
           </div>

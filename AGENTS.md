@@ -46,9 +46,10 @@ com.tongji.<module>/
 5. **方法名**小驼峰、动词开头：查询 `get/query/list/count`，新增 `create/add/save`，
    修改 `update`，删除 `delete/remove`，布尔返回 `is/has/can`。
 6. **包名全小写**，无下划线、无大写、无数字后缀。
-7. **复用优先**：限流、缓存、工具类先找 `common` / `limit` / `cache` 包，能复用不重写；
+7. **前端严禁自造 UI 冗余说明小字**：按钮、Tab、筛选项、统计卡片等元素旁，禁止私自添加“说明书式”的解释小字、引导副标题或操作旁白（如「支持按…筛选」「点开…可直接…」「实时聚合」等），CI 前端检查（`check-fe-ui-bloat.mjs`）会在 AI Review 前直接拦截。
+8. **复用优先**：限流、缓存、工具类先找 `common` / `limit` / `cache` 包，能复用不重写；
    新的跨模块公共能力沉到 `common`。
-8. **OpenAPI 注解必写**：每个 Controller 类必须加 `@Tag`，每个映射方法（`@GetMapping` /
+9. **OpenAPI 注解必写**：每个 Controller 类必须加 `@Tag`，每个映射方法（`@GetMapping` /
    `@PostMapping` / `@PutMapping` / `@DeleteMapping` / `@PatchMapping`）必须加 `@Operation`。
    否则 `/v3/api-docs` 与站点顶部 `<>` 入口打开的 Swagger UI 会退化成 `xxx-controller` 自动分组、说明为空。
    具体要求见第三节「OpenAPI 注解」小节。

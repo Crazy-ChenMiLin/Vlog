@@ -115,11 +115,19 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: npm
           cache-dependency-path: zhiguang_fe/package-lock.json
+      - name: Check frontend UI bloat (before AI review)
+        env:
+          BASE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: node .github/scripts/ai/check-fe-ui-bloat.mjs
       - name: Frontend checks (typecheck + build + unit tests)
         working-directory: zhiguang_fe
         shell: bash
