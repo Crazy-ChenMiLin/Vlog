@@ -502,6 +502,13 @@ const HomePage = () => {
     onLoadMore: handleLoadMore
   });
 
+  const markPurchased = useCallback((postId: string) => {
+    const apply = (item: FeedItem): FeedItem =>
+      item.id === postId ? { ...item, hasEntitlement: true } : item;
+    setItems(prev => prev.map(apply));
+    setSearchItems(prev => prev.map(apply));
+  }, []);
+
   const renderCard = (item: FeedItem) => (
     <CourseCard
       id={item.id}
@@ -515,6 +522,7 @@ const HomePage = () => {
       authorTags={parseAuthorTags(item)}
       teacher={{ name: item.authorNickname, avatarUrl: item.authorAvatar ?? item.authorAvator }}
       coverImage={item.coverImage}
+      onPurchased={markPurchased}
       to={`/post/${item.id}`}
       footerExtra={
         <LikeFavBar

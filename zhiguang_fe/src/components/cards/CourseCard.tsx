@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import clsx from "clsx";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import Tag from "@/components/common/Tag";
 import { HeartIcon } from "@/components/icons/Icon";
+import QuickPayModal from "@/features/market/QuickPayModal";
 import { useAuth } from "@/context/AuthContext";
 import { knowpostService } from "@/services/knowpostService";
 import type { KnowpostDetailResponse, VisibleScope } from "@/types/knowpost";
@@ -93,6 +94,7 @@ export type CourseCardProps = {
   className?: string;
   editable?: boolean;
   onChanged?: (action: "top" | "visibility" | "delete", payload?: unknown) => void;
+  onPurchased?: (id: string) => void;
 };
 
 const CourseCard = ({
@@ -115,19 +117,45 @@ const CourseCard = ({
   to,
   className,
   editable = false,
-  onChanged
+  onChanged,
+  onPurchased
 }: CourseCardProps) => {
   const { tokens } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [detail, setDetail] = useState<KnowpostDetailResponse | null>(null);
   const [menuLoading, setMenuLoading] = useState(false);
   const [menuError, setMenuError] = useState<string | null>(null);
   const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
+  const [entitled, setEntitled] = useState(Boolean(hasEntitlement));
+  const [payOpen, setPayOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const coverKicker = coverTopic(tags ?? []);
   const generatedCoverTitle = compactCoverTitle(title);
   const generatedCoverLines = buildCoverLines(coverKicker, generatedCoverTitle);
+  const paidContent = isPaid || !isFree;
+  const quickBuy = paidContent && !entitled && !editable;
+
+  useEffect(() => {
+    setEntitled(Boolean(hasEntitlement));
+  }, [hasEntitlement]);
+
+  const openPay = () => {
+    if (!tokens?.accessToken) {
+      navigate("/login", { state: { from: location.pathname + location.search } });
+      return;
+    }
+    setPayOpen(true);
+  };
+
+  const handleCardClick = (event: ReactMouseEvent<HTMLAnchorElement>) => {
+    if (!quickBuy) return;
+    event.preventDefault();
+    event.stopPropagation();
+    openPay();
+  };
 
   const loadDetailIfNeeded = async (id: string) => {
     if (detail || menuLoading) return;
@@ -248,14 +276,30 @@ const CourseCard = ({
             </svg>
           </div>
         ) : null}
-        {isPaid || !isFree ? (
-          <span
-            className={clsx(styles.paidBadge, hasEntitlement && styles.paidBadgeOwned)}
-          >
-            {hasEntitlement
-              ? `已购 · ${formatPriceLabel(priceFen)}`
-              : `付费 · ${formatPriceLabel(priceFen)}`}
-          </span>
+        {paidContent ? (
+          entitled ? (
+            <span className={clsx(styles.paidBadge, styles.paidBadgeOwned)}>
+              已购 · {formatPriceLabel(priceFen)}
+            </span>
+          ) : editable ? (
+            <span className={styles.paidBadge}>
+              付费 · {formatPriceLabel(priceFen)}
+            </span>
+          ) : (
+            <button
+              type="button"
+              className={styles.paidBadge}
+              onClick={event => {
+                event.preventDefault();
+                event.stopPropagation();
+                openPay();
+              }}
+              aria-label={`扫码购买《${title}》`}
+              title="扫码购买"
+            >
+              付费 · {formatPriceLabel(priceFen)}
+            </button>
+          )
         ) : null}
       </div>
 
@@ -311,36 +355,50 @@ const CourseCard = ({
   );
 
   return (
-    <article className={clsx(styles.card, className)}>
-      {(detail?.isTop ?? isTop) ? (
-        <div className={styles.topBadge}><span>置顶</span></div>
+    <>
+      <article className={clsx(styles.card, className)}>
+        {(detail?.isTop ?? isTop) ? (
+          <div className={styles.topBadge}><span>置顶</span></div>
+        ) : null}
+        {editable ? (
+          <>
+            <button ref={buttonRef} type="button" className={styles.menuButton} onClick={() => toggleMenu(id)} aria-haspopup="true" aria-expanded={menuOpen} title="编辑">
+              ⋯
+            </button>
+            {menuOpen ? (
+              <div ref={menuRef} className={styles.menuList} role="menu">
+                {menuError ? <div style={{ color: "var(--color-danger)", padding: 6 }}>{menuError}</div> : null}
+                <button type="button" className={styles.menuItem} onClick={() => handleSetTop(id, !(detail?.isTop))} disabled={menuLoading}>
+                  {detail?.isTop ? "取消置顶" : "置顶"}
+                </button>
+                <button type="button" className={styles.menuItem} onClick={() => handleSetVisibility(id, "public")} disabled={menuLoading}>
+                  设为公开
+                </button>
+                <button type="button" className={styles.menuItem} onClick={() => handleSetVisibility(id, "private")} disabled={menuLoading}>
+                  设为私密
+                </button>
+                <button type="button" className={clsx(styles.menuItem, styles.menuDanger)} onClick={() => handleDelete(id)} disabled={menuLoading}>
+                  删除
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+        {to ? <Link to={to} onClick={handleCardClick}>{content}</Link> : content}
+      </article>
+      {payOpen ? (
+        <QuickPayModal
+          postId={id}
+          title={title}
+          priceFen={priceFen}
+          onClose={() => setPayOpen(false)}
+          onPaid={purchasedId => {
+            setEntitled(true);
+            onPurchased?.(purchasedId);
+          }}
+        />
       ) : null}
-      {editable ? (
-        <>
-          <button ref={buttonRef} type="button" className={styles.menuButton} onClick={() => toggleMenu(id)} aria-haspopup="true" aria-expanded={menuOpen} title="编辑">
-            ⋯
-          </button>
-          {menuOpen ? (
-            <div ref={menuRef} className={styles.menuList} role="menu">
-              {menuError ? <div style={{ color: "var(--color-danger)", padding: 6 }}>{menuError}</div> : null}
-              <button type="button" className={styles.menuItem} onClick={() => handleSetTop(id, !(detail?.isTop))} disabled={menuLoading}>
-                {detail?.isTop ? "取消置顶" : "置顶"}
-              </button>
-              <button type="button" className={styles.menuItem} onClick={() => handleSetVisibility(id, "public")} disabled={menuLoading}>
-                设为公开
-              </button>
-              <button type="button" className={styles.menuItem} onClick={() => handleSetVisibility(id, "private")} disabled={menuLoading}>
-                设为私密
-              </button>
-              <button type="button" className={clsx(styles.menuItem, styles.menuDanger)} onClick={() => handleDelete(id)} disabled={menuLoading}>
-                删除
-              </button>
-            </div>
-          ) : null}
-        </>
-      ) : null}
-      {to ? <Link to={to}>{content}</Link> : content}
-    </article>
+    </>
   );
 };
 
