@@ -6,6 +6,7 @@ import { marketService } from "@/services/marketService";
 import type { MarketOrder, MyOrder } from "@/types/market";
 import { formatFen, formatTime } from "@/features/market/applicationStatus";
 import { ORDER_LABELS, canContinuePay, hasValidPayLink, orderTone } from "@/features/market/orderStatus";
+import { withTimeout } from "@/features/market/requestSignal";
 import styles from "./MyOrdersPage.module.css";
 
 const PAGE_SIZE = 20;
@@ -54,7 +55,8 @@ const MyOrdersPage = () => {
           });
         })
         .catch(() => {
-          if (!signal?.aborted && !silent) setError("加载订单列表失败，请稍后重试");
+          if (signal?.aborted) return;
+          setError(silent ? "刷新订单状态失败，请稍后重试" : "加载订单列表失败，请稍后重试");
         })
         .finally(() => {
           if (!signal?.aborted && !silent) setLoading(false);
@@ -140,6 +142,7 @@ const MyOrdersPage = () => {
     if (!qrOrderNo) return;
     let stopped = false;
     let inFlight = false;
+    const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       if (stopped || inFlight) return;
@@ -151,7 +154,7 @@ const MyOrdersPage = () => {
       inFlight = true;
       clearTimeout(timer);
       try {
-        const updated = await marketService.refresh(qrOrderNo);
+        const updated = await marketService.refresh(qrOrderNo, withTimeout(controller.signal));
         if (stopped) return;
         if (updated.hasEntitlement || updated.status === "PAID") {
           setItems(prev => prev.map(row => (row.orderNo === qrOrderNo ? mergeOrderUpdate(row, updated) : row)));
@@ -162,7 +165,7 @@ const MyOrdersPage = () => {
         }
         setItems(prev => prev.map(row => (row.orderNo === qrOrderNo ? mergeOrderUpdate(row, updated) : row)));
       } catch {
-        if (stopped) return;
+        if (stopped || controller.signal.aborted) return;
       } finally {
         inFlight = false;
       }
@@ -177,6 +180,7 @@ const MyOrdersPage = () => {
     return () => {
       stopped = true;
       clearTimeout(timer);
+      controller.abort();
       window.removeEventListener("focus", recheck);
       document.removeEventListener("visibilitychange", recheck);
     };

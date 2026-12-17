@@ -8,6 +8,7 @@ import { ensurePrivateContent } from "./privateContent";
 import SaleApplicationFields, {
   emptySaleFields, prepareSaleApplication, validateSaleFields
 } from "./SaleApplicationFields";
+import { withTimeout } from "./requestSignal";
 import styles from "./MarketPanel.module.css";
 
 type Props = {
@@ -95,7 +96,7 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
       clearTimeout(timer);
       try {
         // 用 refresh 主动向支付宝查单，付款成功后页面自动解锁，无需用户手动刷新
-        const result = await marketService.refresh(trackedOrder, controller.signal);
+        const result = await marketService.refresh(trackedOrder, withTimeout(controller.signal));
         if (controller.signal.aborted || stopped) return;
         if (result.hasEntitlement) {
           onChanged();

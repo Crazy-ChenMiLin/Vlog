@@ -6,6 +6,7 @@ import { useAuth } from "@/context/AuthContext";
 import { knowpostService } from "@/services/knowpostService";
 import { marketService } from "@/services/marketService";
 import type { MarketOrder } from "@/types/market";
+import { withTimeout } from "./requestSignal";
 import styles from "./QuickPayModal.module.css";
 
 type QuickPayModalProps = {
@@ -145,7 +146,7 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
       try {
         // 用 refresh（后端会向支付宝查单）而不是 readOrder（只读本地库），
         // 否则付款后要等 30s 定时任务，用户会觉得没自动刷新。
-        const latest = await marketService.refresh(trackedOrder, controller.signal);
+        const latest = await marketService.refresh(trackedOrder, withTimeout(controller.signal));
         if (controller.signal.aborted || stopped) return;
         if (latest.hasEntitlement || latest.status === "PAID") {
           setOrder(latest);
@@ -287,7 +288,7 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
                 )}
                 <div className={styles.actions}>
                   {payUrl ? (
-                    <a className={styles.primary} href={payUrl}>
+                    <a className={styles.primary} href={payUrl} target="_blank" rel="noreferrer">
                       打开支付宝
                     </a>
                   ) : null}
