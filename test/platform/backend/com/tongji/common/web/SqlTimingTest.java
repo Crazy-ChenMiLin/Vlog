@@ -3,7 +3,6 @@ package com.tongji.common.web;
 import jakarta.servlet.FilterChain;
 import org.apache.ibatis.mapping.BoundSql;
 import org.apache.ibatis.mapping.MappedStatement;
-import org.apache.ibatis.mapping.ParameterMapping;
 import org.apache.ibatis.mapping.SqlCommandType;
 import org.apache.ibatis.plugin.Invocation;
 import org.apache.ibatis.session.Configuration;
@@ -14,7 +13,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -68,21 +66,17 @@ class SqlTimingTest {
     }
 
     @Test
-    void shouldFormatBoundSqlParametersSafely() {
+    void shouldNormalizeSqlWithoutExposingRawParameters() {
         Configuration cfg = new Configuration();
-        List<ParameterMapping> mappings = List.of(
-                new ParameterMapping.Builder(cfg, "status", String.class).build(),
-                new ParameterMapping.Builder(cfg, "limit", Integer.class).build()
-        );
         BoundSql boundSql = new BoundSql(
                 cfg,
-                "SELECT id FROM know_posts\n WHERE status = ? LIMIT ?",
-                mappings,
-                Map.of("status", "published", "limit", 20)
+                "SELECT id FROM users\n WHERE email = ? AND password_hash = ?",
+                List.of(),
+                null
         );
 
-        String formatted = SqlTimingMyBatisInterceptor.formatBoundSql(cfg, boundSql);
-        assertEquals("SELECT id FROM know_posts WHERE status = 'published' LIMIT 20", formatted);
+        String normalized = SqlTimingMyBatisInterceptor.normalizeSql(boundSql);
+        assertEquals("SELECT id FROM users WHERE email = ? AND password_hash = ?", normalized);
     }
 
     @Test

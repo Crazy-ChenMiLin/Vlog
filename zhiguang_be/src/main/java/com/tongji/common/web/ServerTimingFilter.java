@@ -19,9 +19,10 @@ import java.util.Locale;
  *
  * <p>职责：
  * <ol>
- *   <li>在请求进入前初始化 {@link SqlTimingContext}，结束后清理，防止线程复用污染；</li>
- *   <li>对于 {@link ServerTimingResponseAdvice} 未覆盖的空响应体或异常短路响应，在响应未提交时兜底写入
- *       {@code Server-Timing} 与 {@code Timing-Allow-Origin}；</li>
+ *   <li>在同步请求进入前初始化 {@link SqlTimingContext}，结束后立即清理，防止线程复用污染；</li>
+ *   <li>对于 {@link ServerTimingResponseAdvice} 未覆盖的空响应体或异常短路响应，在同步响应未提交时兜底写入
+ *       {@code Server-Timing} 与 {@code Timing-Allow-Origin}（若请求已转入 Servlet 异步派发则跳过写头，
+ *       避免与异步线程竞态）；</li>
  *   <li>若单次请求累计查库耗时过长或查询次数过多（典型如循环查库 N+1），输出汇总警告日志。</li>
  * </ol>
  * 注意：绝不在 {@link com.tongji.auth.config.SecurityConfig} 中重复注册该过滤器。</p>
@@ -64,7 +65,7 @@ public class ServerTimingFilter extends OncePerRequestFilter {
         } finally {
             try {
                 long nowNanos = System.nanoTime();
-                if (!stats.isHeadersWritten() && !response.isCommitted()) {
+                if (!request.isAsyncStarted() && !stats.isHeadersWritten() && !response.isCommitted()) {
                     response.setHeader(HEADER_SERVER_TIMING, SqlTimingContext.formatServerTimingHeader(stats, nowNanos));
                     response.setHeader(HEADER_TIMING_ALLOW_ORIGIN, "*");
                     stats.markHeadersWritten();

@@ -10,14 +10,16 @@ import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 /**
  * 在响应体序列化写入网络流之前注入 {@code Server-Timing} 响应头。
  *
  * <p>如果在 {@code Filter} 的 {@code doFilter} 返回后才写响应头，大体积 JSON 响应往往已刷新提交（committed），
  * 导致浏览器 F12 收不到头信息；通过 {@link ResponseBodyAdvice} 在 Jackson 写体前注入，可确保
- * 所有常规 JSON 接口稳定将数据库耗时传回 F12 Network → Timing 面板。</p>
+ * 所有同步 JSON 接口稳定将数据库耗时传回 F12 Network → Timing 面板。异步流式响应（{@link ResponseBodyEmitter}、
+ * {@link StreamingResponseBody}、SSE）自动跳过，避免跨线程时序问题。</p>
  */
 @RestControllerAdvice
 @Order(Ordered.LOWEST_PRECEDENCE)
@@ -32,7 +34,8 @@ public class ServerTimingResponseAdvice implements ResponseBodyAdvice<Object> {
             return false;
         }
         Class<?> paramType = returnType.getParameterType();
-        return !SseEmitter.class.isAssignableFrom(paramType);
+        return !ResponseBodyEmitter.class.isAssignableFrom(paramType)
+                && !StreamingResponseBody.class.isAssignableFrom(paramType);
     }
 
     @Override
