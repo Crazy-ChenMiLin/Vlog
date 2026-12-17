@@ -152,6 +152,8 @@ const CourseCard = ({
 
   const handleCardClick = (event: ReactMouseEvent<HTMLAnchorElement>) => {
     if (!quickBuy) return;
+    // 保留 Ctrl/⌘/Shift/中键在新标签打开详情页的原生行为
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
     openPay();
@@ -281,24 +283,10 @@ const CourseCard = ({
             <span className={clsx(styles.paidBadge, styles.paidBadgeOwned)}>
               已购 · {formatPriceLabel(priceFen)}
             </span>
-          ) : editable ? (
+          ) : (
             <span className={styles.paidBadge}>
               付费 · {formatPriceLabel(priceFen)}
             </span>
-          ) : (
-            <button
-              type="button"
-              className={styles.paidBadge}
-              onClick={event => {
-                event.preventDefault();
-                event.stopPropagation();
-                openPay();
-              }}
-              aria-label={`扫码购买《${title}》`}
-              title="扫码购买"
-            >
-              付费 · {formatPriceLabel(priceFen)}
-            </button>
           )
         ) : null}
       </div>
@@ -384,7 +372,11 @@ const CourseCard = ({
             ) : null}
           </>
         ) : null}
-        {to ? <Link to={to} onClick={handleCardClick}>{content}</Link> : content}
+        {to ? (
+          <Link to={to} onClick={handleCardClick} title={quickBuy ? "扫码购买" : undefined}>
+            {content}
+          </Link>
+        ) : content}
       </article>
       {payOpen ? (
         <QuickPayModal

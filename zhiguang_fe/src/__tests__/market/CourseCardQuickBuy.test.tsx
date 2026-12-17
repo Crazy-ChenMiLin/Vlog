@@ -128,7 +128,7 @@ describe("CourseCard 列表页快速收银台", () => {
     const user = userEvent.setup();
     renderCard();
 
-    await user.click(screen.getByRole("button", { name: "扫码购买《付费知文》" }));
+    await user.click(screen.getByText("付费 · ¥19.90"));
     await screen.findByAltText("支付宝付款二维码");
     await user.click(screen.getByRole("button", { name: "确认支付" }));
 
@@ -136,6 +136,10 @@ describe("CourseCard 列表页快速收银台", () => {
     expect(await screen.findByText("支付成功")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "开始阅读" })).toBeInTheDocument();
     expect(screen.getByText("已购 · ¥19.90")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "开始阅读" }));
+    expect(await screen.findByText("DETAIL_PAGE")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "扫码支付" })).not.toBeInTheDocument();
   });
 
   it("未登录点击付费卡片跳转登录页", async () => {

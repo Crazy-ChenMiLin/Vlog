@@ -19,6 +19,27 @@ type QuickPayModalProps = {
 const formatPrice = (fen: number) =>
   new Intl.NumberFormat("zh-CN", { style: "currency", currency: "CNY" }).format(fen / 100);
 
+// 只允许 https（以及二维码占位用的 data:image）；防止 javascript: 等协议进入 src/href
+const safeImageUrl = (url?: string | null): string | null => {
+  if (!url) return null;
+  if (url.startsWith("data:image/")) return url;
+  try {
+    return new URL(url).protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+};
+
+const safePayUrl = (url?: string | null): string | null => {
+  if (!url) return null;
+  try {
+    const protocol = new URL(url).protocol;
+    return protocol === "https:" || protocol === "alipays:" ? url : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * 列表页快速收银台：不进入知文详情，直接解析商品并生成支付宝付款码。
  * 支付成功后提示进入阅读，同时通知列表刷新权益状态。
@@ -47,6 +68,15 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
     onPaidRef.current?.(postId);
   }, [postId]);
 
+  // 同一实例切换到另一篇知文时，重置支付状态，避免沿用上一次的 paidRef
+  useEffect(() => {
+    paidRef.current = false;
+    setPaid(false);
+    setOrder(null);
+    setError("");
+    setQrFailed(false);
+  }, [postId]);
+
   useEffect(() => {
     if (!accessToken) {
       setLoading(false);
@@ -60,6 +90,7 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
       try {
         const detail = await knowpostService.detail(postId, accessToken);
         if (cancelled) return;
+        // 用户 ID 为 10 位内部 ID（小于 2^53），String 比较不会丢精度
         const isOwn = user?.id != null && String(detail.authorId ?? "") === String(user.id);
         if (detail.hasEntitlement || isOwn) {
           onCloseRef.current();
@@ -76,9 +107,11 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
           setError("这篇知文已停止售卖");
           return;
         }
+        // 后端对同一 listing + 买家复用未支付订单（pendingOrder），重复打开不会产生多笔账单
         const created = await marketService.order(listing.id);
         if (cancelled) return;
         setOrder(created);
+        setAmountFen(created.amountFen);
         if (created.hasEntitlement || created.status === "PAID") markPaid();
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "暂时无法生成付款码");
@@ -105,10 +138,12 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
         if (stopped) return;
         if (latest.hasEntitlement || latest.status === "PAID") {
           setOrder(latest);
+          setAmountFen(latest.amountFen);
           markPaid();
           return;
         }
         setOrder(current => (current && current.orderNo === latest.orderNo ? latest : current));
+        setAmountFen(latest.amountFen);
         if (latest.status !== "PENDING_PAYMENT") return;
       } catch {
         if (controller.signal.aborted || stopped) return;
@@ -143,6 +178,7 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
     try {
       const latest = await marketService.refresh(order.orderNo);
       setOrder(latest);
+      setAmountFen(latest.amountFen);
       if (latest.hasEntitlement || latest.status === "PAID") {
         markPaid();
       } else if (latest.paymentMessage) {
@@ -154,6 +190,10 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
       setChecking(false);
     }
   };
+
+  const qrSrc = safeImageUrl(order?.purchaseQrCode);
+  const qrHref = safePayUrl(order?.purchaseQrCode);
+  const payUrl = safePayUrl(order?.purchaseUrl);
 
   return createPortal(
     <div className={styles.overlay} onClick={() => onCloseRef.current()}>
@@ -183,7 +223,10 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
               <button
                 type="button"
                 className={styles.primary}
-                onClick={() => navigate(`/post/${postId}`)}
+                onClick={() => {
+                  onCloseRef.current();
+                  navigate(`/post/${postId}`);
+                }}
               >
                 开始阅读
               </button>
@@ -203,10 +246,10 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
               <div className={styles.error} role="alert">{error}</div>
             ) : (
               <>
-                {order?.purchaseQrCode && !qrFailed ? (
+                {qrSrc && !qrFailed ? (
                   <img
                     className={styles.qr}
-                    src={order.purchaseQrCode}
+                    src={qrSrc}
                     alt="支付宝付款二维码"
                     onError={() => setQrFailed(true)}
                   />
@@ -214,20 +257,20 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
                   <div className={styles.placeholder}>暂未获取到付款码</div>
                 )}
                 <div className={styles.actions}>
-                  {order?.purchaseUrl ? (
+                  {payUrl ? (
                     <a
                       className={styles.primary}
-                      href={order.purchaseUrl}
+                      href={payUrl}
                       target="_blank"
                       rel="noreferrer"
                     >
                       打开支付宝
                     </a>
                   ) : null}
-                  {order?.purchaseQrCode && qrFailed ? (
+                  {qrHref && qrFailed ? (
                     <a
                       className={styles.secondary}
-                      href={order.purchaseQrCode}
+                      href={qrHref}
                       target="_blank"
                       rel="noreferrer"
                     >
