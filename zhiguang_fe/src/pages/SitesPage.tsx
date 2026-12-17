@@ -80,6 +80,18 @@ const SITES: SiteItem[] = [
     description: "个人部署的大模型智能对话平台，支持多轮深度对话、技术答疑与代码生成辅助。"
   },
   {
+    id: "job",
+    name: "Get Jobs · 求职投递助手",
+    domain: "job.chenmilin.xyz",
+    url: "https://job.chenmilin.xyz",
+    icon: "💼",
+    category: "tools",
+    categoryLabel: "求职工具",
+    status: "online",
+    statusText: "在线运行",
+    description: "自动化求职投递工作台，聚合 Boss 直聘、猎聘、51job 与智联招聘，支持 AI 岗位匹配、智能过滤与投递通知。"
+  },
+  {
     id: "approval",
     name: "飞书审批工作台",
     domain: "approval.chenmilin.xyz",

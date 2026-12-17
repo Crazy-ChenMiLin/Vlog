@@ -52,7 +52,7 @@ const navGroups: NavGroup[] = [
   {
     title: "我的",
     items: [
-      { to: "/profile", label: "我的文章", Icon: ProfileIcon },
+      { to: "/profile", label: "我的账户", Icon: ProfileIcon },
       { to: "/messages", label: "我的消息", Icon: ChatBubbleIcon },
       { to: "/admin/products", label: "商品管理", Icon: ProposalIcon, adminOnly: true }
     ]
