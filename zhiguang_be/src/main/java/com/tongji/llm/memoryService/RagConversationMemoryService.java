@@ -72,6 +72,17 @@ public class RagConversationMemoryService {
         conversationMapper.touch(conversationId, userId);
     }
 
+    /** Remembers a paused AgentOS workflow so the next message in this conversation can continue it. */
+    public void bindAgentosWorkflow(long userId, long conversationId,
+                                    String workflowId, String runId, String sessionId) {
+        conversationMapper.bindAgentosWorkflow(conversationId, userId, workflowId, runId, sessionId);
+    }
+
+    /** Clears the pending workflow after it completed, failed or was cancelled. */
+    public void clearAgentosWorkflow(long userId, long conversationId) {
+        conversationMapper.clearAgentosWorkflow(conversationId, userId);
+    }
+
     private void validateScopeAndPost(String scope, Long postId) {
         if (!RagChatScope.isSupported(scope)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "不支持的会话范围");

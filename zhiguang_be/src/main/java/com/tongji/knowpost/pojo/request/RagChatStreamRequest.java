@@ -9,7 +9,7 @@ public record RagChatStreamRequest(
         Long conversationId,
         @NotBlank String scope,
         Long postId,
-        @NotBlank @Size(max = 500) String question,
+        @NotBlank @Size(max = 2000) String question,
         @Min(1) @Max(20) Integer topK
 ) {
     public int safeTopK() {

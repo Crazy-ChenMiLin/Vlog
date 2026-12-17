@@ -33,6 +33,9 @@ import reactor.core.scheduler.Schedulers;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.TimeoutException;
 
@@ -53,6 +56,7 @@ public class RagQueryService {
     private final RagLlmProperties ragLlmProperties;
     private final RagPromptService ragPromptService;
     private final RagTranscriptRecorder transcriptRecorder;
+    private final ResumeChatService resumeChatService;
 
     public Flux<String> streamPostAnswerFlux(long postId, String question, int topK) {
         RagAgentState state = ragMainAgent.run("post", postId, question, question, topK);
@@ -140,6 +144,12 @@ public class RagQueryService {
                 .event("meta")
                 .data("{\"conversationId\":\"" + conversation.getId() + "\"}")
                 .build());
+        if (resumeChatService.shouldHandle(conversation, scope, originalQuestion)) {
+            log.info("streamChat [resume] conversation={} user={} pending={}",
+                    conversation.getId(), userId, resumeChatService.hasPending(conversation));
+            handleResumeStream(sink, cancelled, userId, conversation, originalQuestion);
+            return;
+        }
         log.info("streamChat [2/6] loadRecentMessages start, conversationId={}", conversation.getId());
         List<RagMessage> recentMessages = memoryService.loadRecentMessages(
                 userId,
@@ -199,6 +209,77 @@ public class RagQueryService {
                 );
         } catch (Exception e) {
             sink.error(e);
+        }
+    }
+
+    private void handleResumeStream(
+            FluxSink<ServerSentEvent<String>> sink,
+            AtomicBoolean cancelled,
+            long userId,
+            RagConversation conversation,
+            String originalQuestion) {
+        memoryService.appendMessage(userId, conversation.getId(), RagChatRole.USER, originalQuestion);
+        String traceId = String.valueOf(conversation.getId());
+        Object emitLock = new Object();
+        AtomicBoolean finished = new AtomicBoolean(false);
+        ResumeChatService.Events events = new ResumeChatService.Events() {
+            @Override
+            public void heartbeat() {
+                synchronized (emitLock) {
+                    if (!finished.get()) {
+                        emit(sink, cancelled, ServerSentEvent.<String>builder()
+                                .event("ping")
+                                .data("{}")
+                                .build());
+                    }
+                }
+            }
+
+            @Override
+            public void step(String stepName, String title, String summary, boolean success, long costMs) {
+                synchronized (emitLock) {
+                    if (finished.get()) return;
+                    AgentStepEventDTO dto = new AgentStepEventDTO(
+                            traceId, stepName, title, success ? "done" : "failed", success, costMs, summary);
+                    emit(sink, cancelled, ServerSentEvent.<String>builder()
+                            .event("agent_step")
+                            .data(toJson(dto))
+                            .build());
+                }
+            }
+        };
+        // AgentOS may hold a GET while the workflow executes, so a separate
+        // pulse keeps this SSE stream under the 60s no-event timeout.
+        ScheduledExecutorService pulse = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread thread = new Thread(r, "resume-sse-heartbeat");
+            thread.setDaemon(true);
+            return thread;
+        });
+        pulse.scheduleAtFixedRate(events::heartbeat, 5, 5, TimeUnit.SECONDS);
+        try {
+            String reply = resumeChatService.handle(userId, conversation, originalQuestion, events);
+            if (StringUtils.hasText(reply)) {
+                memoryService.appendMessage(userId, conversation.getId(), RagChatRole.ASSISTANT, reply);
+            }
+            synchronized (emitLock) {
+                if (StringUtils.hasText(reply)) {
+                    emit(sink, cancelled, ServerSentEvent.<String>builder()
+                            .event("message")
+                            .data(reply)
+                            .build());
+                }
+                emit(sink, cancelled, ServerSentEvent.<String>builder()
+                        .event("done")
+                        .data("{}")
+                        .build());
+                finished.set(true);
+                sink.complete();
+            }
+        } catch (Exception e) {
+            finished.set(true);
+            sink.error(e);
+        } finally {
+            pulse.shutdownNow();
         }
     }
 

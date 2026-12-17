@@ -33,6 +33,18 @@ public class AgentProperties {
     /** Whether data questions may reach the SQL agent at all. */
     private boolean sqlEnabled = true;
     /**
+     * AgentOS workflow id used by the right-side chat dialog for resume PDFs.
+     * AgentOsClient holds an allowlist, so a mistyped value fails instead of
+     * starting some other workflow from a chat message.
+     */
+    private String agentosResumeWorkflowId = "resume-builder";
+    /**
+     * How long one chat turn may wait for a resume workflow to pause/finish
+     * (seconds). While waiting, the SSE stream emits keepalive pings so the
+     * 60s idle timeout and Cloudflare's idle cutoff are not tripped.
+     */
+    private int resumeWaitSeconds = 240;
+    /**
      * ServiceAccount bearer token for AgentOS. Empty in RUNTIME_ENV=dev (the
      * AgentOS REST API is anonymous there); required in production, otherwise
      * anyone who knows the hostname can run our agents and burn our tokens.
@@ -54,6 +66,10 @@ public class AgentProperties {
     public void setAgentosSqlAgentId(String v) { this.agentosSqlAgentId = v; }
     public boolean isSqlEnabled() { return sqlEnabled; }
     public void setSqlEnabled(boolean v) { this.sqlEnabled = v; }
+    public String getAgentosResumeWorkflowId() { return agentosResumeWorkflowId; }
+    public void setAgentosResumeWorkflowId(String v) { this.agentosResumeWorkflowId = v; }
+    public int getResumeWaitSeconds() { return resumeWaitSeconds; }
+    public void setResumeWaitSeconds(int v) { this.resumeWaitSeconds = v; }
     public String getAgentosToken() { return agentosToken; }
     public void setAgentosToken(String v) { this.agentosToken = v; }
     public int getTimeoutSeconds() { return timeoutSeconds; }

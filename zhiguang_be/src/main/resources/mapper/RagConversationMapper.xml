@@ -13,6 +13,9 @@
             scope,
             post_id AS postId,
             title,
+            agentos_workflow_id AS agentosWorkflowId,
+            agentos_run_id AS agentosRunId,
+            agentos_session_id AS agentosSessionId,
             created_at AS createdAt,
             updated_at AS updatedAt
         FROM rag_conversation
@@ -22,6 +25,24 @@
     <update id="touch">
         UPDATE rag_conversation
         SET updated_at = NOW(3)
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <update id="bindAgentosWorkflow">
+        UPDATE rag_conversation
+        SET agentos_workflow_id = #{workflowId},
+            agentos_run_id = #{runId},
+            agentos_session_id = #{sessionId},
+            updated_at = NOW(3)
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <update id="clearAgentosWorkflow">
+        UPDATE rag_conversation
+        SET agentos_workflow_id = NULL,
+            agentos_run_id = NULL,
+            agentos_session_id = NULL,
+            updated_at = NOW(3)
         WHERE id = #{id} AND user_id = #{userId}
     </update>
 </mapper>

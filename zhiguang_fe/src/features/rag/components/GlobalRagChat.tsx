@@ -235,6 +235,10 @@ const GlobalRagChat = () => {
                   Elasticsearch 倒排索引是什么？
                   <ArrowRightIcon width={14} height={14} aria-hidden="true" />
                 </button>
+                <button type="button" onClick={() => useSuggestion("帮我生成一份后端工程师的简历 PDF")}>
+                  帮我生成一份后端工程师的简历 PDF
+                  <ArrowRightIcon width={14} height={14} aria-hidden="true" />
+                </button>
               </div>
             ) : (
               turns.map((turn) => (
@@ -301,7 +305,7 @@ const GlobalRagChat = () => {
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
               onKeyDown={handleKeyDown}
-              maxLength={500}
+              maxLength={2000}
               rows={2}
               placeholder="请输入知识库问题..."
               aria-label="输入知识库问题"

@@ -27,7 +27,8 @@ compose() {
   local agent_env=()
   local key value
   for key in AGENT_AGENTOS_BASE_URL AGENT_AGENTOS_AGENT_ID AGENT_AGENTOS_SQL_AGENT_ID \
-             AGENT_SQL_ENABLED AGENT_TIMEOUT_SECONDS AGENT_POOL_SIZE \
+             AGENT_SQL_ENABLED AGENT_AGENTOS_RESUME_WORKFLOW_ID AGENT_RESUME_WAIT_SECONDS \
+             AGENT_TIMEOUT_SECONDS AGENT_POOL_SIZE \
              AGENT_QUEUE_CAPACITY AGENT_COMMENT_USER_ID; do
     value="$(sudo_cmd sed -n "s/^${key}=//p" "$RUNTIME/.env" 2>/dev/null | head -1)"
     if [[ -n "$value" ]]; then

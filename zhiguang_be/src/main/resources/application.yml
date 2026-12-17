@@ -197,6 +197,10 @@ agent:
   agentos-sql-agent-id: "${AGENT_AGENTOS_SQL_AGENT_ID:post-analytics}"
   # 数据查询总开关。关掉后数据类提问退回帖子问答 agent，不会报错。
   sql-enabled: "${AGENT_SQL_ENABLED:true}"
+  # 右侧对话框（小马知识库）生成简历 PDF 用的 AgentOS workflow id。
+  agentos-resume-workflow-id: "${AGENT_AGENTOS_RESUME_WORKFLOW_ID:resume-builder}"
+  # 单轮对话等待简历 workflow 暂停/完成的预算（秒）。轮询期间持续发 SSE ping 保活。
+  resume-wait-seconds: "${AGENT_RESUME_WAIT_SECONDS:240}"
   # ServiceAccount token。AgentOS 在 RUNTIME_ENV=dev 下匿名，生产必须配置。
   agentos-token: "${AGENT_AGENTOS_TOKEN:}"
   # 单次 Agent 回合硬超时。必须小于 Cloudflare 的 ~140s 空闲断连阈值。

@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -54,6 +55,22 @@ public class AgentOsClient {
      */
     private static final java.util.Set<String> ALLOWED_ANSWER_AGENTS =
             java.util.Set.of("zhiguang-post-answerer", "post-analytics");
+
+    /**
+     * Workflow ids that may be started/continued from the right-side chat
+     * dialog. Workflows run arbitrary agent graphs, so this allowlist means a
+     * misconfigured workflow id cannot launch the wrong workflow publicly.
+     */
+    private static final java.util.Set<String> ALLOWED_WORKFLOWS =
+            java.util.Set.of("resume-builder");
+
+    /** A started workflow run. */
+    public record WorkflowTicket(String runId, String sessionId, String status) {
+    }
+
+    /** Current state of a workflow run (status/content/step_requirements). */
+    public record WorkflowRun(String status, String content, JsonNode stepRequirements) {
+    }
 
     private final AgentProperties props;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -140,6 +157,146 @@ public class AgentOsClient {
         } catch (Exception e) {
             log.warn("AgentOS call failed session={} user={}: {}", sessionId, userId, e.getMessage());
             throw new IllegalStateException("AgentOS call failed: " + e.getMessage(), e);
+        }
+    }
+
+    // ── Workflow runs (resume PDF from the chat dialog) ─────────────────────
+
+    /** Starts a workflow run in the durable queue (background=true returns 202 quickly). */
+    public WorkflowTicket startWorkflow(String workflowId, long userId, String message) {
+        checkWorkflow(workflowId);
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("message", message == null ? "" : message);
+        fields.put("user_id", String.valueOf(userId));
+        fields.put("background", "true");
+        fields.put("stream", "false");
+        HttpRequest request = workflowRequest("/workflows/" + workflowId + "/runs")
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(formBody(fields), StandardCharsets.UTF_8))
+                .build();
+        JsonNode root = requestJson(request, "启动简历 workflow");
+        return new WorkflowTicket(
+                root.path("run_id").asText(""),
+                root.path("session_id").asText(""),
+                root.path("status").asText(""));
+    }
+
+    /** Reads a workflow run; GET requires session_id, both to route and to authorize. */
+    public WorkflowRun getWorkflowRun(String workflowId, String runId, String sessionId) {
+        checkWorkflow(workflowId);
+        String path = "/workflows/" + workflowId + "/runs/" + runId
+                + "?session_id=" + URLEncoder.encode(sessionId == null ? "" : sessionId, StandardCharsets.UTF_8);
+        HttpRequest request = workflowRequest(path).GET().build();
+        JsonNode root = requestJson(request, "查询简历 workflow");
+        JsonNode requirements = root.path("step_requirements");
+        if (requirements.isMissingNode() || requirements.isNull()) {
+            requirements = null;
+        }
+        return new WorkflowRun(
+                root.path("status").asText(""),
+                root.path("content").asText(""),
+                requirements);
+    }
+
+    /**
+     * Continues a paused workflow. {@code stepRequirementsJson} is the
+     * step_requirements array returned by {@link #getWorkflowRun} with each
+     * requires_user_input entry's {@code user_input} filled in — the official
+     * HITL shape. Flat answer fields are rejected by AgentOS.
+     */
+    public WorkflowTicket continueWorkflow(String workflowId, String runId, String sessionId,
+                                           long userId, String stepRequirementsJson) {
+        checkWorkflow(workflowId);
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("step_requirements", stepRequirementsJson);
+        fields.put("session_id", sessionId == null ? "" : sessionId);
+        fields.put("user_id", String.valueOf(userId));
+        fields.put("background", "true");
+        fields.put("stream", "false");
+        HttpRequest request = workflowRequest("/workflows/" + workflowId + "/runs/" + runId + "/continue")
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(formBody(fields), StandardCharsets.UTF_8))
+                .build();
+        JsonNode root = requestJson(request, "继续简历 workflow");
+        return new WorkflowTicket(
+                root.path("run_id").asText(runId),
+                root.path("session_id").asText(sessionId),
+                root.path("status").asText(""));
+    }
+
+    /** Best-effort cancel: a failed upstream cancel must not block local cleanup. */
+    public void cancelWorkflow(String workflowId, String runId, String sessionId) {
+        try {
+            checkWorkflow(workflowId);
+            String path = "/workflows/" + workflowId + "/runs/" + runId + "/cancel?session_id="
+                    + URLEncoder.encode(sessionId == null ? "" : sessionId, StandardCharsets.UTF_8);
+            HttpRequest request = workflowRequest(path).POST(HttpRequest.BodyPublishers.noBody()).build();
+            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() / 100 != 2) {
+                log.warn("AgentOS cancel workflow HTTP {} ({})", response.statusCode(), abbreviate(response.body()));
+            }
+        } catch (Exception e) {
+            log.warn("AgentOS cancel workflow failed: {}", e.getMessage());
+        }
+    }
+
+    private void checkWorkflow(String workflowId) {
+        if (workflowId == null || !ALLOWED_WORKFLOWS.contains(workflowId)) {
+            throw new IllegalStateException("配置的 workflow 不允许从对话框启动: " + workflowId
+                    + "（允许: " + ALLOWED_WORKFLOWS + "）");
+        }
+    }
+
+    private HttpRequest.Builder workflowRequest(String path) {
+        String base = props.getAgentosBaseUrl();
+        if (base == null || base.isBlank()) {
+            throw new IllegalStateException("AgentOS 尚未配置（agent.agentos-base-url）");
+        }
+        // GET can block while the workflow is executing (AgentOS serves the
+        // request only once the loop is free), so this timeout must cover the
+        // whole wait budget — a 30s read would abort a perfectly healthy
+        // 80s resume generation. The browser side is kept alive separately by
+        // SSE ping events.
+        int timeout = Math.max(30, Math.min(300, props.getResumeWaitSeconds()));
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
+                .uri(URI.create(base.replaceAll("/+$", "") + path))
+                .timeout(Duration.ofSeconds(timeout))
+                .header("Accept", "application/json");
+        String token = props.getAgentosToken();
+        if (token != null && !token.isBlank()) {
+            builder.header("Authorization", "Bearer " + token);
+        }
+        return builder;
+    }
+
+    private static String formBody(Map<String, String> fields) {
+        StringBuilder body = new StringBuilder();
+        fields.forEach((name, value) -> {
+            if (body.length() > 0) body.append('&');
+            body.append(URLEncoder.encode(name, StandardCharsets.UTF_8))
+                    .append('=')
+                    .append(URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8));
+        });
+        return body.toString();
+    }
+
+    private JsonNode requestJson(HttpRequest request, String what) {
+        try {
+            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() / 100 != 2) {
+                throw new IllegalStateException("AgentOS HTTP " + response.statusCode()
+                        + " (" + what + "): " + abbreviate(response.body()));
+            }
+            return objectMapper.readTree(response.body());
+        } catch (java.net.http.HttpTimeoutException e) {
+            throw new IllegalStateException("AgentOS 调用超时（" + what + "）", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("AgentOS 调用被中断（" + what + "）", e);
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("AgentOS call failed (" + what + "): " + e.getMessage(), e);
         }
     }
 

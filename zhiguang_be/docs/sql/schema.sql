@@ -131,6 +131,10 @@ CREATE TABLE IF NOT EXISTS rag_conversation (
     scope VARCHAR(16) NOT NULL,
     post_id BIGINT UNSIGNED NULL,
     title VARCHAR(128) NULL,
+    -- 对话里发起简历生成 workflow 时的挂起状态；完成后清空。
+    agentos_workflow_id VARCHAR(64) NULL,
+    agentos_run_id VARCHAR(64) NULL,
+    agentos_session_id VARCHAR(128) NULL,
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
     PRIMARY KEY (id),

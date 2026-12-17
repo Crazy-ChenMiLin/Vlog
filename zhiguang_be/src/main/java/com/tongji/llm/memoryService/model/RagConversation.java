@@ -11,6 +11,10 @@ public class RagConversation {
     private String scope;
     private Long postId;
     private String title;
+    /** Pending AgentOS workflow state for resume generation, null when idle. */
+    private String agentosWorkflowId;
+    private String agentosRunId;
+    private String agentosSessionId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }
