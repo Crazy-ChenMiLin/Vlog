@@ -130,12 +130,23 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
   useEffect(() => {
     if (!trackedOrder || !accessToken) return;
     let stopped = false;
+    let inFlight = false;
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
+      if (stopped || inFlight) return;
+      // 页面不可见时不轮询，等切回来由 focus/visibilitychange 立即核对
+      if (document.visibilityState === "hidden") {
+        timer = setTimeout(() => void poll(), 4000);
+        return;
+      }
+      inFlight = true;
+      clearTimeout(timer);
       try {
-        const latest = await marketService.readOrder(trackedOrder, controller.signal);
-        if (stopped) return;
+        // 用 refresh（后端会向支付宝查单）而不是 readOrder（只读本地库），
+        // 否则付款后要等 30s 定时任务，用户会觉得没自动刷新。
+        const latest = await marketService.refresh(trackedOrder, controller.signal);
+        if (controller.signal.aborted || stopped) return;
         if (latest.hasEntitlement || latest.status === "PAID") {
           setOrder(latest);
           markPaid();
@@ -145,16 +156,35 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
         if (latest.status !== "PENDING_PAYMENT") return;
       } catch {
         if (controller.signal.aborted || stopped) return;
+      } finally {
+        inFlight = false;
       }
-      timer = setTimeout(poll, 5000);
+      if (!stopped) timer = setTimeout(() => void poll(), 4000);
     };
-    timer = setTimeout(poll, 5000);
+    const recheck = () => {
+      if (document.visibilityState === "visible") void poll();
+    };
+    window.addEventListener("focus", recheck);
+    document.addEventListener("visibilitychange", recheck);
+    timer = setTimeout(() => void poll(), 3000);
     return () => {
       stopped = true;
       clearTimeout(timer);
       controller.abort();
+      window.removeEventListener("focus", recheck);
+      document.removeEventListener("visibilitychange", recheck);
     };
   }, [trackedOrder, accessToken, markPaid]);
+
+  // 支付成功后自动返回知文（对齐支付宝「付款成功，1 秒后自动返回商户」）
+  useEffect(() => {
+    if (!paid) return;
+    const timer = setTimeout(() => {
+      onCloseRef.current();
+      navigate(`/post/${postId}`);
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [paid, postId, navigate]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -257,12 +287,7 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
                 )}
                 <div className={styles.actions}>
                   {payUrl ? (
-                    <a
-                      className={styles.primary}
-                      href={payUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
+                    <a className={styles.primary} href={payUrl}>
                       打开支付宝
                     </a>
                   ) : null}

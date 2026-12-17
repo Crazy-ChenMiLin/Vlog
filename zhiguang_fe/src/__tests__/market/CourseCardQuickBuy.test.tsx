@@ -142,6 +142,21 @@ describe("CourseCard 列表页快速收银台", () => {
     expect(screen.queryByRole("dialog", { name: "扫码支付" })).not.toBeInTheDocument();
   });
 
+  it("回到页面自动核对支付结果，并自动返回知文", async () => {
+    const user = userEvent.setup();
+    renderCard();
+
+    await user.click(screen.getByRole("button", { name: "购买《付费知文》" }));
+    await screen.findByAltText("支付宝付款二维码");
+
+    // 模拟从支付宝返回页面（触发 focus）：无需点「确认支付」或手动刷新
+    window.dispatchEvent(new Event("focus"));
+
+    expect(await screen.findByText("支付成功", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByText("DETAIL_PAGE", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "扫码支付" })).not.toBeInTheDocument();
+  });
+
   it("未登录点击付费卡片跳转登录页", async () => {
     authState.user = null;
     authState.tokens = null;

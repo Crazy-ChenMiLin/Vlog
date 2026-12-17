@@ -81,11 +81,22 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
   useEffect(() => {
     if (!accessToken || !trackedOrder) return;
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    let inFlight = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
+      if (stopped || inFlight) return;
+      // 页面不可见时不轮询，等切回来由 focus/visibilitychange 立即核对
+      if (document.visibilityState === "hidden") {
+        timer = setTimeout(() => void poll(), 4000);
+        return;
+      }
+      inFlight = true;
+      clearTimeout(timer);
       try {
-        const result = await marketService.readOrder(trackedOrder, controller.signal);
-        if (controller.signal.aborted) return;
+        // 用 refresh 主动向支付宝查单，付款成功后页面自动解锁，无需用户手动刷新
+        const result = await marketService.refresh(trackedOrder, controller.signal);
+        if (controller.signal.aborted || stopped) return;
         if (result.hasEntitlement) {
           onChanged();
           return;
@@ -93,14 +104,24 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
         setOrder(current => current?.status === "PENDING_PAYMENT" ? result : current);
         if (result.status !== "PENDING_PAYMENT") return;
       } catch {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || stopped) return;
+      } finally {
+        inFlight = false;
       }
-      timer = setTimeout(poll, 6000);
+      if (!stopped) timer = setTimeout(() => void poll(), 4000);
     };
-    timer = setTimeout(poll, 6000);
+    const recheck = () => {
+      if (document.visibilityState === "visible") void poll();
+    };
+    window.addEventListener("focus", recheck);
+    document.addEventListener("visibilitychange", recheck);
+    timer = setTimeout(() => void poll(), 3000);
     return () => {
+      stopped = true;
       clearTimeout(timer);
       controller.abort();
+      window.removeEventListener("focus", recheck);
+      document.removeEventListener("visibilitychange", recheck);
     };
   }, [accessToken, trackedOrder, onChanged]);
 

@@ -36,9 +36,11 @@ const MyOrdersPage = () => {
   const [qrFailed, setQrFailed] = useState(false);
 
   const load = useCallback(
-    (signal?: AbortSignal) => {
-      setLoading(true);
-      setError(null);
+    (signal?: AbortSignal, silent = false) => {
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
       marketService
         .myOrders({ status, keyword: searching, page, size: PAGE_SIZE }, signal)
         .then(resp => {
@@ -52,10 +54,10 @@ const MyOrdersPage = () => {
           });
         })
         .catch(() => {
-          if (!signal?.aborted) setError("加载订单列表失败，请稍后重试");
+          if (!signal?.aborted && !silent) setError("加载订单列表失败，请稍后重试");
         })
         .finally(() => {
-          if (!signal?.aborted) setLoading(false);
+          if (!signal?.aborted && !silent) setLoading(false);
         });
     },
     [status, searching, page]
@@ -65,6 +67,19 @@ const MyOrdersPage = () => {
     const controller = new AbortController();
     load(controller.signal);
     return () => controller.abort();
+  }, [load]);
+
+  // 从支付宝自动回跳后静默刷新列表，权益状态自动更新、不用手动刷新
+  useEffect(() => {
+    const onFocus = () => {
+      if (document.visibilityState === "visible") load(undefined, true);
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
   }, [load]);
 
   const handleContinuePay = async (item: MyOrder) => {
@@ -116,6 +131,56 @@ const MyOrdersPage = () => {
       setBusyOrderNo(null);
     }
   };
+
+  // 扫码/继续支付卡片打开时自动向支付宝查单，付款成功后自动解锁，无需手动刷新
+  const qrOrderNo = qrOrder?.status === "PENDING_PAYMENT" ? qrOrder.orderNo : null;
+  const qrOrderTitle = qrOrder?.title ?? "";
+
+  useEffect(() => {
+    if (!qrOrderNo) return;
+    let stopped = false;
+    let inFlight = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      if (stopped || inFlight) return;
+      // 页面不可见时不轮询，等切回来由 focus/visibilitychange 立即核对
+      if (document.visibilityState === "hidden") {
+        timer = setTimeout(() => void poll(), 5000);
+        return;
+      }
+      inFlight = true;
+      clearTimeout(timer);
+      try {
+        const updated = await marketService.refresh(qrOrderNo);
+        if (stopped) return;
+        if (updated.hasEntitlement || updated.status === "PAID") {
+          setItems(prev => prev.map(row => (row.orderNo === qrOrderNo ? mergeOrderUpdate(row, updated) : row)));
+          setQrOrder(null);
+          setNotice(`《${qrOrderTitle}》付款已确认，可随时永久阅读`);
+          load();
+          return;
+        }
+        setItems(prev => prev.map(row => (row.orderNo === qrOrderNo ? mergeOrderUpdate(row, updated) : row)));
+      } catch {
+        if (stopped) return;
+      } finally {
+        inFlight = false;
+      }
+      if (!stopped) timer = setTimeout(() => void poll(), 5000);
+    };
+    const recheck = () => {
+      if (document.visibilityState === "visible") void poll();
+    };
+    window.addEventListener("focus", recheck);
+    document.addEventListener("visibilitychange", recheck);
+    timer = setTimeout(() => void poll(), 2500);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      window.removeEventListener("focus", recheck);
+      document.removeEventListener("visibilitychange", recheck);
+    };
+  }, [qrOrderNo, qrOrderTitle, load]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
