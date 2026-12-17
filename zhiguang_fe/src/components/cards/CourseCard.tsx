@@ -386,6 +386,7 @@ const CourseCard = ({
             ) : null}
           </>
         ) : null}
+        {/* 整卡点击用覆盖式链接；购买/点赞/收藏按钮作为兄弟节点置于上层，避免把 button 嵌进 a */}
         <div className={styles.cardBody}>{content}</div>
         {to ? (
           <Link
