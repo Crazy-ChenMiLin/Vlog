@@ -109,7 +109,7 @@ describe("CourseCard 列表页快速收银台", () => {
     const user = userEvent.setup();
     renderCard();
 
-    await user.click(screen.getByRole("heading", { name: "付费知文" }));
+    await user.click(screen.getByRole("link", { name: "扫码购买《付费知文》" }));
 
     expect(await screen.findByRole("dialog", { name: "扫码支付" })).toBeInTheDocument();
     await waitFor(() => {
@@ -128,7 +128,7 @@ describe("CourseCard 列表页快速收银台", () => {
     const user = userEvent.setup();
     renderCard();
 
-    await user.click(screen.getByText("付费 · ¥19.90"));
+    await user.click(screen.getByRole("button", { name: "购买《付费知文》" }));
     await screen.findByAltText("支付宝付款二维码");
     await user.click(screen.getByRole("button", { name: "确认支付" }));
 
@@ -148,7 +148,7 @@ describe("CourseCard 列表页快速收银台", () => {
     const user = userEvent.setup();
     renderCard();
 
-    await user.click(screen.getByRole("heading", { name: "付费知文" }));
+    await user.click(screen.getByRole("link", { name: "扫码购买《付费知文》" }));
 
     expect(await screen.findByText("LOGIN_PAGE")).toBeInTheDocument();
     expect(mockedMarket.order).not.toHaveBeenCalled();

@@ -283,10 +283,24 @@ const CourseCard = ({
             <span className={clsx(styles.paidBadge, styles.paidBadgeOwned)}>
               已购 · {formatPriceLabel(priceFen)}
             </span>
-          ) : (
+          ) : editable ? (
             <span className={styles.paidBadge}>
               付费 · {formatPriceLabel(priceFen)}
             </span>
+          ) : (
+            <button
+              type="button"
+              className={clsx(styles.paidBadge, styles.paidBadgeButton)}
+              onClick={event => {
+                event.preventDefault();
+                event.stopPropagation();
+                openPay();
+              }}
+              aria-label={`购买《${title}》`}
+              title="扫码购买"
+            >
+              付费 · {formatPriceLabel(priceFen)}
+            </button>
           )
         ) : null}
       </div>
@@ -372,11 +386,16 @@ const CourseCard = ({
             ) : null}
           </>
         ) : null}
+        <div className={styles.cardBody}>{content}</div>
         {to ? (
-          <Link to={to} onClick={handleCardClick} title={quickBuy ? "扫码购买" : undefined}>
-            {content}
-          </Link>
-        ) : content}
+          <Link
+            to={to}
+            className={styles.stretchedLink}
+            onClick={handleCardClick}
+            aria-label={quickBuy ? `扫码购买《${title}》` : `阅读《${title}》`}
+            title={quickBuy ? "扫码购买" : undefined}
+          />
+        ) : null}
       </article>
       {payOpen ? (
         <QuickPayModal

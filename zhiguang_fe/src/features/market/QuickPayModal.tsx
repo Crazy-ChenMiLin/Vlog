@@ -19,10 +19,11 @@ type QuickPayModalProps = {
 const formatPrice = (fen: number) =>
   new Intl.NumberFormat("zh-CN", { style: "currency", currency: "CNY" }).format(fen / 100);
 
-// 只允许 https（以及二维码占位用的 data:image）；防止 javascript: 等协议进入 src/href
+// 只允许 https（以及位图 data URL）；防止 javascript: / data:image/svg+xml 进入 src/href
+const DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|webp);/i;
 const safeImageUrl = (url?: string | null): string | null => {
   if (!url) return null;
-  if (url.startsWith("data:image/")) return url;
+  if (DATA_IMAGE_RE.test(url)) return url;
   try {
     return new URL(url).protocol === "https:" ? url : null;
   } catch {
@@ -111,7 +112,6 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
         const created = await marketService.order(listing.id);
         if (cancelled) return;
         setOrder(created);
-        setAmountFen(created.amountFen);
         if (created.hasEntitlement || created.status === "PAID") markPaid();
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "暂时无法生成付款码");
@@ -138,12 +138,10 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
         if (stopped) return;
         if (latest.hasEntitlement || latest.status === "PAID") {
           setOrder(latest);
-          setAmountFen(latest.amountFen);
           markPaid();
           return;
         }
         setOrder(current => (current && current.orderNo === latest.orderNo ? latest : current));
-        setAmountFen(latest.amountFen);
         if (latest.status !== "PENDING_PAYMENT") return;
       } catch {
         if (controller.signal.aborted || stopped) return;
@@ -178,7 +176,6 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
     try {
       const latest = await marketService.refresh(order.orderNo);
       setOrder(latest);
-      setAmountFen(latest.amountFen);
       if (latest.hasEntitlement || latest.status === "PAID") {
         markPaid();
       } else if (latest.paymentMessage) {
@@ -191,6 +188,8 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
     }
   };
 
+  // 金额以当前订单为准，避免详情/轮询/刷新并发覆盖造成展示金额不一致
+  const displayAmountFen = order?.amountFen ?? amountFen;
   const qrSrc = safeImageUrl(order?.purchaseQrCode);
   const qrHref = safePayUrl(order?.purchaseQrCode);
   const payUrl = safePayUrl(order?.purchaseUrl);
@@ -218,7 +217,7 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
             <div className={styles.successIcon} aria-hidden="true">✓</div>
             <h3 className={styles.successTitle}>支付成功</h3>
             <p className={styles.successText}>{title}</p>
-            {amountFen !== null ? <strong className={styles.amount}>{formatPrice(amountFen)}</strong> : null}
+            {displayAmountFen !== null ? <strong className={styles.amount}>{formatPrice(displayAmountFen)}</strong> : null}
             <div className={styles.actions}>
               <button
                 type="button"
@@ -238,7 +237,7 @@ const QuickPayModal = ({ postId, title, priceFen, onClose, onPaid }: QuickPayMod
         ) : (
           <>
             <h3 className={styles.title}>{title}</h3>
-            {amountFen !== null ? <strong className={styles.amount}>{formatPrice(amountFen)}</strong> : null}
+            {displayAmountFen !== null ? <strong className={styles.amount}>{formatPrice(displayAmountFen)}</strong> : null}
 
             {loading ? (
               <div className={styles.placeholder}>正在生成付款码…</div>

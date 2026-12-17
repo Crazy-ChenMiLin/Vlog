@@ -21,17 +21,28 @@
   box-shadow: 0 14px 30px rgba(44, 39, 33, 0.09);
 }
 
-.card a {
+.cardBody {
   display: flex;
   flex-direction: column;
   gap: 12px;
   height: 100%;
+  flex: 1;
+  min-width: 0;
   color: inherit;
   text-decoration: none;
 }
 
-.card a:hover {
-  text-decoration: none;
+/* 整卡跳转：覆盖式链接，避免把按钮等交互元素嵌进 <a> 里 */
+.stretchedLink {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+
+.stretchedLink:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
 .topBadge {
@@ -178,6 +189,8 @@
 
 .footerActions,
 .footerExtra {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   flex-shrink: 0;
@@ -321,6 +334,18 @@
   letter-spacing: 0.01em;
   box-shadow: 0 2px 8px rgba(44, 39, 33, 0.16);
   pointer-events: none;
+}
+
+.paidBadgeButton {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  z-index: 3;
+}
+
+.paidBadgeButton:hover {
+  background: var(--color-primary-strong, #9f4823);
 }
 
 .paidBadgeOwned {
