@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Navigate, useNavigate } from "react-router-dom";
 import AppLayout from "@/components/layout/AppLayout";
@@ -66,6 +66,15 @@ const CreatePage = () => {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [postId, setPostId] = useState<string | null>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLTextAreaElement>(null);
+
+  // 顶部错误提示 4 秒后自动消失；手动关闭会清掉计时器
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(null), 4000);
+    return () => clearTimeout(timer);
+  }, [error]);
 
   const uploadedImgUrls = imageItems.map(it => it.url).filter((u): u is string => Boolean(u));
   const imageUploading = imageItems.some(it => it.status === "uploading" || it.status === "ready");
@@ -167,10 +176,12 @@ const CreatePage = () => {
 
     if (!title.trim()) {
       setError("请填写笔记标题");
+      titleRef.current?.focus();
       return;
     }
     if (!content.trim()) {
       setError("请填写笔记正文描述");
+      contentRef.current?.focus();
       return;
     }
 
@@ -249,6 +260,19 @@ const CreatePage = () => {
       }
       variant="cardless"
     >
+      {error ? (
+        <div className={styles.toast} role="alert">
+          <span className={styles.toastText}>{error}</span>
+          <button
+            type="button"
+            className={styles.toastClose}
+            onClick={() => setError(null)}
+            aria-label="关闭提示"
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
       <div className={styles.pageLayout}>
         <div className={styles.leftCol}>
           <div className={styles.card}>
@@ -348,22 +372,40 @@ const CreatePage = () => {
           </div>
 
           <div className={styles.card}>
-            <input
-              type="text"
-              className={styles.titleInput}
-              placeholder="填写标题会有更多赞哦"
-              maxLength={50}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
+            <div className={styles.editorFields}>
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel} htmlFor="note-title">
+                  标题<span className={styles.required} aria-hidden="true">*</span>
+                </label>
+                <input
+                  ref={titleRef}
+                  id="note-title"
+                  type="text"
+                  className={styles.titleInput}
+                  placeholder="请输入标题"
+                  maxLength={50}
+                  value={title}
+                  aria-required="true"
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </div>
 
-            <textarea
-              className={styles.bodyTextarea}
-              placeholder="输入正文描述，真诚有价值的分享予人温暖"
-              maxLength={1000}
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-            />
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel} htmlFor="note-content">
+                  正文<span className={styles.required} aria-hidden="true">*</span>
+                </label>
+                <textarea
+                  ref={contentRef}
+                  id="note-content"
+                  className={styles.bodyTextarea}
+                  placeholder="请输入正文"
+                  maxLength={1000}
+                  value={content}
+                  aria-required="true"
+                  onChange={(e) => setContent(e.target.value)}
+                />
+              </div>
+            </div>
 
             <div className={styles.tagsRow}>
               {visibleTags.map((tag) => {
@@ -463,7 +505,6 @@ const CreatePage = () => {
             )}
           </div>
 
-          {error && <div className={`${styles.alertBox} ${styles.alertError}`}>{error}</div>}
           {message && <div className={`${styles.alertBox} ${styles.alertSuccess}`}>{message}</div>}
 
           <div className={styles.bottomBar}>

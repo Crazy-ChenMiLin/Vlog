@@ -1,65 +1,174 @@
 .fields {
   display: grid;
-  gap: .7rem;
+  gap: 18px;
   width: 100%;
   min-width: 0;
 }
 
-.numbers {
+.row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .7rem;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  min-width: 0;
 }
 
-.fields label, .attachmentField { display: grid; min-width: 0; align-content: start; gap: .32rem; font-size: .9rem; font-weight: 600; }
-.attachmentLabel { font-size: .9rem; font-weight: 600; }
-.fields small { color: var(--color-text-muted); font-weight: 400; }
+.label {
+  padding-top: 11px;
+  color: var(--color-text-strong);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: right;
+  white-space: nowrap;
+}
 
-.fields input:not([type="file"]), .fields textarea {
+.required {
+  margin-left: 2px;
+  color: var(--color-danger);
+}
+
+.control {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.input,
+.textarea {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding: .55rem .65rem;
-  font: inherit;
-  color: var(--color-text-strong);
-  background: var(--color-surface);
+  padding: 0 12px;
   border: 1px solid var(--color-border);
-  border-radius: .45rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-strong);
+  font: inherit;
+  font-size: 14px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.fields textarea { resize: vertical; }
-.fields :is(input, textarea):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.input {
+  height: 42px;
+}
 
-.filePicker {
-  position: relative;
+.textarea {
+  min-height: 92px;
+  padding: 10px 12px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--color-text-muted);
+  opacity: 0.72;
+}
+
+.input:hover,
+.textarea:hover {
+  border-color: rgba(83, 75, 64, 0.3);
+}
+
+.input:focus-visible,
+.textarea:focus-visible {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(195, 95, 47, 0.12);
+}
+
+.input[aria-invalid="true"],
+.textarea[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.input[aria-invalid="true"]:focus-visible,
+.textarea[aria-invalid="true"]:focus-visible {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 3px rgba(180, 63, 53, 0.12);
+}
+
+.hint,
+.errorText {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.hint {
+  color: var(--color-text-muted);
+}
+
+.errorText {
+  color: var(--color-danger);
+}
+
+.upload {
+  width: 100%;
+}
+
+.upload > div {
+  width: 100%;
+}
+
+.uploadLine {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: .5rem;
-  min-height: 46px;
-  padding: .38rem .5rem .38rem .7rem;
-  overflow: hidden;
-  border: 1px dashed var(--color-border);
+  gap: 12px;
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-}
-
-.filePicker input {
-  position: absolute;
-  inset: 0;
-  height: 100%;
-  opacity: 0;
+  background: var(--color-surface);
+  font: inherit;
   cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.fileName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-muted); font-weight: 450; }
-.fileAction { flex-shrink: 0; padding: .32rem .55rem; border-radius: 5px; background: var(--color-surface-soft); color: var(--color-text-strong); }
-.filePicker:hover .fileAction { background: var(--color-secondary); }
-.filePicker:focus-within { outline: 2px solid var(--color-primary-strong); outline-offset: 2px; }
+.uploadLine:hover {
+  border-color: var(--color-primary);
+  background: rgba(195, 95, 47, 0.03);
+}
+
+.uploadLine:focus-visible {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(195, 95, 47, 0.12);
+}
+
+.uploadAction {
+  color: var(--color-primary-strong);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.uploadHint {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 @media (max-width: 600px) {
-  .fields input:not([type="file"]), .fields textarea { font-size: 1rem; }
-}
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
 
-@media (max-width: 350px) {
-  .numbers { grid-template-columns: minmax(0, 1fr); }
+  .label {
+    padding-top: 0;
+    text-align: left;
+  }
+
+  .input,
+  .textarea {
+    font-size: 16px;
+  }
 }

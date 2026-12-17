@@ -323,7 +323,10 @@ const ApplyPage = () => {
           open={formOpen}
           works={selectedWorks}
           values={fields}
-          onChange={setFields}
+          onChange={next => {
+            setFields(next);
+            if (error) setError(null);
+          }}
           rules={rules}
           error={error}
           submitting={submitting}
