@@ -30,7 +30,13 @@ const works: MyWork[] = [
 
 const noop = vi.fn();
 
-function Harness({ onSubmit }: { onSubmit: () => void }) {
+function Harness({
+  onSubmit,
+  previousAttachment
+}: {
+  onSubmit: () => void;
+  previousAttachment?: string | null;
+}) {
   const [values, setValues] = useState<SaleFields>(emptySaleFields);
   return (
     <SaleApplicationModal
@@ -39,6 +45,7 @@ function Harness({ onSubmit }: { onSubmit: () => void }) {
       values={values}
       onChange={setValues}
       rules={rules}
+      previousAttachment={previousAttachment}
       error={null}
       submitting={false}
       progress={{ done: 0, total: 1, title: "" }}
@@ -74,12 +81,27 @@ describe("SaleApplicationModal", () => {
     const price = screen.getByLabelText(/售价/);
     expect(price).toHaveAttribute("aria-invalid", "true");
     expect(price).toHaveAccessibleDescription("请输入售价，最多保留两位小数");
+    expect(price).toHaveFocus();
 
     await user.type(price, "12.5");
 
     expect(screen.queryByText("请输入售价，最多保留两位小数")).not.toBeInTheDocument();
     expect(price).toHaveAttribute("aria-invalid", "false");
     expect(screen.getByText("申请理由须为 5 至 500 字")).toBeInTheDocument();
+  });
+
+  it("已有审批附件时无需重新上传", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(
+      <Harness onSubmit={onSubmit} previousAttachment="https://files.example/proof.pdf" />
+    );
+
+    await user.type(screen.getByLabelText(/售价/), "12.5");
+    await user.type(screen.getByLabelText(/申请理由/), "包含完整章节与案例，值得收费");
+    await user.click(screen.getByRole("button", { name: /提交 1 篇申请/ }));
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
   it("字段合法时可提交", async () => {

@@ -628,8 +628,8 @@ test.describe("全链路交易闭环 · 发布 → 审批 → 上架 → 买家�
 
       // 1. 作者创作并发布知文
       await authorPage.goto("/create");
-      await authorPage.getByPlaceholder("填写标题会有更多赞哦").fill(postTitle);
-      await authorPage.getByPlaceholder("输入正文描述，真诚有价值的分享予人温暖").fill(secretBody);
+      await authorPage.getByPlaceholder("请输入标题").fill(postTitle);
+      await authorPage.getByPlaceholder("请输入正文").fill(secretBody);
       await authorPage.getByRole("button", { name: "发布", exact: true }).click();
 
       await expect(authorPage).toHaveURL(/\/post\/\d+/, { timeout: 15_000 });

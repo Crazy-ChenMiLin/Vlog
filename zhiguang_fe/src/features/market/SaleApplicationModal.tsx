@@ -3,7 +3,7 @@ import type { ApplicationRules, MyWork } from "@/types/market";
 import SaleApplicationFields, {
   getSaleFieldErrors
 } from "./SaleApplicationFields";
-import type { SaleFieldErrors, SaleFields } from "./SaleApplicationFields";
+import type { SaleFieldErrors, SaleFieldName, SaleFields } from "./SaleApplicationFields";
 import styles from "./SaleApplicationModal.module.css";
 
 type SaleApplicationModalProps = {
@@ -12,6 +12,7 @@ type SaleApplicationModalProps = {
   values: SaleFields;
   onChange: (values: SaleFields) => void;
   rules: ApplicationRules | null;
+  previousAttachment?: string | null;
   error: string | null;
   submitting: boolean;
   progress: { done: number; total: number; title: string };
@@ -25,6 +26,7 @@ const SaleApplicationModal = ({
   values,
   onChange,
   rules,
+  previousAttachment,
   error,
   submitting,
   progress,
@@ -33,13 +35,17 @@ const SaleApplicationModal = ({
 }: SaleApplicationModalProps) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const [fieldErrors, setFieldErrors] = useState<SaleFieldErrors>({});
+  const [focusRequest, setFocusRequest] = useState(0);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const submittingRef = useRef(submitting);
   submittingRef.current = submitting;
 
   useEffect(() => {
-    if (open) setFieldErrors({});
+    if (open) {
+      setFieldErrors({});
+      setFocusRequest(0);
+    }
   }, [open]);
 
   useEffect(() => {
@@ -63,14 +69,11 @@ const SaleApplicationModal = ({
 
   if (!open) return null;
 
-  const handleFieldChange = (next: SaleFields) => {
+  const handleFieldChange = (next: SaleFields, changedField: SaleFieldName) => {
     setFieldErrors(prev => {
-      if (Object.keys(prev).length === 0) return prev;
+      if (!prev[changedField]) return prev;
       const cleared = { ...prev };
-      if (next.price !== values.price) delete cleared.price;
-      if (next.stock !== values.stock) delete cleared.stock;
-      if (next.reason !== values.reason) delete cleared.reason;
-      if (next.attachment !== values.attachment) delete cleared.attachment;
+      delete cleared[changedField];
       return cleared;
     });
     onChange(next);
@@ -78,9 +81,10 @@ const SaleApplicationModal = ({
 
   const handleSubmit = () => {
     if (!rules?.available || submitting || works.length === 0) return;
-    const nextErrors = getSaleFieldErrors(values, rules);
+    const nextErrors = getSaleFieldErrors(values, rules, previousAttachment);
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors);
+      setFocusRequest(count => count + 1);
       return;
     }
     setFieldErrors({});
@@ -138,7 +142,9 @@ const SaleApplicationModal = ({
                 values={values}
                 onChange={handleFieldChange}
                 rules={rules ?? undefined}
+                previousAttachment={previousAttachment}
                 errors={fieldErrors}
+                focusRequest={focusRequest}
               />
             </fieldset>
 

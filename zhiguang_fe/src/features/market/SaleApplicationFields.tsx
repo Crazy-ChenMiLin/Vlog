@@ -99,10 +99,11 @@ export async function prepareSaleApplication(
 
 type Props = {
   values: SaleFields;
-  onChange: (value: SaleFields) => void;
+  onChange: (value: SaleFields, field: SaleFieldName) => void;
   rules?: ApplicationRules;
   previousAttachment?: string | null;
   errors?: SaleFieldErrors;
+  focusRequest?: number;
 };
 
 export default function SaleApplicationFields({
@@ -110,7 +111,8 @@ export default function SaleApplicationFields({
   onChange,
   rules,
   previousAttachment,
-  errors
+  errors,
+  focusRequest = 0
 }: Props) {
   const idPrefix = useId();
   const fileLabelId = `${idPrefix}-attachment-label`;
@@ -118,7 +120,6 @@ export default function SaleApplicationFields({
   const priceRef = useRef<HTMLInputElement>(null);
   const stockRef = useRef<HTMLInputElement>(null);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
-  const previousErrorsRef = useRef<SaleFieldErrors | undefined>(undefined);
 
   useEffect(() => {
     if (!values.attachment && fileItems.length > 0) {
@@ -126,17 +127,14 @@ export default function SaleApplicationFields({
     }
   }, [values.attachment, fileItems.length]);
 
-  // 只在本次提交新冒出的错误上移动焦点，避免用户修正一项时焦点被其他残留错误抢走
+  // 仅在每次提交校验失败时聚焦首个出错字段，用户修正字段引起的 errors 变化不会抢焦点
   useEffect(() => {
-    const previous = previousErrorsRef.current;
-    previousErrorsRef.current = errors;
-    if (!errors) return;
-    const firstNew = SALE_FIELD_ORDER.find(field => errors[field] && !previous?.[field]);
-    if (!firstNew) return;
-    if (firstNew === "price") priceRef.current?.focus();
-    else if (firstNew === "stock") stockRef.current?.focus();
-    else if (firstNew === "reason") reasonRef.current?.focus();
-  }, [errors]);
+    if (!focusRequest) return;
+    if (errors?.price) priceRef.current?.focus();
+    else if (errors?.stock) stockRef.current?.focus();
+    else if (errors?.reason) reasonRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusRequest]);
 
   const priceError = errors?.price;
   const stockError = errors?.stock;
@@ -167,7 +165,7 @@ export default function SaleApplicationFields({
                   ? `${idPrefix}-price-hint`
                   : undefined
             }
-            onChange={event => onChange({ ...values, price: event.target.value })}
+            onChange={event => onChange({ ...values, price: event.target.value }, "price")}
           />
           {priceError ? (
             <p id={`${idPrefix}-price-error`} className={styles.errorText} role="alert">
@@ -195,7 +193,7 @@ export default function SaleApplicationFields({
             placeholder="不填则不限量"
             aria-invalid={Boolean(stockError)}
             aria-describedby={stockError ? `${idPrefix}-stock-error` : undefined}
-            onChange={event => onChange({ ...values, stock: event.target.value })}
+            onChange={event => onChange({ ...values, stock: event.target.value }, "stock")}
           />
           {stockError ? (
             <p id={`${idPrefix}-stock-error`} className={styles.errorText} role="alert">
@@ -221,7 +219,7 @@ export default function SaleApplicationFields({
             placeholder="请输入"
             aria-invalid={Boolean(reasonError)}
             aria-describedby={reasonError ? `${idPrefix}-reason-error` : `${idPrefix}-reason-hint`}
-            onChange={event => onChange({ ...values, reason: event.target.value })}
+            onChange={event => onChange({ ...values, reason: event.target.value }, "reason")}
           />
           {reasonError ? (
             <p id={`${idPrefix}-reason-error`} className={styles.errorText} role="alert">
@@ -244,7 +242,7 @@ export default function SaleApplicationFields({
             value={fileItems}
             onChange={items => {
               setFileItems(items);
-              onChange({ ...values, attachment: items[0]?.file ?? null });
+              onChange({ ...values, attachment: items[0]?.file ?? null }, "attachment");
             }}
             autoUpload={false}
             accept={SALE_ATTACHMENT_ACCEPT}
