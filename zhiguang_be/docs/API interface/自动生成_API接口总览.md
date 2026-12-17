@@ -5,7 +5,7 @@
 - 版本：`v1`
 - 说明：知光知识社区（zhiguang）后端 HTTP 接口契约，由 springdoc 从 Controller 自动生成。  - 鉴权：除登录、公开 Feed 等少数接口外，均需在请求头携带 `Authorization: Bearer <accessToken>`；   点击右上角 Authorize 填入令牌后，Try it out 会自动附带。 - 错误响应：统一为 `{"code": "<错误
 - 服务地址：http://127.0.0.1:18080
-- 生成时间：2026-12-17 01:15:57 UTC
+- 生成时间：2026-12-17 05:25:51 UTC
 
 共 **77** 个路径，**74** 个数据模型。
 
@@ -531,7 +531,7 @@
 
 关键词检索知文
 
-公开访问、无需鉴权；支持标签过滤与 Base64URL 游标分页，登录后按已解锁付费内容返回。
+公开访问、无需鉴权；支持标签过滤、priceType（all/free/paid）筛选与 Base64URL 游标分页，登录后按已解锁付费内容返回。
 
 **参数**
 
@@ -541,6 +541,7 @@
 | `size` | query | 否 |  |
 | `tags` | query | 否 |  |
 | `after` | query | 否 |  |
+| `priceType` | query | 否 |  |
 
 **响应**
 
@@ -930,7 +931,7 @@
 
 查询首页知文流
 
-公开接口；返回已发布公开知文的分页流，默认每页 20、最大 50。
+公开接口；返回已发布公开知文的分页流，默认每页 20、最大 50，支持按 priceType（all/free/paid）筛选公开与付费文章。
 
 **参数**
 
@@ -938,6 +939,7 @@
 | --- | --- | --- | --- |
 | `page` | query | 否 |  |
 | `size` | query | 否 |  |
+| `priceType` | query | 否 |  |
 
 **响应**
 
@@ -1445,7 +1447,7 @@
 
 分页查询帖子评论
 
-公开接口；按 postId 分页返回评论，page 从 1 开始，size 默认 20。
+公开接口；按 postId 分页返回主评论，并在每条主评论的 replies 中附带 @知光 回复，page 从 1 开始，size 默认 20。
 
 **参数**
 
@@ -1676,11 +1678,14 @@
 | `id` | integer | 否 |  |
 | `postId` | integer | 否 |  |
 | `userId` | integer | 否 |  |
-| `authorType` | string | 否 |  |
+| `authorType` | string | 否 | 评论作者类型：USER=普通用户，AGENT=知光 Agent |
+| `replyCommentId` | integer | 否 | 所回复的评论 ID（Agent 回复时指向触发评论） |
+| `replyToNickname` | string | 否 | 所回复评论的作者昵称 |
 | `content` | string | 否 |  |
 | `nickname` | string | 否 |  |
 | `avatar` | string | 否 |  |
 | `createTime` | string | 否 |  |
+| `replies` | array | 否 | 挂在该评论下的回复列表（如 @知光 的回复） |
 
 ### CounterReadResponse
 
@@ -1721,6 +1726,9 @@
 | `liked` | boolean | 否 |  |
 | `faved` | boolean | 否 |  |
 | `isTop` | boolean | 否 |  |
+| `isPaid` | boolean | 否 |  |
+| `priceFen` | integer | 否 |  |
+| `hasEntitlement` | boolean | 否 |  |
 
 ### FeedPageResponse
 

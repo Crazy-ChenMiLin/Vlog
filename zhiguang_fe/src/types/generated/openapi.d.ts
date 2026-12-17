@@ -313,7 +313,7 @@ export interface paths {
         };
         /**
          * 分页查询帖子评论
-         * @description 公开接口；按 postId 分页返回评论，page 从 1 开始，size 默认 20。
+         * @description 公开接口；按 postId 分页返回主评论，并在每条主评论的 replies 中附带 @知光 回复，page 从 1 开始，size 默认 20。
          */
         get: operations["list"];
         put?: never;
@@ -681,7 +681,7 @@ export interface paths {
         };
         /**
          * 关键词检索知文
-         * @description 公开访问、无需鉴权；支持标签过滤与 Base64URL 游标分页，登录后按已解锁付费内容返回。
+         * @description 公开访问、无需鉴权；支持标签过滤、priceType（all/free/paid）筛选与 Base64URL 游标分页，登录后按已解锁付费内容返回。
          */
         get: operations["search"];
         put?: never;
@@ -1121,7 +1121,7 @@ export interface paths {
         };
         /**
          * 查询首页知文流
-         * @description 公开接口；返回已发布公开知文的分页流，默认每页 20、最大 50。
+         * @description 公开接口；返回已发布公开知文的分页流，默认每页 20、最大 50，支持按 priceType（all/free/paid）筛选公开与付费文章。
          */
         get: operations["feed"];
         put?: never;
@@ -1875,6 +1875,10 @@ export interface components {
             liked?: boolean;
             faved?: boolean;
             isTop?: boolean;
+            isPaid?: boolean;
+            /** Format: int64 */
+            priceFen?: number;
+            hasEntitlement?: boolean;
         };
         SearchResponse: {
             items?: components["schemas"]["FeedItemResponse"][];
@@ -2128,12 +2132,22 @@ export interface components {
             postId?: number;
             /** Format: int64 */
             userId?: number;
+            /** @description 评论作者类型：USER=普通用户，AGENT=知光 Agent */
             authorType?: string;
+            /**
+             * Format: int64
+             * @description 所回复的评论 ID（Agent 回复时指向触发评论）
+             */
+            replyCommentId?: number;
+            /** @description 所回复评论的作者昵称 */
+            replyToNickname?: string;
             content?: string;
             nickname?: string;
             avatar?: string;
             /** Format: date-time */
             createTime?: string;
+            /** @description 挂在该评论下的回复列表（如 @知光 的回复） */
+            replies?: components["schemas"]["CommentResponse"][];
         };
         OAuthLoginUrlResponse: {
             /** Format: int32 */
@@ -3047,6 +3061,7 @@ export interface operations {
                 size?: number;
                 tags?: string;
                 after?: string;
+                priceType?: string;
             };
             header?: never;
             path?: never;
@@ -3558,6 +3573,7 @@ export interface operations {
             query?: {
                 page?: number;
                 size?: number;
+                priceType?: string;
             };
             header?: never;
             path?: never;
