@@ -167,8 +167,10 @@ try {
   body: JSON.stringify({
     model,
     temperature: 0.1,
-    // 推理模型会先输出 reasoning_content；4096 足够给出结论，同时压缩生成耗时
-    max_tokens: 4096,
+    // 结论只需首行 APPROVE/REJECT + 简述；输出预算过大时推理模型会拖长生成，
+    // 12k+ 字符的 diff 约 60–90s 后被上游以 502 中断（fail-closed 会误拦部署）。
+    // 1024 足够输出完整结论，并把大 diff 的审批耗时压到 10s 内。
+    max_tokens: 1024,
     messages: [
       {
         role: "system",
