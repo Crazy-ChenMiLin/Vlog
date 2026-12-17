@@ -188,50 +188,8 @@ const MyOrdersPage = () => {
 
         {qrOrder && qrOrder.status === "PENDING_PAYMENT" ? (
           <section className={styles.qrCard} aria-label="继续支付">
-            <div className={styles.qrInfo}>
-              <strong>继续支付：{qrOrder.title}</strong>
-              <p>
-                金额 {formatFen(qrOrder.amountFen)} · 订单号 {qrOrder.orderNo}
-                {qrOrder.expiresAt ? ` · 有效期至 ${formatTime(qrOrder.expiresAt)}` : ""}
-              </p>
-              <div className={styles.qrActions}>
-                {qrOrder.purchaseUrl ? (
-                  <a
-                    className={styles.primaryAction}
-                    href={qrOrder.purchaseUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    打开支付宝
-                  </a>
-                ) : null}
-                {qrOrder.purchaseQrCode && qrFailed ? (
-                  <a
-                    className={styles.ghostLink}
-                    href={qrOrder.purchaseQrCode}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    打开扫码入口
-                  </a>
-                ) : null}
-                <button
-                  type="button"
-                  className={styles.actionButton}
-                  disabled={busyOrderNo === qrOrder.orderNo}
-                  onClick={() => void handleRefreshOrder(qrOrder)}
-                >
-                  {busyOrderNo === qrOrder.orderNo ? "核对中…" : "确认支付"}
-                </button>
-                <button
-                  type="button"
-                  className={styles.ghostLink}
-                  onClick={() => setQrOrder(null)}
-                >
-                  收起
-                </button>
-              </div>
-            </div>
+            <strong className={styles.qrTitle}>{qrOrder.title}</strong>
+            <span className={styles.qrAmount}>{formatFen(qrOrder.amountFen)}</span>
             {qrOrder.purchaseQrCode && !qrFailed ? (
               <img
                 className={styles.qrImage}
@@ -240,6 +198,43 @@ const MyOrdersPage = () => {
                 onError={() => setQrFailed(true)}
               />
             ) : null}
+            <div className={styles.qrActions}>
+              {qrOrder.purchaseUrl ? (
+                <a
+                  className={styles.primaryAction}
+                  href={qrOrder.purchaseUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  打开支付宝
+                </a>
+              ) : null}
+              {qrOrder.purchaseQrCode && qrFailed ? (
+                <a
+                  className={styles.ghostLink}
+                  href={qrOrder.purchaseQrCode}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  打开扫码入口
+                </a>
+              ) : null}
+              <button
+                type="button"
+                className={styles.actionButton}
+                disabled={busyOrderNo === qrOrder.orderNo}
+                onClick={() => void handleRefreshOrder(qrOrder)}
+              >
+                {busyOrderNo === qrOrder.orderNo ? "核对中…" : "确认支付"}
+              </button>
+              <button
+                type="button"
+                className={styles.ghostLink}
+                onClick={() => setQrOrder(null)}
+              >
+                收起
+              </button>
+            </div>
           </section>
         ) : null}
 

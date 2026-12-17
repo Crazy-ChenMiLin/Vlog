@@ -12,8 +12,7 @@
 .section h2 { font: 700 1.35rem var(--font-display); }
 .section p { color: var(--color-text-muted); line-height: 1.55; }
 .section .error { color: var(--color-danger); }
-.heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
-.amount { color: var(--color-primary-strong); font-size: 1.4rem; white-space: nowrap; }
+.amount { font-size: 2.2rem; font-weight: 700; line-height: 1.1; letter-spacing: -.01em; white-space: nowrap; }
 .actions, .form { display: flex; align-items: end; flex-wrap: wrap; gap: .65rem; }
 
 .primary, .secondary {
@@ -28,24 +27,26 @@
 .secondary { background: var(--color-surface); color: var(--color-text-strong); }
 .primary:disabled, .secondary:disabled { opacity: .65; cursor: wait; }
 .section :is(button, a, input):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
-.qrBox {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: .45rem;
+
+/* 收银台：只保留金额、付款码和操作，不放说明小字 */
+.cashier {
+  justify-items: center;
+  gap: .9rem;
+  padding: 1.8rem 1.3rem;
+  text-align: center;
 }
+.cashier h2 { font: 600 1rem var(--font-display); color: var(--color-text-muted); }
+.cashier .actions { justify-content: center; }
 .qr {
-  width: 156px;
-  height: 156px;
-  padding: 6px;
+  width: 204px;
+  height: 204px;
+  max-width: 100%;
+  padding: 10px;
   border: 1px solid var(--color-border-soft, rgba(83, 75, 64, 0.12));
-  border-radius: 10px;
+  border-radius: 14px;
   object-fit: contain;
   background: #fff;
-}
-.qrTip {
-  font-size: 12.5px;
-  color: var(--color-text-muted);
+  box-shadow: 0 10px 28px rgba(44, 39, 33, 0.08);
 }
 
 @media (max-width: 400px) {

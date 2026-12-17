@@ -127,46 +127,50 @@
 
 .qrCard {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px;
+  gap: 10px;
+  padding: 24px 16px;
   border: 1px solid var(--color-border-soft);
   border-radius: 16px;
   background: #fff;
+  text-align: center;
 }
 
-.qrInfo {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.qrInfo strong {
+.qrTitle {
+  max-width: 100%;
   font-size: 15px;
   color: var(--color-text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.qrInfo p {
-  margin: 0;
-  font-size: 13px;
-  color: var(--color-text-muted);
+.qrAmount {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--color-text-strong);
 }
 
 .qrActions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
   margin-top: 4px;
 }
 
 .qrImage {
-  width: 128px;
-  height: 128px;
-  border-radius: 12px;
+  width: 204px;
+  height: 204px;
+  max-width: 100%;
+  padding: 10px;
+  border-radius: 14px;
   border: 1px solid var(--color-border-soft);
   object-fit: contain;
-  flex-shrink: 0;
+  background: #fff;
+  box-shadow: 0 10px 28px rgba(44, 39, 33, 0.08);
 }
 
 .tableCard {
@@ -439,8 +443,7 @@
     gap: 14px;
   }
 
-  .header,
-  .qrCard {
+  .header {
     flex-direction: column;
     align-items: flex-start;
     gap: 12px;
@@ -448,10 +451,6 @@
 
   .title {
     font-size: 21px;
-  }
-
-  .qrImage {
-    align-self: center;
   }
 
   .filters {

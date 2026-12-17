@@ -198,20 +198,14 @@ export default function MarketPanel({ detail, content, accessToken, returnedOrde
     const autoQrMode = purchasable && listing.totalStock == null && Boolean(accessToken);
     const status = order?.paymentMessage
       ?? (checking ? "正在核对付款" : busy && autoQrMode ? "正在生成支付宝付款码…" : null);
+    const showQr = Boolean(order?.purchaseQrCode) && !qrFailed;
     return (
-      <section className={styles.section} aria-label="购买知文">
-        <div className={styles.heading}>
-          <div>
-            <h2>解锁完整知文</h2>
-            <p>{purchasable ? "一次购买，永久阅读 · 支持支付宝扫码解锁" : "这篇知文已停止新购"}</p>
-          </div>
-          {listing.priceFen !== null && <strong className={styles.amount}>{formatPrice(listing.priceFen)}</strong>}
-        </div>
-        {order?.purchaseQrCode && !qrFailed && (
-          <div className={styles.qrBox}>
-            <img className={styles.qr} src={order.purchaseQrCode} alt="支付宝付款二维码" onError={() => setQrFailed(true)} />
-            <span className={styles.qrTip}>请使用支付宝扫码完成支付，付款后自动解锁</span>
-          </div>
+      <section className={`${styles.section} ${showQr ? styles.cashier : ""}`} aria-label="购买知文">
+        <h2>解锁完整知文</h2>
+        {listing.priceFen !== null && <strong className={styles.amount}>{formatPrice(listing.priceFen)}</strong>}
+        {!purchasable && <p>这篇知文已停止新购</p>}
+        {showQr && (
+          <img className={styles.qr} src={order?.purchaseQrCode ?? undefined} alt="支付宝付款二维码" onError={() => setQrFailed(true)} />
         )}
         <div className={styles.actions}>
           {order?.purchaseUrl && <a className={styles.primary} href={order.purchaseUrl}>打开支付宝</a>}

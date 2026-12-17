@@ -79,7 +79,8 @@ describe("MarketPanel 点开即扫码交互", () => {
 
     const qrImg = await screen.findByAltText("支付宝付款二维码");
     expect(qrImg).toHaveAttribute("src", "https://qr.alipay.com/mock-code");
-    expect(screen.getByText("请使用支付宝扫码完成支付，付款后自动解锁")).toBeInTheDocument();
+    expect(screen.getByText("¥19.90")).toBeInTheDocument();
+    expect(screen.queryByText(/请使用支付宝扫码/)).not.toBeInTheDocument();
   });
 
   it("有限售名额时保持手动点击购买，避免浏览误占库存", () => {
