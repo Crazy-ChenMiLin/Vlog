@@ -7,6 +7,7 @@ import com.tongji.llm.agent.RagMainAgent;
 import com.tongji.llm.agent.state.RagAgentState;
 import com.tongji.llm.agent.state.RagAgentStepTrace;
 import com.tongji.llm.chat.RagQueryService;
+import com.tongji.llm.chat.ResumeChatService;
 import com.tongji.llm.chat.model.RagChatRole;
 import com.tongji.llm.config.RagLlmProperties;
 import com.tongji.llm.config.RagPromptService;
@@ -53,6 +54,8 @@ class RagQueryServiceTest {
     private QueryRewriteService queryRewriteService;
     @Mock
     private RagTranscriptRecorder transcriptRecorder;
+    @Mock
+    private ResumeChatService resumeChatService;
     @Mock
     private ChatClient.ChatClientRequestSpec requestSpec;
     @Mock
@@ -219,7 +222,8 @@ class RagQueryServiceTest {
                 objectMapper,
                 ragLlmProperties(),
                 promptService,
-                transcriptRecorder
+                transcriptRecorder,
+                resumeChatService
         );
     }
 
