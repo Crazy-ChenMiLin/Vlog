@@ -182,9 +182,8 @@ public class SearchServiceImpl implements SearchService {
             MarketRepository.Listing listing = postId != null ? activeListings.get(postId) : null;
             boolean isPaid = listing != null;
             Long priceFen = isPaid ? listing.priceFen() : null;
-            Boolean hasEntitlement = isPaid && currentUserIdNullable != null
-                    ? entitledIds.contains(postId)
-                    : (isPaid ? Boolean.FALSE : null);
+            Boolean hasEntitlement = resolveHasEntitlement(
+                    isPaid, currentUserIdNullable, postId != null && entitledIds.contains(postId));
             items.add(new FeedItemResponse(
                     id,
                     title,
@@ -217,6 +216,17 @@ public class SearchServiceImpl implements SearchService {
         }
 
         return new SearchResponse(items, nextAfter, hasMore);
+    }
+
+    /**
+     * 计算 hasEntitlement：免费内容返回 null；付费内容对匿名用户返回 false，
+     * 对登录用户返回是否已购。写成方法避免布尔三元表达式把 null 拆箱。
+     */
+    static Boolean resolveHasEntitlement(boolean isPaid, Long currentUserIdNullable, boolean entitled) {
+        if (!isPaid) {
+            return null;
+        }
+        return currentUserIdNullable != null && entitled;
     }
 
     /**
