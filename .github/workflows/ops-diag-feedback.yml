@@ -38,9 +38,7 @@ jobs:
           python3 -c "import json;d=json.load(open('/tmp/nacos-cfg.json'));c=(d.get('data') or {}).get('content') or '';print('config lines:', len(c.splitlines()));print('\n'.join('key: '+l.split(':',1)[0] for l in c.splitlines() if l.split(':',1)[0].startswith(('market.','feedback.','oss.'))))" || true
 
           echo "--- MCP search NPE stack ---"
-          sudo docker logs --tail 4000 zhiguang-be 2>&1 | grep -a -B 2 -A 25 "Boolean.booleanValue" | tail -60 || true
-          echo "--- recent search/market errors ---"
-          sudo docker logs --tail 4000 zhiguang-be 2>&1 | grep -aE "SearchServiceImpl|MarketRepository|GlobalExceptionHandler|NullPointer" | tail -25 || true
+          sudo docker logs --tail 1500 zhiguang-be 2>&1 | grep -a -B 1 -A 30 "Unhandled exception" | tail -90 || true
 
           echo '--- container nacos/approval logs ---'
           sudo docker logs zhiguang-be 2>&1 | grep -iE "nacos|approval|feedback" | tail -10 || true
