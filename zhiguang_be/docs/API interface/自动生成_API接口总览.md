@@ -5,9 +5,9 @@
 - 版本：`v1`
 - 说明：知光知识社区（zhiguang）后端 HTTP 接口契约，由 springdoc 从 Controller 自动生成。  - 鉴权：除登录、公开 Feed 等少数接口外，均需在请求头携带 `Authorization: Bearer <accessToken>`；   点击右上角 Authorize 填入令牌后，Try it out 会自动附带。 - 错误响应：统一为 `{"code": "<错误
 - 服务地址：http://127.0.0.1:18080
-- 生成时间：2026-12-17 23:24:57 UTC
+- 生成时间：2026-12-18 23:20:10 UTC
 
-共 **77** 个路径，**74** 个数据模型。
+共 **78** 个路径，**74** 个数据模型。
 
 ## GEO · 内容输出
 
@@ -103,6 +103,26 @@
 | 状态码 | 说明 | 类型 |
 | --- | --- | --- |
 | 200 | OK | — |
+
+## MCP · 模型上下文协议
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `POST` | `/api/v1/mcp` | MCP JSON-RPC 入口 |
+
+### POST /api/v1/mcp
+
+MCP JSON-RPC 入口
+
+公开访问、无需鉴权；支持 initialize、ping、tools/list、tools/call，通知类请求返回 202。
+
+**请求体**：`JsonNode`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | JsonNode |
 
 ## 内部 · Agent 帖子读取
 

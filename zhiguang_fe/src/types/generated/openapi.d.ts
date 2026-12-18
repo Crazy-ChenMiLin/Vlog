@@ -104,6 +104,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * MCP JSON-RPC 入口
+         * @description 公开访问、无需鉴权；支持 initialize、ping、tools/list、tools/call，通知类请求返回 202。
+         */
+        post: operations["rpc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/market/order-lines/{orderNo}/refresh": {
         parameters: {
             query?: never;
@@ -1552,26 +1572,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/mcp": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * MCP JSON-RPC 入口
-         * @description 公开访问、无需鉴权；支持 initialize、ping、tools/list、tools/call，通知类请求返回 202。
-         */
-        post: operations["rpc"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1607,6 +1607,7 @@ export interface components {
             email?: string;
             tagJson?: string;
         };
+        JsonNode: Record<string, never>;
         OrderView: {
             orderNo?: string;
             listingId?: string;
@@ -1908,7 +1909,6 @@ export interface components {
         SuggestResponse: {
             items?: string[];
         };
-        JsonNode: Record<string, never>;
         Notice: {
             id?: string;
             postId?: string;
@@ -2356,6 +2356,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ProfileResponse"];
+                };
+            };
+        };
+    };
+    rpc: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonNode"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsonNode"];
                 };
             };
         };
@@ -4062,30 +4086,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    rpc: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["JsonNode"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["JsonNode"];
-                };
             };
         };
     };
