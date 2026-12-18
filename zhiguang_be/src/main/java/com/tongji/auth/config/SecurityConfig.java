@@ -97,6 +97,8 @@ public class SecurityConfig {
                                 "/api/v1/geo/**"
                         ).permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/webhooks/approval-gateway").permitAll()
+                        // MCP 服务：公开只读工具，供外部 AI 客户端调用
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/mcp").permitAll()
                         // 公开内容：首页 Feed 不需要登录
                         .requestMatchers("/api/v1/knowposts/feed").permitAll()
                         // 抓取资讯 Feed 与频道列表（机器人帖子，独立于用户知文）不需要登录
