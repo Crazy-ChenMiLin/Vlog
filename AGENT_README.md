@@ -32,6 +32,7 @@
 | `limit` | AI 问答三道限流：Redisson 全局令牌桶 + 分布式信号量 + 每用户滑动窗口 |
 | `llm` | 大模型与 RAG 全部能力：Agent 式编排、混合召回与 RRF 融合、HyDE、查询改写、多轮记忆、图谱增强、证据校验 |
 | `market` | 知文单篇付费市集：上架申请 → 审批网关回调 → 上架 → 下单 → 支付回调 → 永久阅读权益，含站内消息 |
+| `mcp` | MCP（模型上下文协议）服务：公开只读工具（搜索、详情/Markdown、Feed、资讯、站点目录），入口 `POST /api/v1/mcp` |
 | `payment` | 支付宝 Vibe 会员：商品信息与当前用户购买权益查询 |
 | `profile` | 用户资料与头像 |
 | `relation` | 关注、取关、粉丝与关注列表，Outbox + Canal + Kafka 异步同步 |
@@ -55,6 +56,7 @@
 | 搜索索引与事件 | `search/`（`CanalOutboxConsumerSearch` 消费同一主题） |
 | @知光 评论触发 Agent | `agent/service/AgentTriggerService.java`（触发）、`agent/client/AgentOsClient.java`（外部调用）、`agent/service/AgentRunFinishService.java`（写回评论） |
 | 市集与支付 | `market/`（`MarketService`、`MarketRepository`、`ApprovalGatewayClient`、`NowpayMarketClient`）、`payment/` |
+| MCP 工具入口 | `mcp/`（`McpController` 解析 JSON-RPC，`McpServiceImpl` 分发并调用搜索/知文/资讯/GEO 服务） |
 | 登录渠道扩展 | `auth/` 与 `auth.oauth.providers` 配置（见 `zhiguang_be/docs/architecture design/oauth-providers.md`） |
 | 前端接口调用 | `zhiguang_fe/src/services/`，类型在 `zhiguang_fe/src/types/` |
 | 前端路由 | `zhiguang_fe/src/App.tsx` |
