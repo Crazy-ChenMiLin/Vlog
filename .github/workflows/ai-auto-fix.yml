@@ -1,11 +1,11 @@
-name: AI Auto Fix（AI 自动修复）
+name: AI · 自动修复（Auto Fix）
 
-# 正式流水线（CI/CD · Zhiguang）在 main 上失败后：识别是不是 AI 合并出来的提交，
+# 正式流水线（CI/CD · 知光部署（Zhiguang Deploy））在 main 上失败后：识别是不是 AI 合并出来的提交，
 # 是的话把失败日志回流给 AI 再修一轮；同一 issue 最多自动尝试 2 次，超过转人工。
-# 只处理带 ai-auto 标签的 issue，其余失败仍由 CI Failure Triage 汇总。
+# 只处理带 ai-auto 标签的 issue，其余失败仍由 AI · 失败分诊（CI Triage）汇总。
 on:
   workflow_run:
-    workflows: ["CI/CD · Zhiguang（知光部署）"]
+    workflows: ["CI/CD · 知光部署（Zhiguang Deploy）"]
     types: [completed]
 
 permissions:

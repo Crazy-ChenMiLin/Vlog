@@ -1,4 +1,4 @@
-name: CI · CLI（命令行测试）
+name: CLI · 命令行测试（Test）
 
 on:
   pull_request:

@@ -1,4 +1,4 @@
-name: PR AI Review（PR AI 审查）
+name: AI · PR 审查（PR Review）
 
 # PR 审查：读取 PR diff → 自有 AI（Nacos 配置 + 中转）→ 发 PR 评论。
 # 只评论，不阻塞合并、不改代码。只处理同仓库、非 draft 的 PR。

@@ -1,8 +1,8 @@
-name: AI Dev Agent（AI 开发代理）
+name: AI · 开发代理（Dev Agent）
 
 # Issue 打 ai-dev / ai-auto 标签后：读 issue + 代码 → AI 生成 patch → 本地快检（ai-auto）→ 建分支/开 PR。
 # ai-dev：只生成 PR，人工合并。
-# ai-auto：本地快检通过后直接 squash 合并，随后由 CI/CD · Zhiguang 流水线做全量验证与部署。
+# ai-auto：本地快检通过后直接 squash 合并，随后由 CI/CD · 知光部署（Zhiguang Deploy）流水线做全量验证与部署。
 on:
   issues:
     types: [opened, labeled]

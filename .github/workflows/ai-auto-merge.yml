@@ -1,6 +1,6 @@
-name: AI Auto Merge（AI 自动合并）
+name: AI · 自动合并（Auto Merge）
 
-# 定时扫描可自动合并的 AI PR；全部检查 + AI Review + PR AI Gate 通过后自动 squash merge。
+# 定时扫描可自动合并的 AI PR；全部检查 + AI Review + AI · PR 门禁（PR Gate）通过后自动 squash merge。
 # 授权只看 issue 标签（ai-auto / ai-auto-merge）或 PR 标签（ai-auto-merge），
 # 因此用户只需要在 issue 上打/撤标签，事后变更也会立即生效。
 # 使用 AUTO_DEV_TOKEN 合并，确保 merge 能触发 main 的部署 workflow。

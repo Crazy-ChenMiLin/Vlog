@@ -1,4 +1,4 @@
-name: Mobile Audit（移动端体检）
+name: Eval · 移动端体检（Mobile Audit）
 
 # 手动触发：在后端 runner 上用 Playwright 镜像做移动端体检，不经过手机
 on:

@@ -120,7 +120,7 @@ workflow 文件：
 触发方式：
 
 ```text
-GitHub -> Actions -> RAG evaluation -> Run workflow
+GitHub -> Actions -> Eval · RAG 评测（RAG Evaluation）-> Run workflow
 ```
 
 它会：
@@ -171,7 +171,7 @@ RAG_RERANK_API_KEY=...
 
 GitHub：
 不要每次 push 都跑完整 40 题。
-需要评估时手动触发 RAG evaluation workflow。
+需要评估时手动触发 Eval · RAG 评测（RAG Evaluation）workflow。
 
 后续如果要做 PR 门禁：
 再新增一个 5-10 题 smoke questions 文件，跑轻量版。

@@ -1,4 +1,4 @@
-name: Release · CLI（CLI 发布）
+name: CLI · 发布到 npm（Release）
 
 # 四种触发：
 #   1. 手动打 cli-v* tag：指定版本发布（版本号必须与 package.json 一致）

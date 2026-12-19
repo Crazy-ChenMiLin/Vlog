@@ -1,4 +1,4 @@
-name: CI/CD · Zhiguang（知光部署）
+name: CI/CD · 知光部署（Zhiguang Deploy）
 
 on:
   push:

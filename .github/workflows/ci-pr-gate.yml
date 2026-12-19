@@ -1,4 +1,4 @@
-name: CI/CD · PR Gate（PR 门禁）
+name: CI/CD · PR 门禁（PR Gate）
 
 on:
   # main 的全量流水线由 deploy-zhiguang.yml 负责，这里只服务 PR 和手动触发

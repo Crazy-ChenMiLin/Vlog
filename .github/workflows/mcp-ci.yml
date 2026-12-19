@@ -1,4 +1,4 @@
-name: CI · MCP（MCP 测试）
+name: MCP · 测试（CI）
 
 on:
   pull_request:

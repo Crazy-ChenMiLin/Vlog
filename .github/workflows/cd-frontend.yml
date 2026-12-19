@@ -1,4 +1,4 @@
-﻿name: CD · Frontend Only（仅前端发布）
+﻿name: CI/CD · 前端发布（Frontend Only）
 
 on:
   workflow_dispatch:

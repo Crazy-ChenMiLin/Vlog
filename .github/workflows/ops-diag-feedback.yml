@@ -1,4 +1,4 @@
-name: Diag · Feedback（反馈诊断）
+name: Ops · 反馈诊断（Feedback Diag）
 
 # 只读诊断：容器环境变量、启动日志、Nacos 配置键
 on:

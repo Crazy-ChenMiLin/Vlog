@@ -1,4 +1,4 @@
-name: TG Collect（Telegram 采集验证）
+name: Data · Telegram 采集（TG Collect）
 
 # 手动触发：用账号 session 读取已加入的群/频道，验证链路（不写库）
 on:

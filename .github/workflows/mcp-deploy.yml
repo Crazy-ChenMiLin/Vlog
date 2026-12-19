@@ -1,4 +1,4 @@
-name: Deploy · MCP（MCP 自动部署）
+name: MCP · 自动部署（Deploy）
 
 # 触发：
 #   1. Docs · API 完成：仅当这次真的改了 openapi.json 时部署

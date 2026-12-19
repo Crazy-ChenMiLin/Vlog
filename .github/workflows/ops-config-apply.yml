@@ -1,4 +1,4 @@
-name: Config · Apply Feedback（应用反馈配置）
+name: Ops · 应用反馈配置（Apply Feedback）
 
 # 手动触发：把反馈配置写入 Nacos 并重启后端（配置唯一来源 = Nacos）
 on:
