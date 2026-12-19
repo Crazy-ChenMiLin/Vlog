@@ -1,9 +1,10 @@
 name: Release · CLI（CLI 发布）
 
-# 三种触发：
+# 四种触发：
 #   1. 手动打 cli-v* tag：指定版本发布（版本号必须与 package.json 一致）
 #   2. Docs · API 完成：如果这次真的改了 openapi.json，自动 patch +1 并发布
-#   3. 手动 workflow_dispatch：force_publish=true 时强制走自动发布
+#   3. push 到 main 且改动 zhiguang_cli/**：代码/文档变更后自动 patch +1 并发布
+#   4. 手动 workflow_dispatch：force_publish=true 时强制走自动发布
 #
 # 认证使用 npm Trusted Publishing（OIDC），不在仓库里保存 NPM_TOKEN。
 # 注意：workflow_run.workflows 必须与 docs-api.yml 的 name 完全一致；
@@ -12,6 +13,9 @@ on:
   push:
     tags:
       - "cli-v*"
+    branches: [main]
+    paths:
+      - "zhiguang_cli/**"
   workflow_run:
     workflows: ["Docs · API（API 文档同步）"]
     types: [completed]
@@ -60,6 +64,8 @@ jobs:
           mode=skip
           if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ]; then
             mode=tag
+          elif [ "$EVENT_NAME" = "push" ]; then
+            mode=auto
           elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "${FORCE_PUBLISH:-false}" = "true" ]; then
             mode=auto
           elif [ "$EVENT_NAME" = "workflow_run" ]; then

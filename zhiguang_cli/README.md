@@ -177,6 +177,7 @@ npm publish --registry=https://registry.npmjs.org --access public
   2. 运行消费者契约检查（`test/contract/check_consumer_contracts.mjs`）和 `npm test`；
   3. 通过 OIDC 发布到 npm。
 - 没改 OpenAPI 时不会发布。
+- push 到 main 且改动 `zhiguang_cli/**` 的代码/文档也会自动升版发布。
 - 需要在 npm 包设置里保留 Trusted Publisher：GitHub Actions / 仓库 `Crazy-ChenMiLin/Vlog` / workflow `release-cli.yml`。
 
 手动指定版本（需要时）：
