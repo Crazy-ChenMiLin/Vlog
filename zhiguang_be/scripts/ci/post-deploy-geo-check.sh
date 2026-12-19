@@ -114,6 +114,7 @@ for bot, name in [("Googlebot/2.1", "googlebot"), ("OAI-SearchBot/1.0", "oai")]:
 
 print(f"Post-deploy GEO smoke check passed ({len(post_matches)} posts indexed, verified post #{first_id}).")
 
-# 只有所有校验全部通过后，才向搜索引擎发 IndexNow（失败时不产生外部副作用）
+# 只有全部校验通过后才发 IndexNow（校验失败时不产生外部副作用）；
+# curl -m 15 提供硬超时保护，且失败只打印 warning，不让流水线失败。
 print(indexnow_ping())
 PY
