@@ -367,3 +367,31 @@ curl -sS -X POST "http://<host>:8080/api/v2/files/content" \
 5. **`push` 成功 ≠ 内容正确。** 提交后要验证远端。
 6. **gate 红了先分类。** 代码问题、网关抖动、gate 自身故障，处理方式完全不同。
 7. **直连优先于代理。** 加速器是历史遗留，现在往往更慢更不稳。
+
+---
+
+## 六、成功部署记录与优化复盘
+
+**原则：只有 `main` 上 CD 全绿的成功部署才做性能反思与优化；失败部署只做修复（CI Triage / Auto Fix），不在失败态叠加性能改动。**
+
+- 触发：`AI · 部署复盘（CD Reflect）` 在 `CI/CD · 知光部署（Zhiguang Deploy）` success 后运行，记录到 issue「[CD Reflect] CI/CD 成功部署记录与优化复盘」；脚本只读 Actions 耗时数据并写 issue，不改代码。
+- 复盘数据来源：GitHub Actions API 的 run `updated_at - run_started_at`、各 job/step 的 `started_at/completed_at`，以及最近成功部署趋势。记录 run ID、commit、总耗时与最慢 5 个步骤。
+
+### 2026-12-19 成功部署基线（实测）
+
+| UTC 时间 | run | commit | 总耗时 | 说明 |
+| --- | --- | --- | --- | --- |
+| 12-19 11:04 | 50479608923 | a4e8fb70 | 685s（11m25s） | 优化前基线（约 11 分钟） |
+| 12-19 12:12 | 50485869059 | 17fd5b47 | 655s（10m55s） | 优化前，Release Playwright 加重试 |
+| 12-19 13:49 | 50495080510 | b1689d91 | 353s（5m53s） | 自托管去 actions/本地前端复用/并行探测/GEO 并发/AI 审批提前后 |
+| 12-19 15:03 | 50502476143 | ee7a7ea6 | 459s（7m39s） | 站点导航前后端任务；后端启动健康等待 155s（往常 60s），E2E/后端 pipeline 同 runner 串行 |
+
+> 120 秒级以上的波动主要来自后端容器启动/健康检查（Spring Boot）与 runner 调度；看趋势至少对比 2~3 次成功 run，不要用单次波动当结论。
+
+### 下次优化的检查清单
+
+- [ ] 拉最近 5~10 次**成功** CD run 的 jobs/steps 耗时，找出最慢步骤（见本文档顶部快速命令）
+- [ ] 分类耗时：排队/runner、依赖与 action 下载、跨 runner 传输、checkout/网络、构建、真实测试、部署启动健康等待
+- [ ] 当前已知瓶颈：后端部署+健康检查 60~155s、UI 回归 Playwright 约 40s、E2E 与 backend pipeline 同 runner 时串行约 60s、checkout 受 GitHub 网络抖动影响
+- [ ] 每次只改一个瓶颈，记录改动前/后成功 run 的 run ID 与耗时；改动必须走 PR 并通过 AI 审批、契约、E2E、UI 回归
+- [ ] 不跳过任何质量闸门；不把失败 run 当成优化基线；AI 反思建议只作为候选，落地前需验证与评审
