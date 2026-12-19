@@ -5,9 +5,9 @@
 - 版本：`v1`
 - 说明：知光知识社区（zhiguang）后端 HTTP 接口契约，由 springdoc 从 Controller 自动生成。  - 鉴权：除登录、公开 Feed 等少数接口外，均需在请求头携带 `Authorization: Bearer <accessToken>`；   点击右上角 Authorize 填入令牌后，Try it out 会自动附带。 - 错误响应：统一为 `{"code": "<错误
 - 服务地址：http://127.0.0.1:18080
-- 生成时间：2026-12-19 11:33:27 UTC
+- 生成时间：2026-12-19 22:44:14 UTC
 
-共 **78** 个路径，**74** 个数据模型。
+共 **79** 个路径，**77** 个数据模型。
 
 ## GEO · 内容输出
 
@@ -1097,6 +1097,31 @@ MCP JSON-RPC 入口
 | `id` | path | 是 |  |
 
 **请求体**：`KnowPostVisibilityPatchRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 站点 · 矩阵导航
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/v1/sites` | 搜索或筛选站点 |
+
+### GET /api/v1/sites
+
+搜索或筛选站点
+
+公开访问、无需鉴权；q 匹配站点名称/域名/描述/标签，category 为分类 key（默认 all），返回各分类数量与命中站点列表。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `q` | query | 否 | 搜索关键词，最长 50 字符 |
+| `category` | query | 否 | 分类 key：all/cloud/ai/tools/portal/service，默认 all |
 
 **响应**
 
@@ -2255,6 +2280,38 @@ MCP JSON-RPC 入口
 ### ServerSentEventString
 
 （无字段）
+
+### SiteCategoryResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `key` | string | 否 |  |
+| `label` | string | 否 |  |
+| `icon` | string | 否 |  |
+| `count` | integer | 否 |  |
+
+### SiteItemResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | string | 否 |  |
+| `name` | string | 否 |  |
+| `domain` | string | 否 |  |
+| `url` | string | 否 |  |
+| `icon` | string | 否 |  |
+| `category` | string | 否 |  |
+| `categoryLabel` | string | 否 |  |
+| `status` | string | 否 |  |
+| `statusText` | string | 否 |  |
+| `description` | string | 否 |  |
+
+### SiteListResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `categories` | array | 否 |  |
+| `items` | array | 否 |  |
+| `total` | integer | 否 |  |
 
 ### StoragePresignRequest
 
