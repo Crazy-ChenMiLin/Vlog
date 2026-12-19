@@ -11,6 +11,7 @@ const PROTOCOL_VERSION = "2025-06-18";
 const SUPPORTED_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const SERVER_NAME = "zhiguang-mcp";
 const SERVER_VERSION = "1.0.0";
+const UPSTREAM_TIMEOUT_MS = 30000;
 const INSTRUCTIONS =
   "知光独立 MCP Server。7 个精选只读工具直接调知光公开接口；其余为知光 /api/v1 全量接口工具（名称=operationId），" +
   "需要登录的接口请在 MCP 连接上配置 Authorization: Bearer <accessToken>，或在 arguments.accessToken 传入。" +
@@ -212,14 +213,28 @@ async function callMethod({ method, path, query, body }, apiBase, authorization,
     token = token.trim();
     headers.Authorization = token.startsWith("Bearer ") ? token : "Bearer " + token;
   }
+  if ((method === "GET" || method === "HEAD") && body !== undefined && body !== null) {
+    throw new Error(method + " 接口不接受 body");
+  }
   const init = { method, headers };
   if (body !== undefined && body !== null) {
     headers["Content-Type"] = "application/json";
     init.body = typeof body === "string" ? body : JSON.stringify(body);
   }
-  const resp = await fetch(url, init);
-  const bodyText = await resp.text();
-  return { status: resp.status, body: bodyText, contentType: resp.headers.get("content-type") || "" };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  try {
+    const resp = await fetch(url, { ...init, signal: controller.signal });
+    const bodyText = await resp.text();
+    return { status: resp.status, body: bodyText, contentType: resp.headers.get("content-type") || "" };
+  } catch (e) {
+    if (e && (e.name === "AbortError" || e.name === "TimeoutError")) {
+      throw new Error("上游接口超时（" + Math.round(UPSTREAM_TIMEOUT_MS / 1000) + "s）");
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function executeGeneric(spec, args, apiBase, authorization) {
@@ -257,6 +272,9 @@ export default {
     if (request.method !== "POST") {
       return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Method Not Allowed: use POST" } }, 405);
     }
+    if (url.pathname !== "/mcp" && url.pathname !== "/") {
+      return json({ jsonrpc: "2.0", id: null, error: { code: -32004, message: "Not Found: use /mcp" } }, 404);
+    }
     let payload;
     try {
       payload = await request.json();
@@ -266,8 +284,10 @@ export default {
     const authorization = request.headers.get("Authorization") || "";
     const messages = Array.isArray(payload) ? payload : [payload];
     const responses = [];
+    const hasId = (m) => m !== null && typeof m === "object" && Object.prototype.hasOwnProperty.call(m, "id");
     for (const msg of messages) {
       const id = msg && typeof msg === "object" ? msg.id : undefined;
+      const notify = msg !== null && typeof msg === "object" && !Array.isArray(msg) && !hasId(msg);
       const method = msg && typeof msg === "object" ? msg.method : undefined;
       const params = msg && msg.params && typeof msg.params === "object" ? msg.params : {};
 
@@ -276,29 +296,31 @@ export default {
         const args = params.arguments && typeof params.arguments === "object" ? params.arguments : {};
         const friendly = FRIENDLY_MAP.get(name);
         if (friendly) {
+          let result;
           try {
             const req = friendly.request(args);
             const res = await callMethod(req, apiBase, authorization, args.accessToken);
-            const result = res.status >= 400
+            result = res.status >= 400
               ? toolResult("HTTP " + res.status + "：" + res.body.slice(0, 4000), true)
               : toolResult(res.body, false);
-            responses.push(rpcResult(id, result));
           } catch (e) {
-            responses.push(rpcResult(id, toolResult("工具执行失败：" + (e && e.message ? e.message : String(e)), true)));
+            result = toolResult("工具执行失败：" + (e && e.message ? e.message : String(e)), true);
           }
+          if (!notify) responses.push(rpcResult(id, result));
           continue;
         }
         const generic = GENERIC_MAP.get(name);
         if (generic) {
-          responses.push(rpcResult(id, await executeGeneric(generic, args, apiBase, authorization)));
+          const result = await executeGeneric(generic, args, apiBase, authorization);
+          if (!notify) responses.push(rpcResult(id, result));
           continue;
         }
-        responses.push(rpcResult(id, toolResult("工具执行失败：未知工具：" + name, true)));
+        if (!notify) responses.push(rpcResult(id, toolResult("工具执行失败：未知工具：" + name, true)));
         continue;
       }
 
       const out = handleRpc(msg);
-      if (out !== null) responses.push(out);
+      if (out !== null && !notify) responses.push(out);
     }
     if (responses.length === 0) {
       return new Response(null, { status: 202, headers: CORS });

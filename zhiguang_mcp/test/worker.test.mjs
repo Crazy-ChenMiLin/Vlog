@@ -124,3 +124,38 @@ test("connection Authorization header is forwarded and upstream HTTP errors beco
   assert.equal(unknown.json.result.isError, true);
   assert.ok(unknown.json.result.content[0].text.includes("未知工具"));
 });
+
+test("tools/call notification gets 202 with no body", async () => {
+  const notif = await rpc({ jsonrpc: "2.0", method: "tools/call", params: { name: "list_news_channels", arguments: {} } });
+  assert.equal(notif.status, 202);
+  assert.equal(notif.json, null);
+});
+
+test("POST to unknown path is 404 and GET-with-body is rejected clearly", async () => {
+  const req = new Request("https://mcp.chenmilin.xyz/other", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+  });
+  const res = await worker.fetch(req, ENV);
+  assert.equal(res.status, 404);
+
+  const bad = await rpc({
+    jsonrpc: "2.0", id: 12, method: "tools/call",
+    params: { name: "me", arguments: { body: { x: 1 } } },
+  });
+  assert.equal(bad.json.result.isError, true);
+  assert.ok(bad.json.result.content[0].text.includes("不接受 body"));
+});
+
+test("batch request returns results in order and skips notifications", async () => {
+  const batch = await rpc([
+    { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
+    { jsonrpc: "2.0", method: "notifications/initialized" },
+    { jsonrpc: "2.0", id: 2, method: "tools/list" },
+  ]);
+  assert.ok(Array.isArray(batch.json));
+  assert.equal(batch.json.length, 2);
+  assert.equal(batch.json[0].id, 1);
+  assert.equal(batch.json[1].id, 2);
+});
