@@ -9,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -25,10 +26,12 @@ public class McpController {
     private final McpService mcpService;
 
     @Operation(summary = "MCP JSON-RPC 入口",
-            description = "公开访问、无需鉴权；支持 initialize、ping、tools/list、tools/call，通知类请求返回 202。")
+            description = "公开访问、无需鉴权；支持 initialize、ping、tools/list、tools/call（含全部 OpenAPI 操作代理），通知类请求返回 202；Authorization 请求头会透传给代理工具。")
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<JsonNode> rpc(@RequestBody JsonNode request) {
-        JsonNode response = mcpService.handle(request);
+    public ResponseEntity<JsonNode> rpc(@RequestBody JsonNode request,
+                                       @RequestHeader(value = "Authorization", required = false) String authorization,
+                                       @RequestHeader(value = "X-Agent-Internal-Token", required = false) String internalToken) {
+        JsonNode response = mcpService.handle(request, authorization, internalToken);
         if (response == null) {
             return ResponseEntity.accepted().build();
         }
