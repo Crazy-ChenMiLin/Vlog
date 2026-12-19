@@ -7,7 +7,8 @@
     "news_collect": "资讯采集：Cloudflare Worker + D1 拉取脚本",
     "test": "E2E / 契约 / 集成测试，按业务域分子目录",
     "zhiguang_be": "Spring Boot 后端",
-    "zhiguang_fe": "React 前端"
+    "zhiguang_fe": "React 前端",
+    "zhiguang_mcp": "独立 MCP Server（Cloudflare Worker）：通过 HTTPS 调知光 API，工具由 OpenAPI 自动生成"
   },
   "backendModules": {
     "admin": "管理员后台接口：知文商品分页检索与软删除",
@@ -59,6 +60,7 @@
     "zhiguang_be/scripts/ci": "CI 辅助脚本（测试结果汇总等）",
     "zhiguang_be/scripts/deploy": "内网后端、公网前端与 Nacos 配置的部署脚本",
     "zhiguang_be/scripts/graph": "关系图数据构建与导入工具",
-    "zhiguang_be/scripts/rag-eval": "RAG / Graph A/B 评测工具与题库"
+    "zhiguang_be/scripts/rag-eval": "RAG / Graph A/B 评测工具与题库",
+    "zhiguang_mcp/(Worker)": "独立 MCP Server 源码、构建与 Cloudflare 部署脚本"
   }
 }
