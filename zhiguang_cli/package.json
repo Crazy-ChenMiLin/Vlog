@@ -1,6 +1,6 @@
 {
   "name": "zhiguang-cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "知光命令行：登录、发布 Markdown 文章、查看知文",
   "type": "module",
   "bin": {
