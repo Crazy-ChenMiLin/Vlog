@@ -366,7 +366,10 @@ const DocumentFileUpload = forwardRef<DocumentFileUploadHandle, DocumentFileUplo
         if (existingDup && preventDuplicate) {
           if (onDuplicate) {
             const allowReplace = await onDuplicate(file, existingDup);
-            if (!allowReplace) return "skip";
+            if (!allowReplace) {
+              reportError(`「${file.name}」已上传`);
+              return "skip";
+            }
             return "replace";
           }
           reportError(`「${file.name}」已上传`);
@@ -635,10 +638,12 @@ const DocumentFileUpload = forwardRef<DocumentFileUploadHandle, DocumentFileUplo
 
     // 即时模式下：ready / uploading / local 都算上传中，唯一关闭出口是 markUploadEnd()
     const isUploadingInImmediate = useMemo(() => {
-      if (!autoUpload) return false;
+      if (!autoUpload || !uploadRequest) return false;
       if (activeUploadCount > 0) return true;
-      return items.some(it => it.status === "uploading" || it.status === "ready");
-    }, [activeUploadCount, autoUpload, items]);
+      return items.some(
+        it => it.status === "local" || it.status === "uploading" || it.status === "ready"
+      );
+    }, [activeUploadCount, autoUpload, items, uploadRequest]);
 
     const shouldShowOverlay = showOverlay && autoUpload && isUploadingInImmediate;
 
@@ -677,10 +682,12 @@ const DocumentFileUpload = forwardRef<DocumentFileUploadHandle, DocumentFileUplo
               className={clsx(styles.customTrigger, effectiveDisabled && styles.disabled)}
               onClick={openFilePicker}
               onKeyDown={e => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  openFilePicker();
-                }
+                if (e.key !== "Enter" && e.key !== " ") return;
+                const target = e.target as HTMLElement;
+                // 子元素是原生按钮/链接时交给它们自己的键盘行为；自定义 div 由这里兜底
+                if (target.closest("button, a, input, select, textarea")) return;
+                e.preventDefault();
+                openFilePicker();
               }}
               onDragOver={e => {
                 e.preventDefault();

@@ -256,7 +256,7 @@ export default function SaleApplicationFields({
                 {keepPreviousAttachment ? "更换附件" : "选择文件"}
               </span>
               <span className={styles.uploadHint}>
-                {keepPreviousAttachment ? "保留原附件" : "图片 / PDF / Office / TXT"}
+                {keepPreviousAttachment ? "保留原附件" : "图片 / PDF / Office / TXT"} · 点击 / 拖拽 / Ctrl+V 粘贴
               </span>
             </button>
           </DocumentFileUpload>

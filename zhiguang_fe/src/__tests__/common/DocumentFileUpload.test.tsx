@@ -2,7 +2,10 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createRef } from "react";
 import DocumentFileUpload from "@/components/common/DocumentFileUpload";
-import type { DocumentFileUploadHandle } from "@/components/common/DocumentFileUpload";
+import type {
+  DocumentFileUploadHandle,
+  UploadFileItem
+} from "@/components/common/DocumentFileUpload";
 
 describe("DocumentFileUpload", () => {
   const originalCreateObjectURL = URL.createObjectURL;
@@ -124,6 +127,77 @@ describe("DocumentFileUpload", () => {
       await ref.current?.uploadPending();
     });
     expect(uploadRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("同名覆盖确认被取消时仍提示已上传，不会静默跳过", async () => {
+    const uploadRequest = vi.fn().mockResolvedValue({ url: "https://cdn.example/a.png" });
+    const onDuplicate = vi.fn().mockResolvedValue(false);
+    render(
+      <DocumentFileUpload
+        uploadRequest={uploadRequest}
+        onDuplicate={onDuplicate}
+        ariaLabel="覆盖确认"
+      />
+    );
+
+    const input = screen.getByLabelText("覆盖确认") as HTMLInputElement;
+    const file = new File(["img"], "a.png", { type: "image/png" });
+
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(await screen.findByText("a.png")).toBeInTheDocument();
+    await waitFor(() => expect(uploadRequest).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("「a.png」已上传");
+    expect(onDuplicate).toHaveBeenCalledTimes(1);
+    expect(uploadRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("即时模式下本地待传条目也算上传中，延迟模式不显示遮罩", () => {
+    const uploadRequest = vi.fn(() => new Promise<{ url: string }>(() => {}));
+    const localItem: UploadFileItem = {
+      uid: "local-1",
+      name: "pending.png",
+      size: 10,
+      type: "image/png",
+      status: "local"
+    };
+
+    const { unmount } = render(
+      <DocumentFileUpload
+        defaultValue={[localItem]}
+        uploadRequest={uploadRequest}
+        ariaLabel="即时本地条目"
+      />
+    );
+    expect(screen.getByRole("status")).toBeInTheDocument();
+
+    unmount();
+    render(
+      <DocumentFileUpload
+        defaultValue={[localItem]}
+        autoUpload={false}
+        uploadRequest={uploadRequest}
+        ariaLabel="延迟本地条目"
+      />
+    );
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("自定义触发区的自定义按钮可用 Enter 打开文件选择", () => {
+    const clickSpy = vi
+      .spyOn(HTMLInputElement.prototype, "click")
+      .mockImplementation(() => {});
+    render(
+      <DocumentFileUpload ariaLabel="键盘上传">
+        <div role="button" tabIndex={0}>
+          上传附件
+        </div>
+      </DocumentFileUpload>
+    );
+
+    fireEvent.keyDown(screen.getByText("上传附件"), { key: "Enter" });
+    expect(clickSpy).toHaveBeenCalledTimes(1);
   });
 
   it("支持快捷粘贴路由、匿名截图命名、文本优先与只读态跳过", async () => {
