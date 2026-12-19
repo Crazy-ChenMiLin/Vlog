@@ -8,6 +8,10 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    watch: {
+      // 原子写入会在源码旁生成 .xxx.tmpdir 临时目录，Windows 下 watcher 跟进去会 EBUSY 退出
+      ignored: ["**/node_modules/**", "**/.git/**", "**/*.tmpdir/**", "**/*.tmp"]
+    },
     proxy: {
       "/api": {
         target: devProxyTarget,
