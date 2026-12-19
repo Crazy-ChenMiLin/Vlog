@@ -24,7 +24,7 @@ def fetch(url, ua="Mozilla/5.0"):
     return int(code), ct.strip(), body
 
 def fetch_map(tasks):
-    """并发抓取；任一失败会向上抛错。tasks: [(name, url, ua)] -> {name: (code, ct, body)}"""
+    """并发抓取（with 退出前会等待所有任务结束）；任一失败在取值时抛出。"""
     results = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(tasks))) as pool:
         futures = {pool.submit(fetch, url, ua): name for name, url, ua in tasks}
@@ -100,16 +100,7 @@ second_tasks = [
     ("googlebot", first_url, "Googlebot/2.1"),
     ("oai", first_url, "OAI-SearchBot/1.0"),
 ]
-with concurrent.futures.ThreadPoolExecutor(max_workers=len(second_tasks) + 1) as pool:
-    ping_future = pool.submit(indexnow_ping)
-    futures = {}
-    results = {}
-    for name, url, ua in second_tasks:
-        futures[pool.submit(fetch, url, ua)] = name
-    for fut in concurrent.futures.as_completed(futures):
-        results[futures[fut]] = fut.result()
-    second = results
-    ping_line = ping_future.result()
+second = fetch_map(second_tasks)
 
 code, ct, md = second["markdown"]
 assert code == 200 and "text/markdown" in ct and md.startswith("---"), f"markdown endpoint failed: {code} {ct}"
@@ -122,5 +113,7 @@ for bot, name in [("Googlebot/2.1", "googlebot"), ("OAI-SearchBot/1.0", "oai")]:
     assert code == 200 and "<article>" in ssr and "TechArticle" in ssr, f"bot SSR failed ({bot}): {code} {ct}"
 
 print(f"Post-deploy GEO smoke check passed ({len(post_matches)} posts indexed, verified post #{first_id}).")
-print(ping_line)
+
+# 只有所有校验全部通过后，才向搜索引擎发 IndexNow（失败时不产生外部副作用）
+print(indexnow_ping())
 PY
