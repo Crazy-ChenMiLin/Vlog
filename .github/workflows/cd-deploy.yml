@@ -545,13 +545,12 @@ jobs:
 
   ai-gate:
     name: Gate / AI 审批（拒绝则阻止上线）
-    needs: [changes, ci-backend, ci-frontend, contract-static]
+    # 审批只看 diff/Nacos 配置，不依赖单测结果；提前到与 CI 并行，不占关键路径，
+    # 真正上线仍由 cd-release 条件强制要求 ci-backend/ci-frontend/contract-static/pipeline-* 全部成功。
+    needs: [changes]
     if: >-
       always() &&
-      (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true') &&
-      (needs.ci-backend.result == 'success' || needs.ci-backend.result == 'skipped') &&
-      (needs.ci-frontend.result == 'success' || needs.ci-frontend.result == 'skipped') &&
-      (needs.contract-static.result == 'success' || needs.contract-static.result == 'skipped')
+      (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true')
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
