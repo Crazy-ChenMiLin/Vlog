@@ -234,17 +234,20 @@ jobs:
           REPO="${GIT_MIRROR_REPO:-${GITHUB_REPOSITORY}}"
           SHA="${GITHUB_SHA:?missing GITHUB_SHA}"
           DEPTH="${FETCH_DEPTH:-1}"
-          FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-60}"
+          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-8}"
+          MIRROR_FETCH_TIMEOUT="${GIT_MIRROR_FETCH_TIMEOUT:-20}"
+          DIRECT_FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-60}"
           git config --global http.version HTTP/1.1
           git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          MIRRORS=(
+          CANDIDATES=(
+            ""
             "https://ghfast.top/https://github.com/"
             "https://gh-proxy.com/https://github.com/"
             "https://github.moeyy.xyz/https://github.com/"
             "https://v4.gh-proxy.org/https://github.com/"
           )
-          for m in "${MIRRORS[@]}"; do
-            git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
+          for m in "${CANDIDATES[@]}"; do
+            [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
           done
           cd "$GITHUB_WORKSPACE"
           git config --global --add safe.directory "$GITHUB_WORKSPACE" 2>/dev/null || true
@@ -253,39 +256,56 @@ jobs:
             git remote add origin "https://github.com/${REPO}.git"
           fi
           git remote set-url origin "https://github.com/${REPO}.git"
-          fetch() {
-            timeout "$FETCH_TIMEOUT" git fetch --no-tags --prune --no-recurse-submodules \
+
+          fetch_with() {
+            local mirror="$1" limit="$2"
+            git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+            if [ -n "$mirror" ]; then
+              git config --global "url.${mirror}.insteadOf" https://github.com/
+            fi
+            find .git -maxdepth 2 -name '*.lock' -delete 2>/dev/null || true
+            timeout "$limit" git fetch --no-tags --prune --no-recurse-submodules \
               --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
           }
-          if fetch; then
-            echo "使用直连 github.com"
-          else
-            echo "直连 fetch 失败，并行探测镜像..."
-            tmp="$(mktemp -d)"
-            idx=0
-            pids=()
-            for m in "${MIRRORS[@]}"; do
-              idx=$((idx + 1))
-              (
-                if timeout 8 git ls-remote "${m}${REPO}.git" HEAD >/dev/null 2>&1; then
-                  printf '%s' "$m" > "$tmp/$idx"
-                fi
-              ) &
-              pids+=("$!")
-            done
-            for pid in "${pids[@]}"; do wait "$pid" || true; done
-            chosen=""
-            for i in $(seq 1 ${#MIRRORS[@]}); do
-              if [ -f "$tmp/$i" ]; then chosen="$(cat "$tmp/$i")"; break; fi
-            done
-            rm -rf "$tmp"
-            if [ -z "$chosen" ]; then
-              echo "::error::git fetch 失败且所有镜像不可用"
-              exit 1
+
+          # 并行探测直连 + 镜像（各最多 PROBE_TIMEOUT 秒），结果按候选顺序尝试
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          idx=0
+          pids=()
+          for m in "${CANDIDATES[@]}"; do
+            idx=$((idx + 1))
+            (
+              target="https://github.com/${REPO}.git"
+              [ -n "$m" ] && target="${m}${REPO}.git"
+              if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
+                printf '%s' "$m" > "$tmp/$idx"
+              fi
+            ) &
+            pids+=("$!")
+          done
+          for pid in "${pids[@]}"; do wait "$pid" || true; done
+
+          checked_out=false
+          for i in $(seq 1 ${#CANDIDATES[@]}); do
+            [ -f "$tmp/$i" ] || continue
+            m="$(cat "$tmp/$i")"
+            echo "尝试 ${m:-直连 github.com}..."
+            if fetch_with "$m" "$([[ -n "$m" ]] && echo "$MIRROR_FETCH_TIMEOUT" || echo "$DIRECT_FETCH_TIMEOUT")"; then
+              checked_out=true
+              break
             fi
-            echo "使用镜像：$chosen"
-            git config --global "url.${chosen}.insteadOf" https://github.com/
-            fetch || { echo "::error::镜像 fetch 失败：$chosen"; exit 1; }
+            echo "::warning::${m:-直连 github.com} fetch 失败，尝试下一条路径"
+          done
+          if [ "$checked_out" != "true" ]; then
+            echo "探测未命中或均失败，直连重试..."
+            if fetch_with "" "$DIRECT_FETCH_TIMEOUT"; then
+              checked_out=true
+            fi
+          fi
+          if [ "$checked_out" != "true" ]; then
+            echo "::error::git fetch 失败：直连与所有镜像均不可用"
+            exit 1
           fi
           git reset --hard refs/remotes/origin/ci-head
           # 清理未跟踪的源码残留；-fd 不删 .gitignore 中的 node_modules/dist/target 等缓存，
@@ -296,7 +316,6 @@ jobs:
             exit 1
           fi
           echo "Checked out $(git rev-parse --short HEAD) at $(date -u +%H:%M:%S)"
-
       - name: Run backend trade pipeline against zhiguang_auth_test
         env:
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
@@ -359,17 +378,20 @@ jobs:
           REPO="${GIT_MIRROR_REPO:-${GITHUB_REPOSITORY}}"
           SHA="${GITHUB_SHA:?missing GITHUB_SHA}"
           DEPTH="${FETCH_DEPTH:-1}"
-          FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-60}"
+          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-8}"
+          MIRROR_FETCH_TIMEOUT="${GIT_MIRROR_FETCH_TIMEOUT:-20}"
+          DIRECT_FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-60}"
           git config --global http.version HTTP/1.1
           git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          MIRRORS=(
+          CANDIDATES=(
+            ""
             "https://ghfast.top/https://github.com/"
             "https://gh-proxy.com/https://github.com/"
             "https://github.moeyy.xyz/https://github.com/"
             "https://v4.gh-proxy.org/https://github.com/"
           )
-          for m in "${MIRRORS[@]}"; do
-            git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
+          for m in "${CANDIDATES[@]}"; do
+            [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
           done
           cd "$GITHUB_WORKSPACE"
           git config --global --add safe.directory "$GITHUB_WORKSPACE" 2>/dev/null || true
@@ -378,39 +400,56 @@ jobs:
             git remote add origin "https://github.com/${REPO}.git"
           fi
           git remote set-url origin "https://github.com/${REPO}.git"
-          fetch() {
-            timeout "$FETCH_TIMEOUT" git fetch --no-tags --prune --no-recurse-submodules \
+
+          fetch_with() {
+            local mirror="$1" limit="$2"
+            git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+            if [ -n "$mirror" ]; then
+              git config --global "url.${mirror}.insteadOf" https://github.com/
+            fi
+            find .git -maxdepth 2 -name '*.lock' -delete 2>/dev/null || true
+            timeout "$limit" git fetch --no-tags --prune --no-recurse-submodules \
               --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
           }
-          if fetch; then
-            echo "使用直连 github.com"
-          else
-            echo "直连 fetch 失败，并行探测镜像..."
-            tmp="$(mktemp -d)"
-            idx=0
-            pids=()
-            for m in "${MIRRORS[@]}"; do
-              idx=$((idx + 1))
-              (
-                if timeout 8 git ls-remote "${m}${REPO}.git" HEAD >/dev/null 2>&1; then
-                  printf '%s' "$m" > "$tmp/$idx"
-                fi
-              ) &
-              pids+=("$!")
-            done
-            for pid in "${pids[@]}"; do wait "$pid" || true; done
-            chosen=""
-            for i in $(seq 1 ${#MIRRORS[@]}); do
-              if [ -f "$tmp/$i" ]; then chosen="$(cat "$tmp/$i")"; break; fi
-            done
-            rm -rf "$tmp"
-            if [ -z "$chosen" ]; then
-              echo "::error::git fetch 失败且所有镜像不可用"
-              exit 1
+
+          # 并行探测直连 + 镜像（各最多 PROBE_TIMEOUT 秒），结果按候选顺序尝试
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          idx=0
+          pids=()
+          for m in "${CANDIDATES[@]}"; do
+            idx=$((idx + 1))
+            (
+              target="https://github.com/${REPO}.git"
+              [ -n "$m" ] && target="${m}${REPO}.git"
+              if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
+                printf '%s' "$m" > "$tmp/$idx"
+              fi
+            ) &
+            pids+=("$!")
+          done
+          for pid in "${pids[@]}"; do wait "$pid" || true; done
+
+          checked_out=false
+          for i in $(seq 1 ${#CANDIDATES[@]}); do
+            [ -f "$tmp/$i" ] || continue
+            m="$(cat "$tmp/$i")"
+            echo "尝试 ${m:-直连 github.com}..."
+            if fetch_with "$m" "$([[ -n "$m" ]] && echo "$MIRROR_FETCH_TIMEOUT" || echo "$DIRECT_FETCH_TIMEOUT")"; then
+              checked_out=true
+              break
             fi
-            echo "使用镜像：$chosen"
-            git config --global "url.${chosen}.insteadOf" https://github.com/
-            fetch || { echo "::error::镜像 fetch 失败：$chosen"; exit 1; }
+            echo "::warning::${m:-直连 github.com} fetch 失败，尝试下一条路径"
+          done
+          if [ "$checked_out" != "true" ]; then
+            echo "探测未命中或均失败，直连重试..."
+            if fetch_with "" "$DIRECT_FETCH_TIMEOUT"; then
+              checked_out=true
+            fi
+          fi
+          if [ "$checked_out" != "true" ]; then
+            echo "::error::git fetch 失败：直连与所有镜像均不可用"
+            exit 1
           fi
           git reset --hard refs/remotes/origin/ci-head
           # 清理未跟踪的源码残留；-fd 不删 .gitignore 中的 node_modules/dist/target 等缓存，
@@ -421,7 +460,6 @@ jobs:
             exit 1
           fi
           echo "Checked out $(git rev-parse --short HEAD) at $(date -u +%H:%M:%S)"
-
       - name: Set up Node
         timeout-minutes: 5
         run: bash zhiguang_be/scripts/deploy/setup-frontend-node.sh
@@ -501,17 +539,20 @@ jobs:
           REPO="${GIT_MIRROR_REPO:-${GITHUB_REPOSITORY}}"
           SHA="${GITHUB_SHA:?missing GITHUB_SHA}"
           DEPTH="${FETCH_DEPTH:-1}"
-          FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-60}"
+          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-8}"
+          MIRROR_FETCH_TIMEOUT="${GIT_MIRROR_FETCH_TIMEOUT:-20}"
+          DIRECT_FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-60}"
           git config --global http.version HTTP/1.1
           git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          MIRRORS=(
+          CANDIDATES=(
+            ""
             "https://ghfast.top/https://github.com/"
             "https://gh-proxy.com/https://github.com/"
             "https://github.moeyy.xyz/https://github.com/"
             "https://v4.gh-proxy.org/https://github.com/"
           )
-          for m in "${MIRRORS[@]}"; do
-            git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
+          for m in "${CANDIDATES[@]}"; do
+            [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
           done
           cd "$GITHUB_WORKSPACE"
           git config --global --add safe.directory "$GITHUB_WORKSPACE" 2>/dev/null || true
@@ -520,39 +561,56 @@ jobs:
             git remote add origin "https://github.com/${REPO}.git"
           fi
           git remote set-url origin "https://github.com/${REPO}.git"
-          fetch() {
-            timeout "$FETCH_TIMEOUT" git fetch --no-tags --prune --no-recurse-submodules \
+
+          fetch_with() {
+            local mirror="$1" limit="$2"
+            git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+            if [ -n "$mirror" ]; then
+              git config --global "url.${mirror}.insteadOf" https://github.com/
+            fi
+            find .git -maxdepth 2 -name '*.lock' -delete 2>/dev/null || true
+            timeout "$limit" git fetch --no-tags --prune --no-recurse-submodules \
               --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
           }
-          if fetch; then
-            echo "使用直连 github.com"
-          else
-            echo "直连 fetch 失败，并行探测镜像..."
-            tmp="$(mktemp -d)"
-            idx=0
-            pids=()
-            for m in "${MIRRORS[@]}"; do
-              idx=$((idx + 1))
-              (
-                if timeout 8 git ls-remote "${m}${REPO}.git" HEAD >/dev/null 2>&1; then
-                  printf '%s' "$m" > "$tmp/$idx"
-                fi
-              ) &
-              pids+=("$!")
-            done
-            for pid in "${pids[@]}"; do wait "$pid" || true; done
-            chosen=""
-            for i in $(seq 1 ${#MIRRORS[@]}); do
-              if [ -f "$tmp/$i" ]; then chosen="$(cat "$tmp/$i")"; break; fi
-            done
-            rm -rf "$tmp"
-            if [ -z "$chosen" ]; then
-              echo "::error::git fetch 失败且所有镜像不可用"
-              exit 1
+
+          # 并行探测直连 + 镜像（各最多 PROBE_TIMEOUT 秒），结果按候选顺序尝试
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          idx=0
+          pids=()
+          for m in "${CANDIDATES[@]}"; do
+            idx=$((idx + 1))
+            (
+              target="https://github.com/${REPO}.git"
+              [ -n "$m" ] && target="${m}${REPO}.git"
+              if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
+                printf '%s' "$m" > "$tmp/$idx"
+              fi
+            ) &
+            pids+=("$!")
+          done
+          for pid in "${pids[@]}"; do wait "$pid" || true; done
+
+          checked_out=false
+          for i in $(seq 1 ${#CANDIDATES[@]}); do
+            [ -f "$tmp/$i" ] || continue
+            m="$(cat "$tmp/$i")"
+            echo "尝试 ${m:-直连 github.com}..."
+            if fetch_with "$m" "$([[ -n "$m" ]] && echo "$MIRROR_FETCH_TIMEOUT" || echo "$DIRECT_FETCH_TIMEOUT")"; then
+              checked_out=true
+              break
             fi
-            echo "使用镜像：$chosen"
-            git config --global "url.${chosen}.insteadOf" https://github.com/
-            fetch || { echo "::error::镜像 fetch 失败：$chosen"; exit 1; }
+            echo "::warning::${m:-直连 github.com} fetch 失败，尝试下一条路径"
+          done
+          if [ "$checked_out" != "true" ]; then
+            echo "探测未命中或均失败，直连重试..."
+            if fetch_with "" "$DIRECT_FETCH_TIMEOUT"; then
+              checked_out=true
+            fi
+          fi
+          if [ "$checked_out" != "true" ]; then
+            echo "::error::git fetch 失败：直连与所有镜像均不可用"
+            exit 1
           fi
           git reset --hard refs/remotes/origin/ci-head
           # 清理未跟踪的源码残留；-fd 不删 .gitignore 中的 node_modules/dist/target 等缓存，
@@ -563,7 +621,6 @@ jobs:
             exit 1
           fi
           echo "Checked out $(git rev-parse --short HEAD) at $(date -u +%H:%M:%S)"
-
       - name: Set up Node
         timeout-minutes: 5
         run: bash zhiguang_be/scripts/deploy/setup-frontend-node.sh
@@ -607,17 +664,20 @@ jobs:
           REPO="${GIT_MIRROR_REPO:-${GITHUB_REPOSITORY}}"
           SHA="${GITHUB_SHA:?missing GITHUB_SHA}"
           DEPTH="${FETCH_DEPTH:-1}"
-          FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-60}"
+          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-8}"
+          MIRROR_FETCH_TIMEOUT="${GIT_MIRROR_FETCH_TIMEOUT:-20}"
+          DIRECT_FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-60}"
           git config --global http.version HTTP/1.1
           git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          MIRRORS=(
+          CANDIDATES=(
+            ""
             "https://ghfast.top/https://github.com/"
             "https://gh-proxy.com/https://github.com/"
             "https://github.moeyy.xyz/https://github.com/"
             "https://v4.gh-proxy.org/https://github.com/"
           )
-          for m in "${MIRRORS[@]}"; do
-            git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
+          for m in "${CANDIDATES[@]}"; do
+            [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
           done
           cd "$GITHUB_WORKSPACE"
           git config --global --add safe.directory "$GITHUB_WORKSPACE" 2>/dev/null || true
@@ -626,39 +686,56 @@ jobs:
             git remote add origin "https://github.com/${REPO}.git"
           fi
           git remote set-url origin "https://github.com/${REPO}.git"
-          fetch() {
-            timeout "$FETCH_TIMEOUT" git fetch --no-tags --prune --no-recurse-submodules \
+
+          fetch_with() {
+            local mirror="$1" limit="$2"
+            git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+            if [ -n "$mirror" ]; then
+              git config --global "url.${mirror}.insteadOf" https://github.com/
+            fi
+            find .git -maxdepth 2 -name '*.lock' -delete 2>/dev/null || true
+            timeout "$limit" git fetch --no-tags --prune --no-recurse-submodules \
               --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
           }
-          if fetch; then
-            echo "使用直连 github.com"
-          else
-            echo "直连 fetch 失败，并行探测镜像..."
-            tmp="$(mktemp -d)"
-            idx=0
-            pids=()
-            for m in "${MIRRORS[@]}"; do
-              idx=$((idx + 1))
-              (
-                if timeout 8 git ls-remote "${m}${REPO}.git" HEAD >/dev/null 2>&1; then
-                  printf '%s' "$m" > "$tmp/$idx"
-                fi
-              ) &
-              pids+=("$!")
-            done
-            for pid in "${pids[@]}"; do wait "$pid" || true; done
-            chosen=""
-            for i in $(seq 1 ${#MIRRORS[@]}); do
-              if [ -f "$tmp/$i" ]; then chosen="$(cat "$tmp/$i")"; break; fi
-            done
-            rm -rf "$tmp"
-            if [ -z "$chosen" ]; then
-              echo "::error::git fetch 失败且所有镜像不可用"
-              exit 1
+
+          # 并行探测直连 + 镜像（各最多 PROBE_TIMEOUT 秒），结果按候选顺序尝试
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          idx=0
+          pids=()
+          for m in "${CANDIDATES[@]}"; do
+            idx=$((idx + 1))
+            (
+              target="https://github.com/${REPO}.git"
+              [ -n "$m" ] && target="${m}${REPO}.git"
+              if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
+                printf '%s' "$m" > "$tmp/$idx"
+              fi
+            ) &
+            pids+=("$!")
+          done
+          for pid in "${pids[@]}"; do wait "$pid" || true; done
+
+          checked_out=false
+          for i in $(seq 1 ${#CANDIDATES[@]}); do
+            [ -f "$tmp/$i" ] || continue
+            m="$(cat "$tmp/$i")"
+            echo "尝试 ${m:-直连 github.com}..."
+            if fetch_with "$m" "$([[ -n "$m" ]] && echo "$MIRROR_FETCH_TIMEOUT" || echo "$DIRECT_FETCH_TIMEOUT")"; then
+              checked_out=true
+              break
             fi
-            echo "使用镜像：$chosen"
-            git config --global "url.${chosen}.insteadOf" https://github.com/
-            fetch || { echo "::error::镜像 fetch 失败：$chosen"; exit 1; }
+            echo "::warning::${m:-直连 github.com} fetch 失败，尝试下一条路径"
+          done
+          if [ "$checked_out" != "true" ]; then
+            echo "探测未命中或均失败，直连重试..."
+            if fetch_with "" "$DIRECT_FETCH_TIMEOUT"; then
+              checked_out=true
+            fi
+          fi
+          if [ "$checked_out" != "true" ]; then
+            echo "::error::git fetch 失败：直连与所有镜像均不可用"
+            exit 1
           fi
           git reset --hard refs/remotes/origin/ci-head
           # 清理未跟踪的源码残留；-fd 不删 .gitignore 中的 node_modules/dist/target 等缓存，
@@ -669,7 +746,6 @@ jobs:
             exit 1
           fi
           echo "Checked out $(git rev-parse --short HEAD) at $(date -u +%H:%M:%S)"
-
       - name: Deploy backend container on internal server
         if: needs.changes.outputs.backend == 'true'
         env:
