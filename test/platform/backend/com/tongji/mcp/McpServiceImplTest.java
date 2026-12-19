@@ -7,7 +7,6 @@ import com.tongji.botpost.service.BotPostFeedService;
 import com.tongji.geo.GeoService;
 import com.tongji.knowpost.service.KnowPostFeedService;
 import com.tongji.knowpost.service.KnowPostService;
-import com.tongji.mcp.service.OpenApiToolService;
 import com.tongji.mcp.service.impl.McpServiceImpl;
 import com.tongji.search.api.dto.SearchResponse;
 import com.tongji.search.service.SearchService;
@@ -40,7 +39,6 @@ class McpServiceImplTest {
     private KnowPostFeedService knowPostFeedService;
     private BotPostFeedService botPostFeedService;
     private GeoService geoService;
-    private OpenApiToolService openApiToolService;
     private McpServiceImpl service;
 
     @BeforeEach
@@ -50,14 +48,12 @@ class McpServiceImplTest {
         knowPostFeedService = mock(KnowPostFeedService.class);
         botPostFeedService = mock(BotPostFeedService.class);
         geoService = mock(GeoService.class);
-        openApiToolService = mock(OpenApiToolService.class);
-        when(openApiToolService.toolDefinitions()).thenReturn(java.util.List.of());
         service = new McpServiceImpl(mapper, searchService, knowPostService, knowPostFeedService,
-                botPostFeedService, geoService, openApiToolService);
+                botPostFeedService, geoService);
     }
 
     private JsonNode rpc(String json) throws Exception {
-        return service.handle(mapper.readTree(json), null, null);
+        return service.handle(mapper.readTree(json));
     }
 
     @Test
@@ -166,30 +162,5 @@ class McpServiceImplTest {
                 """);
         assertEquals(-32601, resp.path("error").path("code").asInt());
         assertNotNull(resp.path("error").path("message").asText());
-    }
-
-    @Test
-    void openApiToolsAreListedAndDispatched() throws Exception {
-        com.fasterxml.jackson.databind.node.ObjectNode extra = mapper.createObjectNode();
-        extra.put("name", "login");
-        extra.putObject("inputSchema").put("type", "object");
-        when(openApiToolService.toolDefinitions()).thenReturn(java.util.List.of(extra));
-        when(openApiToolService.hasTool("login")).thenReturn(true);
-        com.fasterxml.jackson.databind.node.ObjectNode result = mapper.createObjectNode();
-        result.putArray("content").addObject().put("type", "text").put("text", "{\"accessToken\":\"t\"}");
-        result.put("isError", false);
-        when(openApiToolService.callTool(eq("login"), any(), eq("Bearer uh"), eq(null))).thenReturn(result);
-
-        JsonNode list = rpc("""
-                {"jsonrpc":"2.0","id":10,"method":"tools/list"}
-                """);
-        assertEquals(8, list.path("result").path("tools").size());
-        assertEquals("login", list.path("result").path("tools").get(7).path("name").asText());
-
-        JsonNode called = service.handle(mapper.readTree("""
-                {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"login","arguments":{}}}
-                """), "Bearer uh", null);
-        assertEquals("{\"accessToken\":\"t\"}", called.path("result").path("content").get(0).path("text").asText());
-        org.mockito.Mockito.verify(openApiToolService).callTool(eq("login"), any(), eq("Bearer uh"), eq(null));
     }
 }

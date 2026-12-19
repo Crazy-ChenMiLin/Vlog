@@ -10,20 +10,15 @@ import com.tongji.geo.GeoService;
 import com.tongji.knowpost.service.KnowPostFeedService;
 import com.tongji.knowpost.service.KnowPostService;
 import com.tongji.mcp.service.McpService;
-import com.tongji.mcp.service.OpenApiToolService;
 import com.tongji.search.service.SearchService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.Set;
 
 /**
- * MCP 服务实现：JSON-RPC 2.0 分发。
- * 工具分两类：
- * 1) 内置精选只读工具（7 个，直接调用领域服务，面向匿名检索阅读）；
- * 2) OpenAPI 全量代理工具（由 OpenApiToolService 按 /v3/api-docs 自动生成，覆盖除 SSE/MCP 自身外的全部接口，
- *    支持 Authorization / X-Agent-Internal-Token 透传与 accessToken 参数）。
+ * MCP 服务实现：JSON-RPC 2.0 分发 + 知光公开读工具。
+ * 工具全部为公开只读能力：搜索结果、知文详情、知文 Markdown、首页 Feed、资讯 Feed/频道、站点目录。
  */
 @Service
 @RequiredArgsConstructor
@@ -34,11 +29,7 @@ public class McpServiceImpl implements McpService {
     private static final String SERVER_NAME = "zhiguang";
     private static final String SERVER_VERSION = "1.0.0";
     private static final String INSTRUCTIONS =
-            "知光是一个知识社区。内置工具：搜索知文、按 ID 读取知文详情或 Markdown 原文、读取首页知文流、读取抓取的资讯 Feed 与来源频道、读取站点目录。"
-                    + "另有全部后端接口对应的工具（名称即 operationId，参数为 path/query/body/accessToken），需登录的接口请先在 MCP 连接上配置 Authorization 头或先在 arguments.accessToken 传 accessToken。";
-    private static final Set<String> FRIENDLY_TOOLS = Set.of(
-            "search_posts", "get_post", "get_post_markdown", "get_feed",
-            "list_news", "list_news_channels", "get_site_directory");
+            "知光是一个知识社区。可用工具：搜索知文、按 ID 读取知文详情或 Markdown 原文、读取首页知文流、读取抓取的资讯 Feed 与来源频道、读取站点目录。全部为公开只读数据；付费知文仅返回摘要。";
 
     private final ObjectMapper objectMapper;
     private final SearchService searchService;
@@ -46,10 +37,9 @@ public class McpServiceImpl implements McpService {
     private final KnowPostFeedService knowPostFeedService;
     private final BotPostFeedService botPostFeedService;
     private final GeoService geoService;
-    private final OpenApiToolService openApiToolService;
 
     @Override
-    public JsonNode handle(JsonNode request, String authorization, String internalToken) {
+    public JsonNode handle(JsonNode request) {
         if (request == null || !request.isObject()) {
             return error(null, -32600, "Invalid Request");
         }
@@ -66,7 +56,7 @@ public class McpServiceImpl implements McpService {
             case "initialize" -> success(id, initialize(params));
             case "ping" -> success(id, objectMapper.createObjectNode());
             case "tools/list" -> success(id, resultOfTools());
-            case "tools/call" -> callTool(id, params, authorization, internalToken);
+            case "tools/call" -> callTool(id, params);
             default -> error(id, -32601, "Method not found: " + method);
         };
     }
@@ -82,44 +72,30 @@ public class McpServiceImpl implements McpService {
         return result;
     }
 
-    private ObjectNode callTool(JsonNode id, JsonNode params, String authorization, String internalToken) {
+    private ObjectNode callTool(JsonNode id, JsonNode params) {
         String name = params.path("name").asText(null);
         if (name == null || name.isBlank()) {
             return error(id, -32602, "Invalid params: name required");
         }
         JsonNode arguments = params.path("arguments");
-        if (FRIENDLY_TOOLS.contains(name)) {
-            return success(id, executeFriendly(name, arguments));
-        }
-        if (openApiToolService.hasTool(name)) {
-            return success(id, openApiToolService.callTool(name, arguments, authorization, internalToken));
-        }
-        return success(id, errorResult("工具执行失败：未知工具：" + name));
-    }
-
-    private ObjectNode executeFriendly(String name, JsonNode arguments) {
+        ObjectNode result = objectMapper.createObjectNode();
+        ArrayNode content = result.putArray("content");
         try {
-            Object result = execute(name, arguments);
-            String text = result instanceof String s ? s : writeJson(result);
-            return toolResult(text, false);
+            Object toolResult = execute(name, arguments);
+            String text = toolResult instanceof String s ? s : writeJson(toolResult);
+            ObjectNode item = content.addObject();
+            item.put("type", "text");
+            item.put("text", text);
+            result.put("isError", false);
         } catch (RuntimeException e) {
             String message = e.getMessage() == null || e.getMessage().isBlank()
                     ? e.getClass().getSimpleName() : e.getMessage();
-            return errorResult("工具执行失败：" + message);
+            ObjectNode item = content.addObject();
+            item.put("type", "text");
+            item.put("text", "工具执行失败：" + message);
+            result.put("isError", true);
         }
-    }
-
-    private ObjectNode toolResult(String text, boolean isError) {
-        ObjectNode result = objectMapper.createObjectNode();
-        ObjectNode item = result.putArray("content").addObject();
-        item.put("type", "text");
-        item.put("text", text == null ? "" : text);
-        result.put("isError", isError);
-        return result;
-    }
-
-    private ObjectNode errorResult(String text) {
-        return toolResult(text, true);
+        return success(id, result);
     }
 
     private Object execute(String name, JsonNode args) {
@@ -190,12 +166,6 @@ public class McpServiceImpl implements McpService {
                 obj("type", "object", "properties", obj())));
         tools.add(tool("get_site_directory", "读取 llmstxt.org 格式的站点目录（站点介绍与最新公开知文）。",
                 obj("type", "object", "properties", obj())));
-        List<JsonNode> generated = openApiToolService.toolDefinitions();
-        if (generated != null) {
-            for (JsonNode extra : generated) {
-                tools.add(extra);
-            }
-        }
         return result;
     }
 
