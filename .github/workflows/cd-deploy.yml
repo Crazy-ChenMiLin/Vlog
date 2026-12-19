@@ -257,16 +257,40 @@ jobs:
           fi
           git remote set-url origin "https://github.com/${REPO}.git"
 
+          has_git_in_workspace() {
+            local proc comm cwd
+            for proc in /proc/[0-9]*; do
+              comm="$(cat "$proc/comm" 2>/dev/null || true)"
+              case "$comm" in
+                git|git-*) ;;
+                *) continue ;;
+              esac
+              cwd="$(readlink "$proc/cwd" 2>/dev/null || true)"
+              case "$cwd" in
+                "$GITHUB_WORKSPACE"|"$GITHUB_WORKSPACE"/*) return 0 ;;
+              esac
+            done
+            return 1
+          }
+
           ensure_no_git_lock() {
-            local locks
+            local locks lock
             for _ in 1 2 3 4 5; do
               locks="$(find .git -maxdepth 2 -name '*.lock' 2>/dev/null || true)"
               [ -z "$locks" ] && return 0
               sleep 1
             done
-            echo "::error::检测到残留 git 锁文件，请先确认无残留 git 进程：" >&2
-            printf '%s\n' "$locks" >&2
-            return 1
+            if has_git_in_workspace; then
+              echo "::error::检测到 git 锁文件且本工作区仍有 git 进程运行：" >&2
+              printf '%s\n' "$locks" >&2
+              return 1
+            fi
+            # 等待 5s 后确认本工作区没有任何 git 进程，多为上一次 fetch 被 timeout 终止留下的陈旧锁
+            echo "清理陈旧 git 锁文件（本工作区无 git 进程）：$locks" >&2
+            while IFS= read -r lock; do
+              [ -n "$lock" ] && rm -f "$lock"
+            done <<< "$locks"
+            return 0
           }
 
           fetch_with() {
@@ -432,16 +456,40 @@ jobs:
           fi
           git remote set-url origin "https://github.com/${REPO}.git"
 
+          has_git_in_workspace() {
+            local proc comm cwd
+            for proc in /proc/[0-9]*; do
+              comm="$(cat "$proc/comm" 2>/dev/null || true)"
+              case "$comm" in
+                git|git-*) ;;
+                *) continue ;;
+              esac
+              cwd="$(readlink "$proc/cwd" 2>/dev/null || true)"
+              case "$cwd" in
+                "$GITHUB_WORKSPACE"|"$GITHUB_WORKSPACE"/*) return 0 ;;
+              esac
+            done
+            return 1
+          }
+
           ensure_no_git_lock() {
-            local locks
+            local locks lock
             for _ in 1 2 3 4 5; do
               locks="$(find .git -maxdepth 2 -name '*.lock' 2>/dev/null || true)"
               [ -z "$locks" ] && return 0
               sleep 1
             done
-            echo "::error::检测到残留 git 锁文件，请先确认无残留 git 进程：" >&2
-            printf '%s\n' "$locks" >&2
-            return 1
+            if has_git_in_workspace; then
+              echo "::error::检测到 git 锁文件且本工作区仍有 git 进程运行：" >&2
+              printf '%s\n' "$locks" >&2
+              return 1
+            fi
+            # 等待 5s 后确认本工作区没有任何 git 进程，多为上一次 fetch 被 timeout 终止留下的陈旧锁
+            echo "清理陈旧 git 锁文件（本工作区无 git 进程）：$locks" >&2
+            while IFS= read -r lock; do
+              [ -n "$lock" ] && rm -f "$lock"
+            done <<< "$locks"
+            return 0
           }
 
           fetch_with() {
@@ -623,16 +671,40 @@ jobs:
           fi
           git remote set-url origin "https://github.com/${REPO}.git"
 
+          has_git_in_workspace() {
+            local proc comm cwd
+            for proc in /proc/[0-9]*; do
+              comm="$(cat "$proc/comm" 2>/dev/null || true)"
+              case "$comm" in
+                git|git-*) ;;
+                *) continue ;;
+              esac
+              cwd="$(readlink "$proc/cwd" 2>/dev/null || true)"
+              case "$cwd" in
+                "$GITHUB_WORKSPACE"|"$GITHUB_WORKSPACE"/*) return 0 ;;
+              esac
+            done
+            return 1
+          }
+
           ensure_no_git_lock() {
-            local locks
+            local locks lock
             for _ in 1 2 3 4 5; do
               locks="$(find .git -maxdepth 2 -name '*.lock' 2>/dev/null || true)"
               [ -z "$locks" ] && return 0
               sleep 1
             done
-            echo "::error::检测到残留 git 锁文件，请先确认无残留 git 进程：" >&2
-            printf '%s\n' "$locks" >&2
-            return 1
+            if has_git_in_workspace; then
+              echo "::error::检测到 git 锁文件且本工作区仍有 git 进程运行：" >&2
+              printf '%s\n' "$locks" >&2
+              return 1
+            fi
+            # 等待 5s 后确认本工作区没有任何 git 进程，多为上一次 fetch 被 timeout 终止留下的陈旧锁
+            echo "清理陈旧 git 锁文件（本工作区无 git 进程）：$locks" >&2
+            while IFS= read -r lock; do
+              [ -n "$lock" ] && rm -f "$lock"
+            done <<< "$locks"
+            return 0
           }
 
           fetch_with() {
@@ -779,16 +851,40 @@ jobs:
           fi
           git remote set-url origin "https://github.com/${REPO}.git"
 
+          has_git_in_workspace() {
+            local proc comm cwd
+            for proc in /proc/[0-9]*; do
+              comm="$(cat "$proc/comm" 2>/dev/null || true)"
+              case "$comm" in
+                git|git-*) ;;
+                *) continue ;;
+              esac
+              cwd="$(readlink "$proc/cwd" 2>/dev/null || true)"
+              case "$cwd" in
+                "$GITHUB_WORKSPACE"|"$GITHUB_WORKSPACE"/*) return 0 ;;
+              esac
+            done
+            return 1
+          }
+
           ensure_no_git_lock() {
-            local locks
+            local locks lock
             for _ in 1 2 3 4 5; do
               locks="$(find .git -maxdepth 2 -name '*.lock' 2>/dev/null || true)"
               [ -z "$locks" ] && return 0
               sleep 1
             done
-            echo "::error::检测到残留 git 锁文件，请先确认无残留 git 进程：" >&2
-            printf '%s\n' "$locks" >&2
-            return 1
+            if has_git_in_workspace; then
+              echo "::error::检测到 git 锁文件且本工作区仍有 git 进程运行：" >&2
+              printf '%s\n' "$locks" >&2
+              return 1
+            fi
+            # 等待 5s 后确认本工作区没有任何 git 进程，多为上一次 fetch 被 timeout 终止留下的陈旧锁
+            echo "清理陈旧 git 锁文件（本工作区无 git 进程）：$locks" >&2
+            while IFS= read -r lock; do
+              [ -n "$lock" ] && rm -f "$lock"
+            done <<< "$locks"
+            return 0
           }
 
           fetch_with() {
