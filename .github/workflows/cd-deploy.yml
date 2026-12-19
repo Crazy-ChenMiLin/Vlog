@@ -226,6 +226,7 @@ jobs:
         run: |
           echo "$SUDO_PASSWORD" | sudo -S chown -R "$(id -u):$(id -g)" "${RUNNER_WORKSPACE:-$GITHUB_WORKSPACE/..}" || true
 
+      # 必须运行在仓库脚本可用之前，因此无法引用仓库内共享脚本，只能内联。
       - name: Checkout（自托管直连/镜像，不依赖 actions/checkout）
         env:
           FETCH_DEPTH: "1"
@@ -257,40 +258,48 @@ jobs:
           fi
           git remote set-url origin "https://github.com/${REPO}.git"
 
-          has_git_in_workspace() {
-            local proc comm cwd
-            for proc in /proc/[0-9]*; do
-              comm="$(cat "$proc/comm" 2>/dev/null || true)"
-              case "$comm" in
-                git|git-*) ;;
-                *) continue ;;
-              esac
-              cwd="$(readlink "$proc/cwd" 2>/dev/null || true)"
-              case "$cwd" in
-                "$GITHUB_WORKSPACE"|"$GITHUB_WORKSPACE"/*) return 0 ;;
-              esac
+          file_open_by_process() {
+            local target="$1" target_id fd link
+            target_id="$(stat -c '%d:%i' "$target" 2>/dev/null || true)"
+            [ -n "$target_id" ] || return 0
+            for fd in /proc/[0-9]*/fd/*; do
+              [ -L "$fd" ] || continue
+              link="$(readlink "$fd" 2>/dev/null || true)"
+              if [ "$link" = "$target" ] || [ "$(stat -Lc '%d:%i' "$fd" 2>/dev/null || true)" = "$target_id" ]; then
+                return 0
+              fi
             done
             return 1
           }
 
           ensure_no_git_lock() {
-            local locks lock
-            for _ in 1 2 3 4 5; do
-              locks="$(find .git -maxdepth 2 -name '*.lock' 2>/dev/null || true)"
+            local gd locks lock now mtime busy attempt
+            for attempt in 1 2 3 4 5; do
+              gd="$(git rev-parse --absolute-git-dir 2>/dev/null || echo .git)"
+              locks="$(find "$gd" -name '*.lock' -type f 2>/dev/null || true)"
               [ -z "$locks" ] && return 0
+              now="$(date +%s)"
+              busy=""
+              while IFS= read -r lock; do
+                [ -n "$lock" ] || continue
+                mtime="$(stat -c '%Y' "$lock" 2>/dev/null || echo "$now")"
+                if file_open_by_process "$lock" || [ $((now - mtime)) -lt 5 ]; then
+                  busy="${busy}${lock}"$'\n'
+                fi
+              done <<< "$locks"
+              if [ -z "$busy" ]; then
+                while IFS= read -r lock; do
+                  [ -n "$lock" ] || continue
+                  echo "清理陈旧 git 锁文件（超过 5s 且无进程打开）：$lock" >&2
+                  rm -f "$lock"
+                done <<< "$locks"
+                return 0
+              fi
               sleep 1
             done
-            if has_git_in_workspace; then
-              echo "::error::检测到 git 锁文件且本工作区仍有 git 进程运行：" >&2
-              printf '%s\n' "$locks" >&2
-              return 1
-            fi
-            # 等待 5s 后确认本工作区没有任何 git 进程，多为上一次 fetch 被 timeout 终止留下的陈旧锁
-            echo "清理陈旧 git 锁文件（本工作区无 git 进程）：$locks" >&2
-            while IFS= read -r lock; do
-              [ -n "$lock" ] && rm -f "$lock"
-            done <<< "$locks"
-            return 0
+            echo "::error::检测到活跃/刚生成的 git 锁文件，终止 checkout：" >&2
+            printf '%s' "$busy" >&2
+            return 1
           }
 
           fetch_with() {
@@ -425,6 +434,7 @@ jobs:
         run: |
           echo "$SUDO_PASSWORD" | sudo -S chown -R "$(id -u):$(id -g)" "${RUNNER_WORKSPACE:-$GITHUB_WORKSPACE/..}" || true
 
+      # 必须运行在仓库脚本可用之前，因此无法引用仓库内共享脚本，只能内联。
       - name: Checkout（自托管直连/镜像，不依赖 actions/checkout）
         env:
           FETCH_DEPTH: "1"
@@ -456,40 +466,48 @@ jobs:
           fi
           git remote set-url origin "https://github.com/${REPO}.git"
 
-          has_git_in_workspace() {
-            local proc comm cwd
-            for proc in /proc/[0-9]*; do
-              comm="$(cat "$proc/comm" 2>/dev/null || true)"
-              case "$comm" in
-                git|git-*) ;;
-                *) continue ;;
-              esac
-              cwd="$(readlink "$proc/cwd" 2>/dev/null || true)"
-              case "$cwd" in
-                "$GITHUB_WORKSPACE"|"$GITHUB_WORKSPACE"/*) return 0 ;;
-              esac
+          file_open_by_process() {
+            local target="$1" target_id fd link
+            target_id="$(stat -c '%d:%i' "$target" 2>/dev/null || true)"
+            [ -n "$target_id" ] || return 0
+            for fd in /proc/[0-9]*/fd/*; do
+              [ -L "$fd" ] || continue
+              link="$(readlink "$fd" 2>/dev/null || true)"
+              if [ "$link" = "$target" ] || [ "$(stat -Lc '%d:%i' "$fd" 2>/dev/null || true)" = "$target_id" ]; then
+                return 0
+              fi
             done
             return 1
           }
 
           ensure_no_git_lock() {
-            local locks lock
-            for _ in 1 2 3 4 5; do
-              locks="$(find .git -maxdepth 2 -name '*.lock' 2>/dev/null || true)"
+            local gd locks lock now mtime busy attempt
+            for attempt in 1 2 3 4 5; do
+              gd="$(git rev-parse --absolute-git-dir 2>/dev/null || echo .git)"
+              locks="$(find "$gd" -name '*.lock' -type f 2>/dev/null || true)"
               [ -z "$locks" ] && return 0
+              now="$(date +%s)"
+              busy=""
+              while IFS= read -r lock; do
+                [ -n "$lock" ] || continue
+                mtime="$(stat -c '%Y' "$lock" 2>/dev/null || echo "$now")"
+                if file_open_by_process "$lock" || [ $((now - mtime)) -lt 5 ]; then
+                  busy="${busy}${lock}"$'\n'
+                fi
+              done <<< "$locks"
+              if [ -z "$busy" ]; then
+                while IFS= read -r lock; do
+                  [ -n "$lock" ] || continue
+                  echo "清理陈旧 git 锁文件（超过 5s 且无进程打开）：$lock" >&2
+                  rm -f "$lock"
+                done <<< "$locks"
+                return 0
+              fi
               sleep 1
             done
-            if has_git_in_workspace; then
-              echo "::error::检测到 git 锁文件且本工作区仍有 git 进程运行：" >&2
-              printf '%s\n' "$locks" >&2
-              return 1
-            fi
-            # 等待 5s 后确认本工作区没有任何 git 进程，多为上一次 fetch 被 timeout 终止留下的陈旧锁
-            echo "清理陈旧 git 锁文件（本工作区无 git 进程）：$locks" >&2
-            while IFS= read -r lock; do
-              [ -n "$lock" ] && rm -f "$lock"
-            done <<< "$locks"
-            return 0
+            echo "::error::检测到活跃/刚生成的 git 锁文件，终止 checkout：" >&2
+            printf '%s' "$busy" >&2
+            return 1
           }
 
           fetch_with() {
@@ -640,6 +658,7 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
+      # 必须运行在仓库脚本可用之前，因此无法引用仓库内共享脚本，只能内联。
       - name: Checkout（自托管直连/镜像，不依赖 actions/checkout）
         env:
           FETCH_DEPTH: "2"
@@ -671,40 +690,48 @@ jobs:
           fi
           git remote set-url origin "https://github.com/${REPO}.git"
 
-          has_git_in_workspace() {
-            local proc comm cwd
-            for proc in /proc/[0-9]*; do
-              comm="$(cat "$proc/comm" 2>/dev/null || true)"
-              case "$comm" in
-                git|git-*) ;;
-                *) continue ;;
-              esac
-              cwd="$(readlink "$proc/cwd" 2>/dev/null || true)"
-              case "$cwd" in
-                "$GITHUB_WORKSPACE"|"$GITHUB_WORKSPACE"/*) return 0 ;;
-              esac
+          file_open_by_process() {
+            local target="$1" target_id fd link
+            target_id="$(stat -c '%d:%i' "$target" 2>/dev/null || true)"
+            [ -n "$target_id" ] || return 0
+            for fd in /proc/[0-9]*/fd/*; do
+              [ -L "$fd" ] || continue
+              link="$(readlink "$fd" 2>/dev/null || true)"
+              if [ "$link" = "$target" ] || [ "$(stat -Lc '%d:%i' "$fd" 2>/dev/null || true)" = "$target_id" ]; then
+                return 0
+              fi
             done
             return 1
           }
 
           ensure_no_git_lock() {
-            local locks lock
-            for _ in 1 2 3 4 5; do
-              locks="$(find .git -maxdepth 2 -name '*.lock' 2>/dev/null || true)"
+            local gd locks lock now mtime busy attempt
+            for attempt in 1 2 3 4 5; do
+              gd="$(git rev-parse --absolute-git-dir 2>/dev/null || echo .git)"
+              locks="$(find "$gd" -name '*.lock' -type f 2>/dev/null || true)"
               [ -z "$locks" ] && return 0
+              now="$(date +%s)"
+              busy=""
+              while IFS= read -r lock; do
+                [ -n "$lock" ] || continue
+                mtime="$(stat -c '%Y' "$lock" 2>/dev/null || echo "$now")"
+                if file_open_by_process "$lock" || [ $((now - mtime)) -lt 5 ]; then
+                  busy="${busy}${lock}"$'\n'
+                fi
+              done <<< "$locks"
+              if [ -z "$busy" ]; then
+                while IFS= read -r lock; do
+                  [ -n "$lock" ] || continue
+                  echo "清理陈旧 git 锁文件（超过 5s 且无进程打开）：$lock" >&2
+                  rm -f "$lock"
+                done <<< "$locks"
+                return 0
+              fi
               sleep 1
             done
-            if has_git_in_workspace; then
-              echo "::error::检测到 git 锁文件且本工作区仍有 git 进程运行：" >&2
-              printf '%s\n' "$locks" >&2
-              return 1
-            fi
-            # 等待 5s 后确认本工作区没有任何 git 进程，多为上一次 fetch 被 timeout 终止留下的陈旧锁
-            echo "清理陈旧 git 锁文件（本工作区无 git 进程）：$locks" >&2
-            while IFS= read -r lock; do
-              [ -n "$lock" ] && rm -f "$lock"
-            done <<< "$locks"
-            return 0
+            echo "::error::检测到活跃/刚生成的 git 锁文件，终止 checkout：" >&2
+            printf '%s' "$busy" >&2
+            return 1
           }
 
           fetch_with() {
@@ -820,6 +847,7 @@ jobs:
     timeout-minutes: 25
 
     steps:
+      # 必须运行在仓库脚本可用之前，因此无法引用仓库内共享脚本，只能内联。
       - name: Checkout（自托管直连/镜像，不依赖 actions/checkout）
         env:
           FETCH_DEPTH: "1"
@@ -851,40 +879,48 @@ jobs:
           fi
           git remote set-url origin "https://github.com/${REPO}.git"
 
-          has_git_in_workspace() {
-            local proc comm cwd
-            for proc in /proc/[0-9]*; do
-              comm="$(cat "$proc/comm" 2>/dev/null || true)"
-              case "$comm" in
-                git|git-*) ;;
-                *) continue ;;
-              esac
-              cwd="$(readlink "$proc/cwd" 2>/dev/null || true)"
-              case "$cwd" in
-                "$GITHUB_WORKSPACE"|"$GITHUB_WORKSPACE"/*) return 0 ;;
-              esac
+          file_open_by_process() {
+            local target="$1" target_id fd link
+            target_id="$(stat -c '%d:%i' "$target" 2>/dev/null || true)"
+            [ -n "$target_id" ] || return 0
+            for fd in /proc/[0-9]*/fd/*; do
+              [ -L "$fd" ] || continue
+              link="$(readlink "$fd" 2>/dev/null || true)"
+              if [ "$link" = "$target" ] || [ "$(stat -Lc '%d:%i' "$fd" 2>/dev/null || true)" = "$target_id" ]; then
+                return 0
+              fi
             done
             return 1
           }
 
           ensure_no_git_lock() {
-            local locks lock
-            for _ in 1 2 3 4 5; do
-              locks="$(find .git -maxdepth 2 -name '*.lock' 2>/dev/null || true)"
+            local gd locks lock now mtime busy attempt
+            for attempt in 1 2 3 4 5; do
+              gd="$(git rev-parse --absolute-git-dir 2>/dev/null || echo .git)"
+              locks="$(find "$gd" -name '*.lock' -type f 2>/dev/null || true)"
               [ -z "$locks" ] && return 0
+              now="$(date +%s)"
+              busy=""
+              while IFS= read -r lock; do
+                [ -n "$lock" ] || continue
+                mtime="$(stat -c '%Y' "$lock" 2>/dev/null || echo "$now")"
+                if file_open_by_process "$lock" || [ $((now - mtime)) -lt 5 ]; then
+                  busy="${busy}${lock}"$'\n'
+                fi
+              done <<< "$locks"
+              if [ -z "$busy" ]; then
+                while IFS= read -r lock; do
+                  [ -n "$lock" ] || continue
+                  echo "清理陈旧 git 锁文件（超过 5s 且无进程打开）：$lock" >&2
+                  rm -f "$lock"
+                done <<< "$locks"
+                return 0
+              fi
               sleep 1
             done
-            if has_git_in_workspace; then
-              echo "::error::检测到 git 锁文件且本工作区仍有 git 进程运行：" >&2
-              printf '%s\n' "$locks" >&2
-              return 1
-            fi
-            # 等待 5s 后确认本工作区没有任何 git 进程，多为上一次 fetch 被 timeout 终止留下的陈旧锁
-            echo "清理陈旧 git 锁文件（本工作区无 git 进程）：$locks" >&2
-            while IFS= read -r lock; do
-              [ -n "$lock" ] && rm -f "$lock"
-            done <<< "$locks"
-            return 0
+            echo "::error::检测到活跃/刚生成的 git 锁文件，终止 checkout：" >&2
+            printf '%s' "$busy" >&2
+            return 1
           }
 
           fetch_with() {
