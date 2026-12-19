@@ -257,14 +257,26 @@ jobs:
           fi
           git remote set-url origin "https://github.com/${REPO}.git"
 
+          ensure_no_git_lock() {
+            local locks
+            for _ in 1 2 3 4 5; do
+              locks="$(find .git -maxdepth 2 -name '*.lock' 2>/dev/null || true)"
+              [ -z "$locks" ] && return 0
+              sleep 1
+            done
+            echo "::error::检测到残留 git 锁文件，请先确认无残留 git 进程：" >&2
+            printf '%s\n' "$locks" >&2
+            return 1
+          }
+
           fetch_with() {
             local mirror="$1" limit="$2"
             git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
             if [ -n "$mirror" ]; then
               git config --global "url.${mirror}.insteadOf" https://github.com/
             fi
-            find .git -maxdepth 2 -name '*.lock' -delete 2>/dev/null || true
-            timeout "$limit" git fetch --no-tags --prune --no-recurse-submodules \
+            ensure_no_git_lock || return 1
+            timeout --kill-after=5 "$limit" git fetch --no-tags --prune --no-recurse-submodules \
               --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
           }
 
@@ -401,14 +413,26 @@ jobs:
           fi
           git remote set-url origin "https://github.com/${REPO}.git"
 
+          ensure_no_git_lock() {
+            local locks
+            for _ in 1 2 3 4 5; do
+              locks="$(find .git -maxdepth 2 -name '*.lock' 2>/dev/null || true)"
+              [ -z "$locks" ] && return 0
+              sleep 1
+            done
+            echo "::error::检测到残留 git 锁文件，请先确认无残留 git 进程：" >&2
+            printf '%s\n' "$locks" >&2
+            return 1
+          }
+
           fetch_with() {
             local mirror="$1" limit="$2"
             git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
             if [ -n "$mirror" ]; then
               git config --global "url.${mirror}.insteadOf" https://github.com/
             fi
-            find .git -maxdepth 2 -name '*.lock' -delete 2>/dev/null || true
-            timeout "$limit" git fetch --no-tags --prune --no-recurse-submodules \
+            ensure_no_git_lock || return 1
+            timeout --kill-after=5 "$limit" git fetch --no-tags --prune --no-recurse-submodules \
               --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
           }
 
@@ -562,14 +586,26 @@ jobs:
           fi
           git remote set-url origin "https://github.com/${REPO}.git"
 
+          ensure_no_git_lock() {
+            local locks
+            for _ in 1 2 3 4 5; do
+              locks="$(find .git -maxdepth 2 -name '*.lock' 2>/dev/null || true)"
+              [ -z "$locks" ] && return 0
+              sleep 1
+            done
+            echo "::error::检测到残留 git 锁文件，请先确认无残留 git 进程：" >&2
+            printf '%s\n' "$locks" >&2
+            return 1
+          }
+
           fetch_with() {
             local mirror="$1" limit="$2"
             git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
             if [ -n "$mirror" ]; then
               git config --global "url.${mirror}.insteadOf" https://github.com/
             fi
-            find .git -maxdepth 2 -name '*.lock' -delete 2>/dev/null || true
-            timeout "$limit" git fetch --no-tags --prune --no-recurse-submodules \
+            ensure_no_git_lock || return 1
+            timeout --kill-after=5 "$limit" git fetch --no-tags --prune --no-recurse-submodules \
               --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
           }
 
@@ -687,14 +723,26 @@ jobs:
           fi
           git remote set-url origin "https://github.com/${REPO}.git"
 
+          ensure_no_git_lock() {
+            local locks
+            for _ in 1 2 3 4 5; do
+              locks="$(find .git -maxdepth 2 -name '*.lock' 2>/dev/null || true)"
+              [ -z "$locks" ] && return 0
+              sleep 1
+            done
+            echo "::error::检测到残留 git 锁文件，请先确认无残留 git 进程：" >&2
+            printf '%s\n' "$locks" >&2
+            return 1
+          }
+
           fetch_with() {
             local mirror="$1" limit="$2"
             git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
             if [ -n "$mirror" ]; then
               git config --global "url.${mirror}.insteadOf" https://github.com/
             fi
-            find .git -maxdepth 2 -name '*.lock' -delete 2>/dev/null || true
-            timeout "$limit" git fetch --no-tags --prune --no-recurse-submodules \
+            ensure_no_git_lock || return 1
+            timeout --kill-after=5 "$limit" git fetch --no-tags --prune --no-recurse-submodules \
               --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
           }
 
