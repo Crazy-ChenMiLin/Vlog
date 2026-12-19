@@ -46,7 +46,7 @@
     "test/benchmark": "评测域测试",
     "test/botpost": "资讯机器帖后端测试",
     "test/comment": "评论域后端测试",
-    "test/contract": "契约测试：Spectral、路由对齐、类型生成、破坏性变更",
+    "test/contract": "契约测试：Spectral、路由与 Swagger 注解对齐、类型生成、破坏性变更",
     "test/create": "发布创建流程 E2E",
     "test/detail": "内容详情页 E2E 与后端测试",
     "test/feed": "首页 Feed E2E",

@@ -10,7 +10,7 @@
 ├── README.md               # 本文
 ├── dependabot.yml          # 依赖自动更新（maven / npm×2 / github-actions）
 ├── ISSUE_TEMPLATE/         # issue 模板（AI 全自动开发 / AI 开发任务）
-├── workflows/              # 19 个流水线，**必须平铺**（GitHub 硬约束），分层靠命名前缀（见 §7）
+├── workflows/              # 23 个流水线，**必须平铺**（GitHub 硬约束），分层靠命名前缀（见 §7）
 │   ├── ci-pr-gate.yml          # PR 门禁
 │   ├── cd-deploy.yml           # main 正式流水线（CI + E2E + AI Gate + CD）
 │   ├── cd-frontend.yml         # 前端发布
@@ -18,7 +18,9 @@
 │   ├── ops-*.yml               # 运维工具（3 个）
 │   ├── data-*.yml              # 数据采集与同步（2 个）
 │   ├── eval-*.yml              # 评测与体检（3 个）
-│   └── docs-*.yml              # 文档生成（2 个：API 契约 / 根 README）
+│   ├── contract-*.yml          # 契约巡检（2 个：Schemathesis / Swagger 注解与文档）
+│   ├── docs-*.yml              # 文档生成（2 个：API 契约 / 根 README）
+│   └── cli-*.yml / release-cli.yml  # CLI 测试与发布（2 个）
 └── scripts/                # workflow 执行脚本，物理分层
     ├── ai/                 # AI 链路脚本（7 个）
     └── docs/               # 文档生成/提交/README 维护脚本
@@ -26,7 +28,7 @@
 
 ## 〇、分层规范
 
-- **workflows 必须平铺在 `workflows/` 根目录**——GitHub Actions 不执行子目录里的 yml，这是硬约束；分层靠文件名前缀：`ci-` / `cd-` / `ai-` / `ops-` / `data-` / `eval-` / `docs-`。
+- **workflows 必须平铺在 `workflows/` 根目录**——GitHub Actions 不执行子目录里的 yml，这是硬约束；分层靠文件名前缀：`ci-` / `cd-` / `ai-` / `ops-` / `data-` / `eval-` / `contract-` / `docs-` / `cli-` / `release-`。
 - **scripts 按板块物理分层**（`ai/`、`docs/`），workflow 里按路径引用，改名时需同步两处：workflow 的 `run:` 命令、以及 `docs-api.yml` 用 GitHub Contents API 下载脚本的 URL。
 - **workflow 之间的触发全部基于 workflow 的 `name:`**（如 `workflow_run` 过滤 `CI/CD · Zhiguang`），与文件名无关——重命名文件不影响触发关系，但改 `name:` 字段会。
 - 新增流水线时：先选前缀，再在本文对应表格登记一行。
@@ -39,8 +41,10 @@
 | --- | --- | --- |
 | `ci-pr-gate.yml`（CI/CD · PR Gate） | `pull_request` | PR 门禁：后端单元测试、前端类型检查+构建+单测、pipeline E2E。全绿是合并的前提之一 |
 | `cd-deploy.yml`（CI/CD · Zhiguang） | `push` 到 main（忽略文档路径）、手动 | **正式流水线**：ci-backend → ci-frontend → pipeline-backend → pipeline-e2e → **ai-gate** → cd-backend。AI Gate 从 Nacos 读模型配置、diff 本次提交、调大模型审查，REJECT 直接阻止部署 |
+| `contract-fuzz.yml`（Contract / API · 契约模糊测试（Schemathesis）） | 每日 `schedule` + 手动 | 对公开只读接口做契约模糊测试；当前 `continue-on-error: true` 只报告不阻断 |
+| `contract-annotations.yml`（Contract / API · Swagger 注解与文档巡检） | 每日 `schedule` + 手动 | 静态扫描 Controller 源码：每个 Controller 的 `@Tag`、每个映射方法的 `@Operation` 是否写全，tag / summary / description 是否与 `openapi.json` 一致；只读检查，失败时 Actions 变红 |
 
-**主流程只有 `cd-deploy.yml` 一条**——其余 16 条 workflow 都是独立触发的辅助工具（PR 门禁、AI 开发链路、文档生成、数据同步、评测），不在主流程上。
+**主流程只有 `cd-deploy.yml` 一条**——其余 22 条 workflow 都是独立触发的辅助工具（PR 门禁、契约巡检、AI 开发链路、文档生成、数据同步、评测等），不在主流程上。
 
 ### 主流程执行图（Runner 分工）
 

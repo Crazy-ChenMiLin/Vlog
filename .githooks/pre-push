@@ -34,7 +34,7 @@ else
   frontend_status=0
 fi
 
-# ── 契约测试（Spectral / 路由对齐 / 生成类型 / 破坏性变更）────────────────
+# ── 契约测试（Spectral / 路由与 Swagger 注解 / 生成类型 / 破坏性变更）─────
 # 纯静态，秒级；契约与代码漂移会在这里先拦住，不用等部署后才发现「接口不可用」
 echo "▶ pre-push: 前端 UI 冗余提示静态检查"
 baseline_ref="HEAD"
@@ -44,7 +44,7 @@ fi
 node "$repo_root/.github/scripts/ai/check-fe-ui-bloat.mjs" --working --base "$baseline_ref"
 ui_bloat_status=$?
 
-echo "▶ pre-push: 契约测试（Spectral + 路由对齐 + 类型 + 破坏性变更）"
+echo "▶ pre-push: 契约测试（Spectral + 路由与 Swagger 注解 + 类型 + 破坏性变更）"
 if [ "${SKIP_CONTRACT:-0}" = "1" ]; then
   echo "⚠ SKIP_CONTRACT=1，跳过契约检查"
   contract_status=0

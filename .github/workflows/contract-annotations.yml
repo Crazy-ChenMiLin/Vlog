@@ -1,0 +1,39 @@
+name: Contract / API · Swagger 注解与文档巡检
+
+# 每日巡检：Controller 源码是否写全 @Tag / @Operation，以及注解里的
+# 分组 / summary / description 是否与 openapi.json 同步。
+# 只读检查，不改文件、不提交；发现问题时 Actions 变红，同时输出中文定位清单。
+on:
+  schedule:
+    - cron: "30 20 * * *"   # 每日 UTC 20:30（北京时间次日 04:30），错开 Docs · API
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contract-swagger-annotations
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Contract / API · Swagger 注解与文档巡检
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 检查路由与 Swagger 注解
+        run: |
+          status=0
+          python test/contract/check_route_alignment.py || status=1
+          python test/contract/check_swagger_annotations.py || status=1
+          exit "$status"

@@ -3,7 +3,7 @@
 #
 # 4 项静态检查：
 #   1. Spectral            规范质量（oas3-schema / operationId / tag / summary / 路径前缀）
-#   2. 路由静态对齐         Controller 注解 ↔ openapi.json paths
+#   2. 路由与 Swagger 注解  Controller 注解 ↔ openapi.json paths / tag / summary / description
 #   3. openapi-typescript  生成类型是否最新 + 前端类型断言（tsc 里跑，这里只查生成物是否过期）
 #   4. oasdiff             破坏性变更（有 oasdiff 用官方二进制，没有则用内置精简比较器）
 #
@@ -55,9 +55,12 @@ else
 fi
 
 echo
-echo "════ 静态契约 2/4：路由静态对齐（代码 ↔ 契约）════"
+echo "════ 静态契约 2/4：路由与 Swagger 注解对齐（代码 ↔ 契约）════"
 if ! "$PY" "$CONTRACT/check_route_alignment.py" --spec "$SPEC"; then
   step_fail "路由与契约不一致"
+fi
+if ! "$PY" "$CONTRACT/check_swagger_annotations.py" --spec "$SPEC"; then
+  step_fail "Swagger 注解缺失，或注解与契约快照不一致"
 fi
 
 echo

@@ -52,7 +52,9 @@ com.tongji.<module>/
 9. **OpenAPI 注解必写**：每个 Controller 类必须加 `@Tag`，每个映射方法（`@GetMapping` /
    `@PostMapping` / `@PutMapping` / `@DeleteMapping` / `@PatchMapping`）必须加 `@Operation`。
    否则 `/v3/api-docs` 与站点顶部 `<>` 入口打开的 Swagger UI 会退化成 `xxx-controller` 自动分组、说明为空。
-   具体要求见第三节「OpenAPI 注解」小节。
+   具体要求见第三节「OpenAPI 注解」小节；`test/contract/check_swagger_annotations.py` 会在 PR 门禁、
+   pre-push、部署流水线与每日 `Contract / API · Swagger 注解与文档巡检` 中静态检查注解完整性及与
+   `openapi.json` 的一致性。
 
 ## 三、接口文档（契约自动生成，人只写契约表达不了的知识）
 
@@ -146,14 +148,14 @@ public class MarketController {
 - 错误响应体统一为 `{"code": "<错误码或状态码>", "message": "<提示>"}`（见 `GlobalExceptionHandler`）。
 - 页面与入口说明：`zhiguang_be/docs/API interface/API文档页面说明.md`。
 
-### 3.4 契约测试（静态四项，已进部署流水线与 pre-push）
+### 3.4 契约测试（静态四项，已进 PR 门禁、部署流水线、pre-push 与每日巡检）
 
 新增/修改接口后，以下四项必须通过（`bash test/contract/run.sh`，秒级、无需启动后端）：
 
 | 检查 | 工具 | 拦住什么 |
 | --- | --- | --- |
 | 规范质量 | Spectral | `oas3-schema` 非法（如 `(?i)` 正则）、缺 `operationId` / `tag` / `summary`、路径前缀违规 |
-| 路由静态对齐 | `test/contract/check_route_alignment.py` | 代码里有、契约里没有（文档没刷新）；契约里有、代码已删 |
+| 路由与 Swagger 注解对齐 | `test/contract/check_route_alignment.py` + `check_swagger_annotations.py` | 代码里有、契约里没有（文档没刷新）；契约里有、代码已删；Controller 缺 `@Tag`、映射方法缺 `@Operation`；源码 `tag` / `summary` / `description` 与快照不一致 |
 | 生成类型 | `openapi-typescript` + `tsc` | `types/generated/openapi.d.ts` 过期；手写类型多字段 / 少字段（ExactKeys 断言） |
 | 破坏性变更 | `oasdiff`（本地缺失时降级为内置比较器） | 删路径 / 删接口 / 新增必填参数 / 删字段 / 改类型 / 删枚举值 |
 
@@ -162,7 +164,7 @@ public class MarketController {
 1. **字段校验一律走 Bean Validation**，不要写 `(?i)` 这类 Java 专属正则——它会原样写进 openapi.json，而 OpenAPI 要求 ECMA-262 正则。
 2. 前端**不要手写请求体类型后直接发**：在 `zhiguang_fe/src/types/contract-conformance.ts` 加一行 `ExactKeys` 断言，多一个后端不认的字段就编译不过（2026-12 编辑资料「手机号」事故即此类）。
 3. 一时无法消除的契约漂移，登记到 `test/contract/route-allowlist.json` 并写原因；恢复一致后脚本会提示删除。
-4. **契约快照新鲜度是前提**：第 1/3/4 项测的是 `openapi.json`，没刷新就测的是旧数据；第 2 项静态解析源码，不受影响。
+4. **契约快照新鲜度是前提**：第 1/3/4 项测的是 `openapi.json`，没刷新就测的是旧数据；第 2 项中「源码注解完整性」不依赖快照，但「源码注解 ↔ 快照的 tag / summary / description 对比」同样需要快照先刷新，否则会报不一致。
 5. 本地临时跳过：`SKIP_CONTRACT=1 git push`（不推荐，仅紧急用）。
 
 ### 3.5 什么变更该动哪一层
@@ -185,7 +187,7 @@ public class MarketController {
 4. **契约完整**：所在 Controller 有 `@Tag`、每个映射方法有 `@Operation`，部署后 `/v3/api-docs` 能查到对应中文分组与说明（见 3.1）；漏标注解等于没写文档；
 5. **知识增量**：涉及新错误码、新状态流转、新配置项或跨接口时序时，`模块说明_<模块>.md` 已补对应小节（见 3.2）；纯字段调整不用动模块说明；
 6. **取舍留痕**：有架构层面的取舍时，`docs/architecture design/` 下补一份决策记录（见 3.5）。
-7. **契约测试通过**：`bash test/contract/run.sh` 四项全绿（Spectral / 路由对齐 / 生成类型 / 破坏性变更，见 3.4）。
+7. **契约测试通过**：`bash test/contract/run.sh` 四项全绿（Spectral / 路由与 Swagger 注解 / 生成类型 / 破坏性变更，见 3.4）。
 8. **README 不因本次改动失准**：新增/重命名后端模块时，同步在 `.github/scripts/docs/readme-notes.json` 的 `backendModules` 里补一句职责说明；新增 `@Tag` 分组、前端路由、workflow、脚本目录同理。README 的表格会自动重算，但「一句话说明」需要人给。
 
 ## 五、两份 README 的分工

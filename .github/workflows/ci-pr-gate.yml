@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   contract-static:
-    name: Contract · 静态契约检查（规范/路由/类型/破坏性）
+    name: Contract · 静态契约检查（规范/路由与 Swagger 注解/类型/破坏性）
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -45,7 +45,7 @@ jobs:
           sudo install -m 0755 /tmp/oasdiff /usr/local/bin/oasdiff
           oasdiff --version
 
-      - name: 静态契约四项
+      - name: 静态契约四项（含 Swagger 注解检查）
         run: |
           set -e
           bash test/contract/run.sh --baseline-ref "origin/${{ github.base_ref || 'main' }}"

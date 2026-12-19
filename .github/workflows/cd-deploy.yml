@@ -206,11 +206,11 @@ jobs:
           "$HOME/.local/bin/oasdiff" --version
 
       # 主分支 push：baseline 用上一个提交；手动触发同样适用
-      - name: 静态契约四项
+      - name: 静态契约四项（含 Swagger 注解检查）
         run: |
           set -e
           bash test/contract/run.sh --baseline-ref "HEAD~1" || {
-            echo "::error title=静态契约检查失败::Spectral / 路由对齐 / 生成类型 / 破坏性变更 有一项未通过，已阻断部署"
+            echo "::error title=静态契约检查失败::Spectral / 路由与 Swagger 注解 / 生成类型 / 破坏性变更 有一项未通过，已阻断部署"
             exit 1
           }
 

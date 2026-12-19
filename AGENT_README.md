@@ -71,13 +71,15 @@
 
 `openapi.json`、`自动生成_API接口总览.md`、`zhiguang_fe/public/openapi.json` 由 `Docs · API` 流水线生成，**禁止手工编辑**。
 
+`test/contract/check_swagger_annotations.py` 静态检查每个 Controller 的 `@Tag`、每个映射方法的 `@Operation` 是否写全，并校验源码里的 tag / summary / description 是否与 `openapi.json` 一致；该检查已接入 PR 门禁、pre-push、部署流水线和每日 `Contract / API · Swagger 注解与文档巡检`。
+
 ## 五、改完怎么验证
 
 | 改动范围 | 验证方式 |
 | --- | --- |
 | 后端任意 | `cd zhiguang_be && mvn compile`；提交前 `mvn -Dtest.excludedGroups=pipeline,integration test` |
 | 前端任意 | `cd zhiguang_fe && npm run lint && npm run build && npm run test:unit` |
-| 接口增删改 | `bash test/contract/run.sh`（Spectral / 路由对齐 / 类型生成 / 破坏性变更，四项全绿） |
+| 接口增删改 | `bash test/contract/run.sh`（Spectral / 路由与 Swagger 注解 / 类型生成 / 破坏性变更，四项全绿） |
 | 文档改动 | `node .github/scripts/docs/readme-agent.mjs --check`（只校验 README 与代码是否一致） |
 
 注意后端源码目录下没有测试目录：Java 测试按板块放在 `test/` 下的 `backend` 子目录里（如 `test/auth/backend`），由 `zhiguang_be/pom.xml` 里的 `build-helper-maven-plugin` 注册成额外测试源根。新增测试目录需要同步改 pom 的 `<source>` 列表。
@@ -174,7 +176,7 @@ Transcript 阶段枚举固定 5 个：`ORIGINAL` / `HYDE` / `KEYWORD` / `FUSED` 
 - 主流程只有 `cd-deploy.yml` 一条：推送 `main` 后跑 CI → Pipeline → AI Gate → CD。
 - 提交信息包含 `[run-bench]` 时追加五场景 200 题 Benchmark。
 - 手动评测：`eval-rag.yml`（BM25 A/B）、`eval-graph-rag.yml`（Graph RAG A/B）。
-- 文档：`docs-api.yml` 每日同步 OpenAPI 快照；`docs-readme.yml` 每周刷新根 README。
+- 文档：`docs-api.yml` 每日同步 OpenAPI 快照；`contract-annotations.yml` 每日巡检 Swagger 注解与文档是否同步；`docs-readme.yml` 每周刷新根 README。
 - 部署脚本统一在 `zhiguang_be/scripts/deploy/`。普通流程为：本地改 → 提交 → 推送 → 看 Action 结果。
 
 ## 十、本地环境

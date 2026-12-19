@@ -88,7 +88,7 @@ SKIP_CONTRACT=1 git push               # 紧急跳过（不推荐）
 | # | 检查 | 工具 | 拦住什么 |
 | --- | --- | --- | --- |
 | 1 | 规范质量 | Spectral | `oas3-schema` 非法、缺 `operationId`/`tag`/`summary`、路径前缀违规 |
-| 2 | 路由静态对齐 | `check_route_alignment.py` | 代码有、契约没有；契约有、代码已删 |
+| 2 | 路由与 Swagger 注解对齐 | `check_route_alignment.py` + `check_swagger_annotations.py` | 代码有、契约没有；契约有、代码已删；缺 `@Tag`/`@Operation` 或注解与快照不一致 |
 | 3 | 生成类型 | `openapi-typescript` + `tsc` | 生成物过期；前端手写类型多字段/少字段 |
 | 4 | 破坏性变更 | `oasdiff`（本地缺失降级内置比较器） | 删接口/新增必填参数/删字段/改类型 |
 
@@ -103,7 +103,7 @@ git config core.hooksPath .githooks   # 启用 .githooks（一次性）
 
 启用后每次 `git push` 依次执行：
 
-1. 契约测试（`bash test/contract/run.sh`，Spectral + 路由 + 类型 + 破坏性变更）
+1. 契约测试（`bash test/contract/run.sh`，Spectral + 路由与 Swagger 注解 + 类型 + 破坏性变更）
 2. 前端类型检查（`npm run lint`）
 3. 前端编译打包（`npm run build`，tsc + vite build）
 4. 前端单元测试（`npm run test:unit`）
