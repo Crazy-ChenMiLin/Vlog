@@ -105,23 +105,41 @@ const reflectWithAi = async (facts) => {
     );
     return sanitizeAiText(output) || "AI 未返回内容。";
   } catch (error) {
-    return `AI 复盘失败：${String(error?.message ?? error).slice(0, 200)}`;
+    console.warn(`AI reflect unavailable: ${String(error?.message ?? error).slice(0, 200)}`);
+    return "AI 复盘暂不可用，本次仅记录成功部署耗时。";
   }
+};
+
+const findTrackingIssue = async (titlePrefix) => {
+  for (let page = 1; page <= 5; page += 1) {
+    const issues = await api(`/repos/${repo}/issues?state=open&per_page=100&page=${page}`);
+    const existing = (issues ?? []).find(
+      (issue) =>
+        !issue.pull_request &&
+        typeof issue.title === "string" &&
+        issue.title.startsWith(titlePrefix)
+    );
+    if (existing) return existing;
+    if (!issues || issues.length < 100) break;
+  }
+  return null;
 };
 
 const main = async () => {
   console.log(`reflecting on successful deployment ${run.name} #${run.run_number} (${run.id})`);
 
+  // 始终用 API 回读本次 run，避免 workflow_run 事件快照里的 updated_at 滞后。
+  const currentRun = await api(`/repos/${repo}/actions/runs/${run.id}`);
+
   // 只读取 main 上成功的 CD 部署记录：失败部署不进入性能优化复盘。
   const list = await api(
     `/repos/${repo}/actions/workflows/cd-deploy.yml/runs?status=success&branch=main&per_page=8`
   );
-  const successfulRuns = list.workflow_runs ?? [];
-  const currentRun = successfulRuns.find((item) => item.id === run.id) ?? run;
+  const successfulRuns = (list.workflow_runs ?? []).filter((item) => item.id !== run.id);
 
   const current = await summarizeCurrentRun(currentRun);
   const history = [];
-  for (const previous of successfulRuns.filter((item) => item.id !== run.id).slice(0, 4)) {
+  for (const previous of successfulRuns.slice(0, 4)) {
     history.push({
       number: previous.run_number,
       sha: String(previous.head_sha ?? "").slice(0, 8),
@@ -182,15 +200,9 @@ const main = async () => {
     return;
   }
 
-  // 只维护一个汇总 issue，避免每次成功都新建 issue。
+  // 只维护一个汇总 issue，避免每次成功都新建 issue（分页查找，避免超过 100 条后漏找）。
   const title = "[CD Reflect] CI/CD 成功部署记录与优化复盘";
-  const issues = await api(`/repos/${repo}/issues?state=open&per_page=100`);
-  const existing = (issues ?? []).find(
-    (issue) =>
-      !issue.pull_request &&
-      typeof issue.title === "string" &&
-      issue.title.startsWith(title)
-  );
+  const existing = await findTrackingIssue(title);
 
   if (existing) {
     await api(`/repos/${repo}/issues/${existing.number}/comments`, {
