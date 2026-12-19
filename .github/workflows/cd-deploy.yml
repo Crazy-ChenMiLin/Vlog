@@ -235,10 +235,14 @@ jobs:
           SHA="${GITHUB_SHA:?missing GITHUB_SHA}"
           DEPTH="${FETCH_DEPTH:-1}"
           PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-8}"
-          MIRROR_FETCH_TIMEOUT="${GIT_MIRROR_FETCH_TIMEOUT:-20}"
-          DIRECT_FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-60}"
-          git config --global http.version HTTP/1.1
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          MIRROR_FETCH_TIMEOUT="${GIT_MIRROR_FETCH_TIMEOUT:-15}"
+          DIRECT_FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-45}"
+          # 两个 runner 共用 $HOME；禁止读写共享的 ~/.gitconfig，避免并发任务互删/互设 mirror 配置。
+          # 所有 git 调用只通过 GIT_CONFIG_* 环境与本命令 -c 注入配置。
+          export GIT_CONFIG_GLOBAL=/dev/null
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0='*'
           CANDIDATES=(
             ""
             "https://ghfast.top/https://github.com/"
@@ -246,11 +250,7 @@ jobs:
             "https://github.moeyy.xyz/https://github.com/"
             "https://v4.gh-proxy.org/https://github.com/"
           )
-          for m in "${CANDIDATES[@]}"; do
-            [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
-          done
           cd "$GITHUB_WORKSPACE"
-          git config --global --add safe.directory "$GITHUB_WORKSPACE" 2>/dev/null || true
           if [ ! -d .git ]; then
             git init -q
             git remote add origin "https://github.com/${REPO}.git"
@@ -271,12 +271,13 @@ jobs:
 
           fetch_with() {
             local mirror="$1" limit="$2"
-            git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+            local -a extra=()
             if [ -n "$mirror" ]; then
-              git config --global "url.${mirror}.insteadOf" https://github.com/
+              extra+=(-c "url.${mirror}.insteadOf=https://github.com/")
             fi
             ensure_no_git_lock || return 1
-            timeout --kill-after=5 "$limit" git fetch --no-tags --prune --no-recurse-submodules \
+            timeout --kill-after=5 "$limit" git -c http.version=HTTP/1.1 "${extra[@]}" fetch \
+              --no-tags --prune --no-recurse-submodules \
               --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
           }
 
@@ -292,7 +293,7 @@ jobs:
               (
                 target="https://github.com/${REPO}.git"
                 [ -n "$m" ] && target="${m}${REPO}.git"
-                if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
+                if timeout "$PROBE_TIMEOUT" git -c http.version=HTTP/1.1 ls-remote "$target" HEAD >/dev/null 2>&1; then
                   printf '%s' "$m" > "$tmp/$idx"
                 fi
               ) &
@@ -409,10 +410,14 @@ jobs:
           SHA="${GITHUB_SHA:?missing GITHUB_SHA}"
           DEPTH="${FETCH_DEPTH:-1}"
           PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-8}"
-          MIRROR_FETCH_TIMEOUT="${GIT_MIRROR_FETCH_TIMEOUT:-20}"
-          DIRECT_FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-60}"
-          git config --global http.version HTTP/1.1
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          MIRROR_FETCH_TIMEOUT="${GIT_MIRROR_FETCH_TIMEOUT:-15}"
+          DIRECT_FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-45}"
+          # 两个 runner 共用 $HOME；禁止读写共享的 ~/.gitconfig，避免并发任务互删/互设 mirror 配置。
+          # 所有 git 调用只通过 GIT_CONFIG_* 环境与本命令 -c 注入配置。
+          export GIT_CONFIG_GLOBAL=/dev/null
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0='*'
           CANDIDATES=(
             ""
             "https://ghfast.top/https://github.com/"
@@ -420,11 +425,7 @@ jobs:
             "https://github.moeyy.xyz/https://github.com/"
             "https://v4.gh-proxy.org/https://github.com/"
           )
-          for m in "${CANDIDATES[@]}"; do
-            [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
-          done
           cd "$GITHUB_WORKSPACE"
-          git config --global --add safe.directory "$GITHUB_WORKSPACE" 2>/dev/null || true
           if [ ! -d .git ]; then
             git init -q
             git remote add origin "https://github.com/${REPO}.git"
@@ -445,12 +446,13 @@ jobs:
 
           fetch_with() {
             local mirror="$1" limit="$2"
-            git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+            local -a extra=()
             if [ -n "$mirror" ]; then
-              git config --global "url.${mirror}.insteadOf" https://github.com/
+              extra+=(-c "url.${mirror}.insteadOf=https://github.com/")
             fi
             ensure_no_git_lock || return 1
-            timeout --kill-after=5 "$limit" git fetch --no-tags --prune --no-recurse-submodules \
+            timeout --kill-after=5 "$limit" git -c http.version=HTTP/1.1 "${extra[@]}" fetch \
+              --no-tags --prune --no-recurse-submodules \
               --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
           }
 
@@ -466,7 +468,7 @@ jobs:
               (
                 target="https://github.com/${REPO}.git"
                 [ -n "$m" ] && target="${m}${REPO}.git"
-                if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
+                if timeout "$PROBE_TIMEOUT" git -c http.version=HTTP/1.1 ls-remote "$target" HEAD >/dev/null 2>&1; then
                   printf '%s' "$m" > "$tmp/$idx"
                 fi
               ) &
@@ -599,10 +601,14 @@ jobs:
           SHA="${GITHUB_SHA:?missing GITHUB_SHA}"
           DEPTH="${FETCH_DEPTH:-1}"
           PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-8}"
-          MIRROR_FETCH_TIMEOUT="${GIT_MIRROR_FETCH_TIMEOUT:-20}"
-          DIRECT_FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-60}"
-          git config --global http.version HTTP/1.1
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          MIRROR_FETCH_TIMEOUT="${GIT_MIRROR_FETCH_TIMEOUT:-15}"
+          DIRECT_FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-45}"
+          # 两个 runner 共用 $HOME；禁止读写共享的 ~/.gitconfig，避免并发任务互删/互设 mirror 配置。
+          # 所有 git 调用只通过 GIT_CONFIG_* 环境与本命令 -c 注入配置。
+          export GIT_CONFIG_GLOBAL=/dev/null
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0='*'
           CANDIDATES=(
             ""
             "https://ghfast.top/https://github.com/"
@@ -610,11 +616,7 @@ jobs:
             "https://github.moeyy.xyz/https://github.com/"
             "https://v4.gh-proxy.org/https://github.com/"
           )
-          for m in "${CANDIDATES[@]}"; do
-            [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
-          done
           cd "$GITHUB_WORKSPACE"
-          git config --global --add safe.directory "$GITHUB_WORKSPACE" 2>/dev/null || true
           if [ ! -d .git ]; then
             git init -q
             git remote add origin "https://github.com/${REPO}.git"
@@ -635,12 +637,13 @@ jobs:
 
           fetch_with() {
             local mirror="$1" limit="$2"
-            git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+            local -a extra=()
             if [ -n "$mirror" ]; then
-              git config --global "url.${mirror}.insteadOf" https://github.com/
+              extra+=(-c "url.${mirror}.insteadOf=https://github.com/")
             fi
             ensure_no_git_lock || return 1
-            timeout --kill-after=5 "$limit" git fetch --no-tags --prune --no-recurse-submodules \
+            timeout --kill-after=5 "$limit" git -c http.version=HTTP/1.1 "${extra[@]}" fetch \
+              --no-tags --prune --no-recurse-submodules \
               --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
           }
 
@@ -656,7 +659,7 @@ jobs:
               (
                 target="https://github.com/${REPO}.git"
                 [ -n "$m" ] && target="${m}${REPO}.git"
-                if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
+                if timeout "$PROBE_TIMEOUT" git -c http.version=HTTP/1.1 ls-remote "$target" HEAD >/dev/null 2>&1; then
                   printf '%s' "$m" > "$tmp/$idx"
                 fi
               ) &
@@ -754,10 +757,14 @@ jobs:
           SHA="${GITHUB_SHA:?missing GITHUB_SHA}"
           DEPTH="${FETCH_DEPTH:-1}"
           PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-8}"
-          MIRROR_FETCH_TIMEOUT="${GIT_MIRROR_FETCH_TIMEOUT:-20}"
-          DIRECT_FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-60}"
-          git config --global http.version HTTP/1.1
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          MIRROR_FETCH_TIMEOUT="${GIT_MIRROR_FETCH_TIMEOUT:-15}"
+          DIRECT_FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-45}"
+          # 两个 runner 共用 $HOME；禁止读写共享的 ~/.gitconfig，避免并发任务互删/互设 mirror 配置。
+          # 所有 git 调用只通过 GIT_CONFIG_* 环境与本命令 -c 注入配置。
+          export GIT_CONFIG_GLOBAL=/dev/null
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0='*'
           CANDIDATES=(
             ""
             "https://ghfast.top/https://github.com/"
@@ -765,11 +772,7 @@ jobs:
             "https://github.moeyy.xyz/https://github.com/"
             "https://v4.gh-proxy.org/https://github.com/"
           )
-          for m in "${CANDIDATES[@]}"; do
-            [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
-          done
           cd "$GITHUB_WORKSPACE"
-          git config --global --add safe.directory "$GITHUB_WORKSPACE" 2>/dev/null || true
           if [ ! -d .git ]; then
             git init -q
             git remote add origin "https://github.com/${REPO}.git"
@@ -790,12 +793,13 @@ jobs:
 
           fetch_with() {
             local mirror="$1" limit="$2"
-            git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+            local -a extra=()
             if [ -n "$mirror" ]; then
-              git config --global "url.${mirror}.insteadOf" https://github.com/
+              extra+=(-c "url.${mirror}.insteadOf=https://github.com/")
             fi
             ensure_no_git_lock || return 1
-            timeout --kill-after=5 "$limit" git fetch --no-tags --prune --no-recurse-submodules \
+            timeout --kill-after=5 "$limit" git -c http.version=HTTP/1.1 "${extra[@]}" fetch \
+              --no-tags --prune --no-recurse-submodules \
               --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
           }
 
@@ -811,7 +815,7 @@ jobs:
               (
                 target="https://github.com/${REPO}.git"
                 [ -n "$m" ] && target="${m}${REPO}.git"
-                if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
+                if timeout "$PROBE_TIMEOUT" git -c http.version=HTTP/1.1 ls-remote "$target" HEAD >/dev/null 2>&1; then
                   printf '%s' "$m" > "$tmp/$idx"
                 fi
               ) &
