@@ -70,7 +70,8 @@ com.tongji.<module>/
 
 ### 3.1 契约：注解就是文档（唯一真相来源）
 
-`/v3/api-docs` 由 springdoc 反射 Controller 生成，站点顶部 `<>` 入口（`/swagger-ui/index.html`）与
+`/v3/api-docs` 由 springdoc 反射 Controller 生成，站点顶部 `<>` 入口（站内 `/developers/api`，iframe 内嵌
+`/swagger-ui/index.html?embed=1`；静态页 `/swagger-ui/index.html` 仍保留）与
 `docs/API interface/openapi.json` 直接渲染它。注解负责「路径、参数、Schema、分组、一句话说明」，
 模块说明负责「错误码语义、服务端行为、curl 示例」，两者不可互相替代。
 
@@ -96,8 +97,10 @@ public class MarketController {
   `zhiguang_be/docs/API interface/openapi.json`、`自动生成_API接口总览.md` 与
   `zhiguang_fe/public/openapi.json`；**这三份文件由流水线生成，禁止手工编辑**。
 - 页面入口、配置项与已知限制见 `zhiguang_be/docs/API interface/API文档页面说明.md`。
-- 前端入口只有顶部栏的 `<>` 图标（`MainHeader`，原生 `<a>` 打开 `/swagger-ui/index.html`），不另做
-  React 文档页；静态文件不要放 `/api-docs/` 下——会被 Vite 的 `/api` 代理前缀吞掉。
+- 前端入口：顶部栏 `<>` 图标打开站内 `/developers/api`（`AppLayout` 左侧导航保留，iframe 嵌入
+  `/swagger-ui/index.html?embed=1`）；顶部插头图标打开 `/developers`（MCP 开发者文档）。静态
+  Swagger 文件 `/swagger-ui/index.html` 仍保留；文档页与快照不要放 `/api*` 下——会被 Vite 的
+  `/api` 代理前缀吞掉。
 
 ### 3.2 模块说明：只写契约表达不了的内容
 

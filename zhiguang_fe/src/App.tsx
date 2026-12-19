@@ -22,6 +22,8 @@ import RequireAdmin from "./components/RequireAdmin";
 import GlobalRagChat from "./features/rag/components/GlobalRagChat";
 
 import VipPage from "./pages/VipPage";
+import DeveloperDocsPage from "./pages/DeveloperDocsPage";
+import ApiDocsPage from "./pages/ApiDocsPage";
 
 /** 搜索并入知识广场：保留旧链接里的关键词，统一跳到 /?q=... */
 const SearchRedirect = () => {
@@ -39,6 +41,8 @@ function App() {
       <Route path="/create" element={<RequireAuth><CreatePage /></RequireAuth>} />
       <Route path="/learn" element={<LearningPage />} />
       <Route path="/sites" element={<SitesPage />} />
+      <Route path="/developers" element={<DeveloperDocsPage />} />
+      <Route path="/developers/api" element={<ApiDocsPage />} />
       <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
       <Route path="/profile/edit" element={<RequireAuth><EditProfilePage /></RequireAuth>} />
       <Route path="/post/:id" element={<CourseDetailPage />} />

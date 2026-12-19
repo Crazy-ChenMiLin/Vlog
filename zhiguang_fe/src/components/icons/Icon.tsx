@@ -139,6 +139,15 @@ export const ApiIcon = createIcon(
   </>
 );
 
+// MCP 开发者文档入口：插头与连接线
+export const McpIcon = createIcon(
+  <>
+    <path d="M9 3.5V7M15 3.5V7" />
+    <path d="M7.5 7h9v3.5a4.5 4.5 0 0 1-9 0z" />
+    <path d="M12 15v2.5a3 3 0 0 0 3 3h2" />
+  </>
+);
+
 // GitHub mark from Primer Octicons (mark-github-24).
 export const GitHubIcon = (props: IconProps) => (
   <svg width={24} height={24} viewBox="0 0 24 24" fill="currentColor" {...props}>

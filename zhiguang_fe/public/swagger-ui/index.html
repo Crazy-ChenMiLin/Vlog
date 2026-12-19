@@ -111,6 +111,24 @@
         background: var(--zg-bg);
       }
 
+      /* 站点内以 iframe 嵌入时隐藏独立顶栏，背景交给外层页面 */
+      html.zg-embed,
+      html.zg-embed body {
+        background: transparent;
+      }
+
+      html.zg-embed .zg-bar {
+        display: none;
+      }
+
+      html.zg-embed #swagger-ui {
+        background: transparent;
+      }
+
+      html.zg-embed .swagger-ui .info {
+        margin-top: 8px;
+      }
+
       /* 去掉默认的黑色顶栏，改用站点风格的自定义头部 */
       .swagger-ui .topbar {
         display: none;
@@ -207,6 +225,7 @@
         <a class="zg-chip" id="zg-spec-link" href="./../openapi.json" target="_blank" rel="noopener noreferrer">
           原始 JSON
         </a>
+        <a class="zg-chip" href="/developers">MCP 文档</a>
         <a class="zg-chip zg-chip--accent" href="/">返回知光</a>
       </div>
     </header>
@@ -226,6 +245,10 @@
         var specLinkEl = document.getElementById("zg-spec-link");
 
         var params = new URLSearchParams(window.location.search);
+        // embed=1：被站点内页面以 iframe 嵌入，隐藏独立顶栏，由外层页面提供导航与工具条
+        if (params.get("embed") === "1") {
+          document.documentElement.classList.add("zg-embed");
+        }
         // ?spec= 可指定其它契约地址；默认使用随前端一起发布的快照 /openapi.json
         // 注意：不要放在 /api-docs 下，会与前端 /api 同源代理前缀冲突
         var specUrl = params.get("spec") || new URL("../openapi.json", window.location.href).toString();

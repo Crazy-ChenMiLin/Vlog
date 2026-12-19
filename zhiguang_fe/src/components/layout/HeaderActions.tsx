@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import clsx from "clsx";
 import UserBadge from "@/components/common/UserBadge";
-import { ApiIcon, ChatBubbleIcon, GitHubIcon } from "@/components/icons/Icon";
+import { ApiIcon, ChatBubbleIcon, GitHubIcon, McpIcon } from "@/components/icons/Icon";
 import styles from "./HeaderActions.module.css";
 
 export type HeaderActionsProps = {
@@ -28,16 +28,22 @@ const HeaderActions = ({ rightSlot, user, className }: HeaderActionsProps) => {
       >
         <GitHubIcon width={20} height={20} aria-hidden="true" />
       </a>
-      <a
+      <Link
         className="header-chip header-chip--icon"
-        href="/swagger-ui/index.html"
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="在新标签页打开 API 接口文档"
-        title="API 接口文档（Swagger UI）"
+        to="/developers/api"
+        aria-label="打开 API 接口文档"
+        title="API 接口文档（OpenAPI）"
       >
         <ApiIcon width={20} height={20} aria-hidden="true" />
-      </a>
+      </Link>
+      <Link
+        className="header-chip header-chip--icon"
+        to="/developers"
+        aria-label="打开 MCP 开发者文档"
+        title="开发者文档（MCP）"
+      >
+        <McpIcon width={20} height={20} aria-hidden="true" />
+      </Link>
       <Link
         className="header-chip header-chip--icon"
         to="/feedback"

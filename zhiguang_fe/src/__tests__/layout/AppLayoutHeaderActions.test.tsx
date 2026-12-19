@@ -38,9 +38,13 @@ describe("顶部全局操作栏常显（用户 / GitHub / API 文档 / 反馈）
       "href",
       "https://github.com/Crazy-ChenMiLin/Vlog"
     );
-    expect(screen.getByRole("link", { name: "在新标签页打开 API 接口文档" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "打开 API 接口文档" })).toHaveAttribute(
       "href",
-      "/swagger-ui/index.html"
+      "/developers/api"
+    );
+    expect(screen.getByRole("link", { name: "打开 MCP 开发者文档" })).toHaveAttribute(
+      "href",
+      "/developers"
     );
     expect(screen.getByRole("link", { name: "反馈与建议" })).toHaveAttribute("href", "/feedback");
     expect(screen.getByRole("button", { name: "VIP" })).toBeInTheDocument();
@@ -57,7 +61,8 @@ describe("顶部全局操作栏常显（用户 / GitHub / API 文档 / 反馈）
     );
 
     expect(screen.getByRole("link", { name: "在新标签页打开知光的 GitHub 仓库" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "在新标签页打开 API 接口文档" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "打开 API 接口文档" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "打开 MCP 开发者文档" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "反馈与建议" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /测试用户/ })).toBeInTheDocument();
   });
