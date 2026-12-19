@@ -110,6 +110,8 @@ public class SecurityConfig {
                         // 评论列表（公开读取，发评论需鉴权由 POST 路径默认 authenticated 覆盖）
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/comments").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/search", "/api/v1/search/suggest").permitAll()
+                        // 站点导航：公开只读目录（分类数量 + 关键词搜索）
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/sites").permitAll()
                         .requestMatchers(
                                 "/api/v1/auth/send-code",
                                 "/api/v1/auth/register",
