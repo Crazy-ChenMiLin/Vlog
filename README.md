@@ -38,6 +38,10 @@
 │   ├── observability/
 │   ├── scripts/
 │   └── src/
+├── zhiguang_cli/
+│   ├── examples/
+│   ├── lib/
+│   └── test/
 ├── zhiguang_fe/   # React 前端
 │   ├── docs/
 │   ├── public/
@@ -265,30 +269,35 @@ npm run dev
 ## 自动化
 
 <!-- AUTO:workflows -->
-共 20 条流水线，全部平铺在 `.github/workflows/`（GitHub 硬约束），分层靠文件名前缀 `ci- / cd- / ai- / ops- / data- / eval- / docs-`。
+共 25 条流水线，全部平铺在 `.github/workflows/`（GitHub 硬约束），分层靠文件名前缀 `ci- / cd- / ai- / ops- / data- / eval- / docs-`。
 
 | 文件 | name | 触发 | Runner |
 | --- | --- | --- | --- |
-| `ai-auto-fix.yml` | AI Auto Fix | workflow_run | self-hosted |
-| `ai-auto-merge.yml` | AI Auto Merge | schedule `*/5 * * * *` / workflow_dispatch | self-hosted |
-| `ai-ci-triage.yml` | CI Failure Triage | workflow_run | self-hosted |
-| `ai-dev-agent.yml` | AI Dev Agent | issues | self-hosted |
-| `ai-pr-gate.yml` | PR AI Gate | pull_request | self-hosted |
-| `ai-pr-review.yml` | PR AI Review | pull_request | self-hosted |
-| `cd-deploy.yml` | CI/CD · Zhiguang | push / workflow_dispatch | ubuntu-latest / self-hosted |
-| `cd-frontend.yml` | CD · Frontend Only | workflow_dispatch | self-hosted |
-| `ci-pr-gate.yml` | CI/CD · PR Gate | pull_request / workflow_dispatch | ubuntu-latest / self-hosted |
+| `ai-auto-fix.yml` | AI · 自动修复（Auto Fix） | workflow_run | self-hosted |
+| `ai-auto-merge.yml` | AI · 自动合并（Auto Merge） | schedule `*/5 * * * *` / workflow_dispatch | self-hosted |
+| `ai-ci-triage.yml` | AI · 失败分诊（CI Triage） | workflow_run | self-hosted |
+| `ai-dev-agent.yml` | AI · 开发代理（Dev Agent） | issues | self-hosted |
+| `ai-pr-gate.yml` | AI · PR 门禁（PR Gate） | pull_request | self-hosted |
+| `ai-pr-review.yml` | AI · PR 审查（PR Review） | pull_request | self-hosted |
+| `cd-deploy.yml` | CI/CD · 知光部署（Zhiguang Deploy） | push / workflow_dispatch | ubuntu-latest / self-hosted |
+| `cd-frontend.yml` | CI/CD · 前端发布（Frontend Only） | workflow_dispatch | self-hosted |
+| `ci-pr-gate.yml` | CI/CD · PR 门禁（PR Gate） | pull_request / workflow_dispatch | ubuntu-latest / self-hosted |
+| `cli-ci.yml` | CLI · 命令行测试（Test） | pull_request / push / workflow_dispatch | ubuntu-latest |
+| `contract-annotations.yml` | Contract / API · Swagger 注解与文档巡检 | schedule `30 20 * * *` / workflow_dispatch | ubuntu-latest |
 | `contract-fuzz.yml` | Contract / API · 契约模糊测试（Schemathesis） | schedule `0 20 * * *` / workflow_dispatch | self-hosted |
-| `data-news-sync.yml` | Sync News (CF D1 → MySQL) | schedule `*/15 * * * *` / workflow_dispatch | self-hosted |
-| `data-tg-collect.yml` | TG Collect | workflow_dispatch | ubuntu-latest |
-| `docs-api.yml` | Docs · API | schedule `0 20 * * *` / workflow_dispatch | self-hosted |
-| `docs-readme.yml` | Docs · README | schedule `30 21 * * 0` / workflow_dispatch | ubuntu-latest |
-| `eval-graph-rag.yml` | Graph RAG evaluation | workflow_dispatch | self-hosted |
-| `eval-mobile-audit.yml` | Mobile Audit | workflow_dispatch | self-hosted |
-| `eval-rag.yml` | RAG evaluation | workflow_dispatch | self-hosted |
-| `ops-config-apply.yml` | Config · Apply Feedback | workflow_dispatch | self-hosted |
-| `ops-diag-feedback.yml` | Diag · Feedback | workflow_dispatch | self-hosted |
-| `ops-magpie-keys.yml` | Ops · Magpie Keys | workflow_dispatch | self-hosted |
+| `data-news-sync.yml` | Data · 资讯同步（Sync News · CF D1 → MySQL） | schedule `*/15 * * * *` / workflow_dispatch | self-hosted |
+| `data-tg-collect.yml` | Data · Telegram 采集（TG Collect） | workflow_dispatch | ubuntu-latest |
+| `docs-api.yml` | Docs · API（API 文档同步） | schedule `0 20 * * *` / workflow_dispatch | self-hosted |
+| `docs-readme.yml` | Docs · README（README 自动维护） | schedule `30 21 * * 0` / workflow_dispatch | ubuntu-latest |
+| `eval-graph-rag.yml` | Eval · Graph RAG 评测（Graph RAG Evaluation） | workflow_dispatch | self-hosted |
+| `eval-mobile-audit.yml` | Eval · 移动端体检（Mobile Audit） | workflow_dispatch | self-hosted |
+| `eval-rag.yml` | Eval · RAG 评测（RAG Evaluation） | workflow_dispatch | self-hosted |
+| `mcp-ci.yml` | MCP · 测试（CI） | pull_request / push / workflow_dispatch | ubuntu-latest |
+| `mcp-deploy.yml` | MCP · 自动部署（Deploy） | push / workflow_dispatch / workflow_run | ubuntu-latest |
+| `ops-config-apply.yml` | Ops · 应用反馈配置（Apply Feedback） | workflow_dispatch | self-hosted |
+| `ops-diag-feedback.yml` | Ops · 反馈诊断（Feedback Diag） | workflow_dispatch | self-hosted |
+| `ops-magpie-keys.yml` | Ops · 网关密钥检查（Magpie Keys） | workflow_dispatch | self-hosted |
+| `release-cli.yml` | CLI · 发布到 npm（Release） | push / workflow_dispatch / workflow_run | ubuntu-latest |
 <!-- /AUTO:workflows -->
 
 主流程只有 `cd-deploy.yml` 一条，其余流水线都是独立触发的辅助工具。自托管 runner 目前只有一个，四个内网 job 会排队；云端 runner 承担不依赖内网的单元测试、类型检查与文档生成。流水线目录约定与各脚本用途见 [.github/README.md](.github/README.md)。
@@ -309,7 +318,7 @@ npm run dev
 | `test/benchmark` | 5 | 评测域测试 |
 | `test/botpost` | 1 | 资讯机器帖后端测试 |
 | `test/comment` | 1 | 评论域后端测试 |
-| `test/contract` | 10 | 契约测试：Spectral、路由对齐、类型生成、破坏性变更 |
+| `test/contract` | 12 | 契约测试：Spectral、路由与 Swagger 注解对齐、类型生成、破坏性变更 |
 | `test/create` | 1 | 发布创建流程 E2E |
 | `test/detail` | 5 | 内容详情页 E2E 与后端测试 |
 | `test/feed` | 1 | 首页 Feed E2E |
@@ -331,36 +340,36 @@ npm run dev
 <!-- AUTO:docs -->
 | 文档 | 标题 |
 | --- | --- |
+| `zhiguang_be/docs/API interface/API文档页面说明.md` | API 文档页面说明（OpenAPI / Swagger UI） |
 | `zhiguang_be/docs/API interface/公共约定.md` | 公共约定 |
+| `zhiguang_be/docs/API interface/模块说明_mcp.md` | MCP 模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_反馈.md` | 反馈 模块说明 |
-| `zhiguang_be/docs/API interface/模块说明_计数.md` | 计数 模块说明 |
-| `zhiguang_be/docs/API interface/模块说明_认证.md` | 认证 模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_市场.md` | 市场（市集 · 商品与订单）模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_用户关系.md` | 用户关系 模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_知文.md` | 知文模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_计数.md` | 计数 模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_认证.md` | 认证 模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_资讯.md` | 资讯模块说明 |
-| `zhiguang_be/docs/API interface/模块说明_mcp.md` | MCP 模块说明 |
 | `zhiguang_be/docs/API interface/自动生成_API接口总览.md` | 知光知识社区 API 接口文档 |
-| `zhiguang_be/docs/API interface/API文档页面说明.md` | API 文档页面说明（OpenAPI / Swagger UI） |
-| `zhiguang_be/docs/architecture design/计数系统设计方案.md` | 计数系统设计方案（位图 + 事件聚合 + SDS） |
-| `zhiguang_be/docs/architecture design/接口文档策略.md` | 接口文档策略：注解即契约（ADR） |
-| `zhiguang_be/docs/architecture design/用户关系设计方案.md` | 知光APP用户关系模块技术方案 |
-| `zhiguang_be/docs/architecture design/知光知识社区_全库RAG问答改造计划.md` | 知光知识社区：全库 RAG 问答改造计划 |
 | `zhiguang_be/docs/architecture design/Agent接入AgentOS.md` | 知光 Agent 接入 AgentOS |
 | `zhiguang_be/docs/architecture design/nacos配置.md` | AI 问答（RAG）配置排障指南 |
 | `zhiguang_be/docs/architecture design/oauth-providers.md` | 第三方登录（配置化 OAuth / OIDC） |
 | `zhiguang_be/docs/architecture design/RAG多轮记忆改造方案.md` | RAG 多轮记忆改造方案 |
 | `zhiguang_be/docs/architecture design/vibe-pay设计方案.md` | Vibe Pay 买断接入 |
+| `zhiguang_be/docs/architecture design/接口文档策略.md` | 接口文档策略：注解即契约（ADR） |
+| `zhiguang_be/docs/architecture design/用户关系设计方案.md` | 知光APP用户关系模块技术方案 |
+| `zhiguang_be/docs/architecture design/知光知识社区_全库RAG问答改造计划.md` | 知光知识社区：全库 RAG 问答改造计划 |
+| `zhiguang_be/docs/architecture design/计数系统设计方案.md` | 计数系统设计方案（位图 + 事件聚合 + SDS） |
 | `zhiguang_be/docs/CICD/ci-cd-runbook.md` | CI/CD 排障手册 |
+| `zhiguang_fe/docs/API interface/API文档页面.md` | 前端：API 接口文档与 MCP 开发者文档入口 |
 | `zhiguang_fe/docs/API interface/模块说明_反馈.md` | 反馈 模块说明（前端对接视角） |
-| `zhiguang_fe/docs/API interface/模块说明_计数.md` | 计数 模块说明（前端对接视角） |
-| `zhiguang_fe/docs/API interface/模块说明_认证.md` | 认证与验证码 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_市场.md` | 市场（市集 · 商品与订单）模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_搜索.md` | 搜索 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_用户关系.md` | 用户关系 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_知文.md` | 知文 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_计数.md` | 计数 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_认证.md` | 认证与验证码 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_资讯.md` | 资讯 模块说明（前端对接视角） |
-| `zhiguang_fe/docs/API interface/API文档页面.md` | 前端：API 接口文档与 MCP 开发者文档入口 |
 <!-- /AUTO:docs -->
 
 ## 给 AI 协作者
