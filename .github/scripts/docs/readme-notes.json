@@ -37,7 +37,7 @@
     "user": "用户与第三方身份持久化：账号查询创建、角色、user_identity 绑定"
   },
   "scripts": {
-    ".github/scripts/ai": "AI 开发链路脚本：issue→PR、自动修复、PR 审查、部署门禁",
+    ".github/scripts/ai": "AI 开发链路脚本：issue→PR、自动修复、PR 审查、部署门禁；成功部署后的耗时复盘（CD Reflect）",
     ".github/scripts/docs": "文档生成与提交脚本（OpenAPI 快照、README 事实同步）",
     "news_collect/(根级脚本)": "D1 拉取入库、TG 会话采集与探活脚本",
     "news_collect/cf-worker": "Cloudflare Worker：抓取 TG 频道写入 D1",

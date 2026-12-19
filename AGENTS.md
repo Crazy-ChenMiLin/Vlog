@@ -230,3 +230,13 @@ public class MarketController {
 8. **bot 提交带 `[skip ci]` 时，它自己就是最后一道检查。** 派生文件（如 `openapi.d.ts` 之于 `openapi.json`）必须与源文件出自同一次提交，否则 main 会带着脏状态挡住下一个无关 push（见 runbook 2.9）。
 
 改流水线时的额外要求：改完先本地验证 YAML 能解析（`python -c "import yaml; yaml.safe_load(open(...))"`），并在推送后确认远端内容确实是新版。
+
+## 七、CI/CD 成功部署后的复盘与优化
+
+**只有 `main` 上的 `CI/CD · 知光部署（Zhiguang Deploy）` 全绿（conclusion=success）后，才做性能复盘与优化；部署失败时只处理失败**（AI · 失败分诊 / AI · 自动修复），不要在失败状态上叠加性能改动。
+
+- **记录成功部署**：`AI · 部署复盘（CD Reflect）` 在成功部署后读取本次 run 的 job/step 耗时、最慢步骤与最近成功趋势，写入汇总 issue「[CD Reflect] CI/CD 成功部署记录与优化复盘」，并附 AI 优化建议；它不修改代码、不直接开 PR。
+- **先量后改**：用 GitHub Actions API 对比前后成功 run 的总耗时与最慢步骤（run ID + 证据），至少看 2~3 次成功样本；不要凭感觉、不要拿失败/异常 run 当基线。
+- **优化顺序**：action/依赖下载 → 跨 runner 搬运/传输 → 无谓串行 → runner 排队 → 启动/测试本身；缓存必须用 lock 文件或源码 tree 哈希做失效校验，禁止缓存密钥、盲删 git 锁或绕过质量闸门。
+- **红线**：不得跳过或削弱 AI 审批、契约测试、E2E、UI 回归、安全扫描；不得自动直推 main。任何性能改动走分支/PR，必须通过完整部署验证。
+- 当前基线与已知瓶颈记录在 [`docs/ci-cd-runbook.md`](zhiguang_be/docs/CICD/ci-cd-runbook.md) 第六节；数字会变，以最近成功 run 为准。
