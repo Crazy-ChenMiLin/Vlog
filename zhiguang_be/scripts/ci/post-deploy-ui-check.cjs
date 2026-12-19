@@ -8,10 +8,23 @@ const assert = (cond, msg) => {
 
 // 页面里存在 RAG 流式请求等长连接，networkidle 可能永远不触发；
 // 所以以 domcontentloaded 为准，再尽力等一次 networkidle，超时不算失败。
+// 自托管 runner 出网到 Cloudflare 偶发抖动（Chromium 的 DoH/连接超时），单次 goto 失败不代表页面坏了；
+// 3 次重试，仍失败才让 job 红。
 const gotoPage = async (page, url) => {
-  await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45_000 });
-  await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
-  await page.waitForTimeout(300);
+  let lastErr;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45_000 });
+      await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+      await page.waitForTimeout(300);
+      return;
+    } catch (err) {
+      lastErr = err;
+      console.warn(`[ui-check] goto ${url} 第 ${attempt}/3 次失败：${String(err && err.message || err).split("\n")[0]}`);
+      await page.waitForTimeout(2_000);
+    }
+  }
+  throw lastErr;
 };
 
 const checkFloatingField = async (page, inputSelector, labelText, sampleValue) => {
