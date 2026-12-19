@@ -37,6 +37,7 @@
 | `profile` | 用户资料与头像 |
 | `relation` | 关注、取关、粉丝与关注列表，Outbox + Canal + Kafka 异步同步 |
 | `search` | Elasticsearch 索引、全文检索与输入联想，索引由 canal-outbox 事件驱动 |
+| `sites` | 站长生态站点目录：内置目录、分类数量与关键词搜索，公开只读 |
 | `storage` | 对象存储预签名直传：按 scene 决定对象路径与 Content-Type，URL 10 分钟有效 |
 | `user` | 用户与第三方身份持久化：账号查询创建、角色、user_identity 绑定 |
 

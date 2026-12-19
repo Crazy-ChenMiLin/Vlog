@@ -27,13 +27,14 @@
     "limit": "AI 问答三道限流：Redisson 全局令牌桶 + 分布式信号量 + 每用户滑动窗口",
     "llm": "大模型与 RAG 全部能力：Agent 式编排、混合召回与 RRF 融合、HyDE、查询改写、多轮记忆、图谱增强、证据校验",
     "market": "知文单篇付费市集：上架申请 → 审批网关回调 → 上架 → 下单 → 支付回调 → 永久阅读权益，含站内消息",
+    "mcp": "MCP（模型上下文协议）服务：公开只读工具，供外部 AI 客户端检索知文、读取详情/Markdown、Feed 与资讯",
     "payment": "支付宝 Vibe 会员：商品信息与当前用户购买权益查询",
     "profile": "用户资料与头像",
     "relation": "关注/取关、粉丝与关注列表，Outbox + Canal + Kafka 异步同步",
     "search": "Elasticsearch 索引、全文检索与输入联想，索引由 canal-outbox 事件驱动",
+    "sites": "站长生态站点目录：分类、数量与关键词搜索（公开只读）",
     "storage": "对象存储预签名直传：按 scene 决定对象路径与 Content-Type，URL 10 分钟有效",
-    "user": "用户与第三方身份持久化：账号查询创建、角色、user_identity 绑定",
-    "mcp": "MCP（模型上下文协议）服务：公开只读工具，供外部 AI 客户端检索知文、读取详情/Markdown、Feed 与资讯"
+    "user": "用户与第三方身份持久化：账号查询创建、角色、user_identity 绑定"
   },
   "scripts": {
     ".github/scripts/ai": "AI 开发链路脚本：issue→PR、自动修复、PR 审查、部署门禁",

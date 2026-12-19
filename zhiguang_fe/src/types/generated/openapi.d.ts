@@ -1572,6 +1572,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 搜索或筛选站点
+         * @description 公开访问、无需鉴权；q 匹配站点名称/域名/描述/标签，category 为分类 key（默认 all），返回各分类数量与命中站点列表。
+         */
+        get: operations["listSites"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2226,6 +2246,31 @@ export interface components {
             content?: string;
             authorNickname?: string;
             tags?: string;
+        };
+        SiteCategoryResponse: {
+            key?: string;
+            label?: string;
+            icon?: string;
+            /** Format: int64 */
+            count?: number;
+        };
+        SiteItemResponse: {
+            id?: string;
+            name?: string;
+            domain?: string;
+            url?: string;
+            icon?: string;
+            category?: string;
+            categoryLabel?: string;
+            status?: string;
+            statusText?: string;
+            description?: string;
+        };
+        SiteListResponse: {
+            categories?: components["schemas"]["SiteCategoryResponse"][];
+            items?: components["schemas"]["SiteItemResponse"][];
+            /** Format: int64 */
+            total?: number;
         };
     };
     responses: never;
@@ -4086,6 +4131,31 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listSites: {
+        parameters: {
+            query?: {
+                /** @description 搜索关键词，最长 50 字符 */
+                q?: string;
+                /** @description 分类 key：all/cloud/ai/tools/portal/service，默认 all */
+                category?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteListResponse"];
+                };
             };
         };
     };
