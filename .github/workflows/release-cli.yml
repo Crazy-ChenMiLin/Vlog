@@ -1,17 +1,29 @@
 name: Release · CLI（CLI 发布）
 
-# 打 cli-v* tag 触发发布。
+# 三种触发：
+#   1. 手动打 cli-v* tag：指定版本发布（版本号必须与 package.json 一致）
+#   2. Docs · API 完成：如果这次真的改了 openapi.json，自动 patch +1 并发布
+#   3. 手动 workflow_dispatch：force_publish=true 时强制走自动发布
+#
 # 认证使用 npm Trusted Publishing（OIDC），不在仓库里保存 NPM_TOKEN。
-# 前提：
-#   1. 包已存在于 npm（首次版本需维护者人工发布，npm 不支持为不存在的包预配 Trusted Publisher）；
-#   2. 已在 npm 包设置 -> Trusted Publisher 中登记本仓库与下方 workflow 文件名。
+# 注意：workflow_run.workflows 必须与 docs-api.yml 的 name 完全一致；
+#       如果 Docs · API 改名，这里和 mcp-deploy.yml 要同步改。
 on:
   push:
     tags:
       - "cli-v*"
+  workflow_run:
+    workflows: ["Docs · API（API 文档同步）"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      force_publish:
+        description: "强制自增 CLI 版本并发布（不检查 OpenAPI 是否变化）"
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write
   id-token: write
 
 concurrency:
@@ -23,22 +35,54 @@ jobs:
     name: CLI · 发布到 npm
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: zhiguang_cli
     steps:
-      - uses: actions/checkout@v4
+      - name: 拉取代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
 
-      - name: 检查 Node / npm 版本
+      - name: 判断发布模式
+        id: mode
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          RUN_HEAD: ${{ github.event.workflow_run.head_sha }}
+          FORCE_PUBLISH: ${{ github.event.inputs.force_publish }}
         run: |
-          set -e
+          set -euo pipefail
+          mode=skip
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ]; then
+            mode=tag
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "${FORCE_PUBLISH:-false}" = "true" ]; then
+            mode=auto
+          elif [ "$EVENT_NAME" = "workflow_run" ]; then
+            if [ -n "${RUN_HEAD:-}" ] && git cat-file -e "${RUN_HEAD}^{commit}" 2>/dev/null; then
+              if git merge-base --is-ancestor "$RUN_HEAD" HEAD && \
+                 git diff --name-only "$RUN_HEAD" HEAD -- 'zhiguang_be/docs/API interface/openapi.json' | grep -q .; then
+                mode=auto
+              fi
+            else
+              echo "::warning::取不到 Docs API 运行前的 commit（${RUN_HEAD:-空}），跳过自动发布"
+            fi
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "发布模式：$mode"
+
+      - name: 检查 npm CLI 版本
+        if: steps.mode.outputs.mode != 'skip'
+        shell: bash
+        run: |
+          set -euo pipefail
           node --version
-          npm --version
           npm_ver=$(npm --version)
+          echo "npm $npm_ver"
           node -e '
             const actual = process.argv[1].split(".").map(Number);
             const [a, b, c] = actual;
@@ -48,17 +92,73 @@ jobs:
             }
           ' "$npm_ver"
 
-      - name: 校验 tag 与 package.json 版本一致
+      - name: 自动升版本并提交（OpenAPI 有变化）
+        if: steps.mode.outputs.mode == 'auto'
+        id: bump
+        working-directory: zhiguang_cli
+        shell: bash
         run: |
-          set -e
-          VERSION=$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).version")
-          test "cli-v${VERSION}" = "${GITHUB_REF_NAME}" || {
-            echo "tag ${GITHUB_REF_NAME} 与 package.json 版本 cli-v${VERSION} 不一致"
+          set -euo pipefail
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          VERSION=""
+          for i in $(seq 1 20); do
+            npm version patch --no-git-tag-version >/dev/null
+            CANDIDATE=$(node -p "require('./package.json').version")
+            if npm view "zhiguang-cli@${CANDIDATE}" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+              echo "版本 ${CANDIDATE} 已被占用，继续 patch"
+              continue
+            fi
+            VERSION="$CANDIDATE"
+            break
+          done
+          test -n "$VERSION" || { echo "::error::连续 20 个 patch 版本都已被占用"; exit 1; }
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "准备自动发布版本：${VERSION}"
+          cd ..
+          git add zhiguang_cli/package.json
+          git commit -m "chore(cli): auto release ${VERSION} [skip ci]"
+          PUSHED=false
+          for i in 1 2 3; do
+            if git push origin HEAD:main; then PUSHED=true; break; fi
+            echo "push 失败，尝试同步远端 main 后重试"
+            git fetch origin main
+            git rebase FETCH_HEAD || { echo "::error::rebase 冲突，停止发布"; exit 1; }
+            sleep 2
+          done
+          if [ "$PUSHED" != "true" ]; then
+            echo "::error::版本提交推送失败"
             exit 1
-          }
+          fi
+
+      - name: 校验/确定发布版本
+        id: version
+        if: steps.mode.outputs.mode != 'skip'
+        working-directory: zhiguang_cli
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "${{ steps.mode.outputs.mode }}" = "tag" ]; then
+            test "cli-v${VERSION}" = "${GITHUB_REF_NAME}" || {
+              echo "tag ${GITHUB_REF_NAME} 与 package.json 版本 cli-v${VERSION} 不一致"
+              exit 1
+            }
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "发布版本：${VERSION}"
+
+      - name: 消费者契约检查
+        if: steps.mode.outputs.mode != 'skip'
+        working-directory: zhiguang_cli
+        run: node ../test/contract/check_consumer_contracts.mjs
 
       - name: 测试
+        if: steps.mode.outputs.mode != 'skip'
+        working-directory: zhiguang_cli
         run: npm test
 
       - name: 发布到 npm（OIDC）
+        if: steps.mode.outputs.mode != 'skip'
+        working-directory: zhiguang_cli
         run: npm publish --access public

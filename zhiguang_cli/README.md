@@ -170,18 +170,27 @@ npm publish --registry=https://registry.npmjs.org --access public
 
 首版发布后，在 npm 包设置 → Trusted Publisher 选择 GitHub Actions，仓库填 `Crazy-ChenMiLin/Vlog`，Workflow 填 `release-cli.yml`。
 
-后续发布：
+当前自动化（主要方式）：
+
+- `Docs · API（API 文档同步）` 完成后，如果这次提交确实修改了 `zhiguang_be/docs/API interface/openapi.json`，`Release · CLI` 会自动：
+  1. 把 `zhiguang_cli/package.json` 的 patch 版本 +1 并提交到 main；
+  2. 运行消费者契约检查（`test/contract/check_consumer_contracts.mjs`）和 `npm test`；
+  3. 通过 OIDC 发布到 npm。
+- 没改 OpenAPI 时不会发布。
+- 需要在 npm 包设置里保留 Trusted Publisher：GitHub Actions / 仓库 `Crazy-ChenMiLin/Vlog` / workflow `release-cli.yml`。
+
+手动指定版本（需要时）：
 
 ```bash
 cd zhiguang_cli
-npm version patch --no-git-tag-version   # 例如 0.1.0 -> 0.1.1
+npm version patch --no-git-tag-version   # 例如 0.1.1 -> 0.1.2
 git add package.json
-git commit -m "chore(cli): release 0.1.1"
-git tag cli-v0.1.1
+git commit -m "chore(cli): release 0.1.2"
+git tag cli-v0.1.2
 git push
-git push origin cli-v0.1.1
+git push origin cli-v0.1.2
 ```
 
-tag 会触发 `.github/workflows/release-cli.yml`：校验 tag 与 `package.json` 版本一致 → `npm test` → `npm publish`。
+tag 会触发 `.github/workflows/release-cli.yml`：校验 tag 与 `package.json` 版本一致 → 契约检查 → `npm test` → `npm publish`。也可以在 Actions 手动运行该 workflow，`force_publish=true` 时强制自动升版发布。
 
 > 如果本机 npm 还是国内镜像（`registry.npmmirror.com`），发布相关命令务必带 `--registry=https://registry.npmjs.org` 或先切回官方源；镜像只读，不能发布。

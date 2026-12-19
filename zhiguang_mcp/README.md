@@ -49,4 +49,18 @@ CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_EMAIL=... CLOUDFLARE_API_KEY=... \
   node scripts/deploy-cf.mjs
 ```
 
-改了知光 OpenAPI 后重新 `npm run build && node scripts/deploy-cf.mjs` 即可同步新接口为工具。
+改了知光 OpenAPI 后由 workflow 自动 build + deploy，见下节。
+
+## 自动部署
+
+`.github/workflows/mcp-deploy.yml` 会在以下情况自动部署：
+
+- `Docs · API（API 文档同步）` 完成，且这次提交修改了 `zhiguang_be/docs/API interface/openapi.json`；
+- push 到 main 且改动 `zhiguang_mcp/**`；
+- 在 Actions 页手动运行 `Deploy · MCP（MCP 自动部署）`。
+
+流程：消费者契约检查 → `npm test` → `node scripts/deploy-cf.mjs` → `https://mcp.chenmilin.xyz/health` 冒烟检查。
+
+需要 GitHub 仓库 Secrets：`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_API_TOKEN`；可选 Variables：`MCP_ZONE_ID`、`MCP_HOSTNAME`、`MCP_ZONE_NAME`。本地环境变量方式仍可用于手工部署。
+
+全量工具随 OpenAPI 快照自动生成；7 个精选工具的接口路径由 `test/contract/check_consumer_contracts.mjs` 校验。

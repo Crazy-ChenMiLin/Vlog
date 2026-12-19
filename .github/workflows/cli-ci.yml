@@ -4,11 +4,15 @@ on:
   pull_request:
     paths:
       - "zhiguang_cli/**"
+      - "test/contract/check_consumer_contracts.mjs"
+      - "zhiguang_be/docs/API interface/openapi.json"
       - ".github/workflows/cli-ci.yml"
   push:
     branches: [main]
     paths:
       - "zhiguang_cli/**"
+      - "test/contract/check_consumer_contracts.mjs"
+      - "zhiguang_be/docs/API interface/openapi.json"
       - ".github/workflows/cli-ci.yml"
   workflow_dispatch:
 
@@ -38,6 +42,9 @@ jobs:
         run: |
           node --version
           npm --version
+
+      - name: 消费者契约检查
+        run: node ../test/contract/check_consumer_contracts.mjs
 
       - name: 测试
         run: npm test
