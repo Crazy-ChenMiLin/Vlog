@@ -8,6 +8,15 @@ case "$(uname -m)" in
   *) echo "Unsupported runner architecture: $(uname -m)" >&2; exit 1 ;;
 esac
 
+cache_root="${HOME:-/tmp}/.cache/zhiguang-node"
+cache_dir="$cache_root/node-$version-linux-$architecture"
+if [ -x "$cache_dir/bin/node" ]; then
+  echo "Reuse cached Node $version: $cache_dir"
+  "$cache_dir/bin/node" --version
+  printf '%s\n' "$cache_dir/bin" >> "${GITHUB_PATH:?Set GITHUB_PATH}"
+  exit 0
+fi
+
 download_dir="$(mktemp -d "${RUNNER_TEMP:?Set RUNNER_TEMP}/zhiguang-node.XXXXXX")"
 archive="node-$version-linux-$architecture.tar.xz"
 release_url="https://nodejs.org/dist/$version"
@@ -26,6 +35,14 @@ if ! curl "${curl_options[@]}" --max-time 45 --output "$archive" "$mirror_url/$a
 fi
 tar -xJf "$archive"
 
-bin="$download_dir/${archive%.tar.xz}/bin"
+mkdir -p "$cache_root"
+extracted="$download_dir/${archive%.tar.xz}"
+if [ -d "$cache_dir" ]; then
+  rm -rf "$extracted"
+else
+  mv "$extracted" "$cache_dir" 2>/dev/null || { rm -rf "$extracted"; [ -x "$cache_dir/bin/node" ] || { mkdir -p "$cache_dir"; tar -xJf "$archive" -C "$cache_dir" --strip-components=1; }; }
+fi
+
+bin="$cache_dir/bin"
 "$bin/node" --version
 printf '%s\n' "$bin" >> "${GITHUB_PATH:?Set GITHUB_PATH}"

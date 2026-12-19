@@ -144,12 +144,6 @@ jobs:
           fi
       - name: Check frontend GEO/SEO dist artifacts
         run: bash zhiguang_be/scripts/ci/check-frontend-geo-dist.sh zhiguang_fe/dist
-      - name: Upload frontend dist artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: zhiguang-fe-dist
-          path: zhiguang_fe/dist
-          retention-days: 1
 
   # ══ 静态契约检查（Spectral / 路由对齐 / 生成类型 / 破坏性变更）══
   contract-static:
@@ -232,54 +226,67 @@ jobs:
         run: |
           echo "$SUDO_PASSWORD" | sudo -S chown -R "$(id -u):$(id -g)" "${RUNNER_WORKSPACE:-$GITHUB_WORKSPACE/..}" || true
 
-      - name: Pick git mirror
-        # 这一步必须在 checkout 之前：它决定 checkout 走哪条路径，不能调用仓库里的脚本。
+      - name: Checkout（自托管直连/镜像，不依赖 actions/checkout）
+        env:
+          FETCH_DEPTH: "1"
         run: |
-          REPO="${GIT_MIRROR_REPO:-Crazy-ChenMiLin/Vlog}"
-          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-15}"
+          set -euo pipefail
+          REPO="${GIT_MIRROR_REPO:-${GITHUB_REPOSITORY}}"
+          SHA="${GITHUB_SHA:?missing GITHUB_SHA}"
+          DEPTH="${FETCH_DEPTH:-1}"
+          FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-60}"
           git config --global http.version HTTP/1.1
-          CANDIDATES=(
-            ""
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          MIRRORS=(
             "https://ghfast.top/https://github.com/"
             "https://gh-proxy.com/https://github.com/"
             "https://github.moeyy.xyz/https://github.com/"
             "https://v4.gh-proxy.org/https://github.com/"
           )
-
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in "${CANDIDATES[@]}"; do
-            [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
+          for m in "${MIRRORS[@]}"; do
+            git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
           done
-
-          for m in "${CANDIDATES[@]}"; do
-            label="${m:-直连}"
-            target="${m}${REPO}.git"
-            if [[ -z "$m" ]]; then
-              target="https://github.com/${REPO}.git"
+          cd "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE" 2>/dev/null || true
+          if [ ! -d .git ]; then
+            git init -q
+            git remote add origin "https://github.com/${REPO}.git"
+          fi
+          git remote set-url origin "https://github.com/${REPO}.git"
+          fetch() {
+            timeout "$FETCH_TIMEOUT" git fetch --no-tags --prune --no-recurse-submodules \
+              --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
+          }
+          if fetch; then
+            echo "使用直连 github.com"
+          else
+            echo "直连 fetch 失败，并行探测镜像..."
+            tmp="$(mktemp -d)"
+            idx=0
+            for m in "${MIRRORS[@]}"; do
+              idx=$((idx + 1))
+              (
+                if timeout 8 git ls-remote "${m}${REPO}.git" HEAD >/dev/null 2>&1; then
+                  printf '%s' "$m" > "$tmp/$idx"
+                fi
+              ) &
+            done
+            wait
+            chosen=""
+            for i in $(seq 1 ${#MIRRORS[@]}); do
+              if [ -f "$tmp/$i" ]; then chosen="$(cat "$tmp/$i")"; break; fi
+            done
+            rm -rf "$tmp"
+            if [ -z "$chosen" ]; then
+              echo "::error::git fetch 失败且所有镜像不可用"
+              exit 1
             fi
-            if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
-              if [[ -z "$m" ]]; then
-                echo "使用直连 github.com（ls-remote ${PROBE_TIMEOUT}s 内成功）"
-                exit 0
-              fi
-              git config --global "url.${m}.insteadOf" https://github.com/
-              echo "使用镜像：$m（ls-remote ${PROBE_TIMEOUT}s 内成功）"
-              exit 0
-            fi
-            echo "不可用：$label（ls-remote ${PROBE_TIMEOUT}s 内未成功）"
-          done
-          echo "::warning::没有可用的 GitHub 访问路径，将直连重试；失败时请检查 runner 出网"
-
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          clean: false
-          fetch-depth: 1
-          persist-credentials: false
-        env:
-          GIT_CONFIG_COUNT: 1
-          GIT_CONFIG_KEY_0: http.version
-          GIT_CONFIG_VALUE_0: HTTP/1.1
+            echo "使用镜像：$chosen"
+            git config --global "url.${chosen}.insteadOf" https://github.com/
+            fetch || { echo "::error::镜像 fetch 失败：$chosen"; exit 1; }
+          fi
+          git reset --hard "$SHA"
+          echo "Checked out $(git rev-parse --short HEAD) at $(date -u +%H:%M:%S)"
 
       - name: Run backend trade pipeline against zhiguang_auth_test
         env:
@@ -317,13 +324,12 @@ jobs:
 
   pipeline-e2e:
     name: Pipeline / E2E · 双角色交易全链路 (Playwright)
-    needs: [changes, ci-frontend, contract-static, pipeline-backend]
+    needs: [changes, ci-frontend, contract-static]
     if: >-
       always() &&
       needs.changes.outputs.e2e == 'true' &&
       (needs.ci-frontend.result == 'success' || needs.ci-frontend.result == 'skipped') &&
-      (needs.contract-static.result == 'success' || needs.contract-static.result == 'skipped') &&
-      (needs.pipeline-backend.result == 'success' || needs.pipeline-backend.result == 'skipped')
+      (needs.contract-static.result == 'success' || needs.contract-static.result == 'skipped')
     runs-on: self-hosted
     timeout-minutes: 15
 
@@ -334,91 +340,74 @@ jobs:
         run: |
           echo "$SUDO_PASSWORD" | sudo -S chown -R "$(id -u):$(id -g)" "${RUNNER_WORKSPACE:-$GITHUB_WORKSPACE/..}" || true
 
-      - name: Pick git mirror
+      - name: Checkout（自托管直连/镜像，不依赖 actions/checkout）
+        env:
+          FETCH_DEPTH: "1"
         run: |
-          REPO="${GIT_MIRROR_REPO:-Crazy-ChenMiLin/Vlog}"
-          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-15}"
+          set -euo pipefail
+          REPO="${GIT_MIRROR_REPO:-${GITHUB_REPOSITORY}}"
+          SHA="${GITHUB_SHA:?missing GITHUB_SHA}"
+          DEPTH="${FETCH_DEPTH:-1}"
+          FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-60}"
           git config --global http.version HTTP/1.1
-          CANDIDATES=(
-            ""
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          MIRRORS=(
             "https://ghfast.top/https://github.com/"
             "https://gh-proxy.com/https://github.com/"
             "https://github.moeyy.xyz/https://github.com/"
             "https://v4.gh-proxy.org/https://github.com/"
           )
-
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in "${CANDIDATES[@]}"; do
-            [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
+          for m in "${MIRRORS[@]}"; do
+            git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
           done
-
-          for m in "${CANDIDATES[@]}"; do
-            label="${m:-直连}"
-            target="${m}${REPO}.git"
-            if [[ -z "$m" ]]; then
-              target="https://github.com/${REPO}.git"
+          cd "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE" 2>/dev/null || true
+          if [ ! -d .git ]; then
+            git init -q
+            git remote add origin "https://github.com/${REPO}.git"
+          fi
+          git remote set-url origin "https://github.com/${REPO}.git"
+          fetch() {
+            timeout "$FETCH_TIMEOUT" git fetch --no-tags --prune --no-recurse-submodules \
+              --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
+          }
+          if fetch; then
+            echo "使用直连 github.com"
+          else
+            echo "直连 fetch 失败，并行探测镜像..."
+            tmp="$(mktemp -d)"
+            idx=0
+            for m in "${MIRRORS[@]}"; do
+              idx=$((idx + 1))
+              (
+                if timeout 8 git ls-remote "${m}${REPO}.git" HEAD >/dev/null 2>&1; then
+                  printf '%s' "$m" > "$tmp/$idx"
+                fi
+              ) &
+            done
+            wait
+            chosen=""
+            for i in $(seq 1 ${#MIRRORS[@]}); do
+              if [ -f "$tmp/$i" ]; then chosen="$(cat "$tmp/$i")"; break; fi
+            done
+            rm -rf "$tmp"
+            if [ -z "$chosen" ]; then
+              echo "::error::git fetch 失败且所有镜像不可用"
+              exit 1
             fi
-            if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
-              if [[ -z "$m" ]]; then
-                echo "使用直连 github.com（ls-remote ${PROBE_TIMEOUT}s 内成功）"
-                exit 0
-              fi
-              git config --global "url.${m}.insteadOf" https://github.com/
-              echo "使用镜像：$m（ls-remote ${PROBE_TIMEOUT}s 内成功）"
-              exit 0
-            fi
-            echo "不可用：$label（ls-remote ${PROBE_TIMEOUT}s 内未成功）"
-          done
-          echo "::warning::没有可用的 GitHub 访问路径，将直连重试；失败时请检查 runner 出网"
-
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          clean: false
-          fetch-depth: 1
-          persist-credentials: false
-        env:
-          GIT_CONFIG_COUNT: 1
-          GIT_CONFIG_KEY_0: http.version
-          GIT_CONFIG_VALUE_0: HTTP/1.1
+            echo "使用镜像：$chosen"
+            git config --global "url.${chosen}.insteadOf" https://github.com/
+            fetch || { echo "::error::镜像 fetch 失败：$chosen"; exit 1; }
+          fi
+          git reset --hard "$SHA"
+          echo "Checked out $(git rev-parse --short HEAD) at $(date -u +%H:%M:%S)"
 
       - name: Set up Node
         timeout-minutes: 5
         run: bash zhiguang_be/scripts/deploy/setup-frontend-node.sh
 
-      - name: Ensure frontend preview deps are ready
-        working-directory: zhiguang_fe
-        run: |
-          LOCK_TREE="$(git rev-parse HEAD:zhiguang_fe/package-lock.json 2>/dev/null || echo none)"
-          if [ ! -x node_modules/.bin/vite ] || [ "$(cat node_modules/.lock-tree 2>/dev/null || true)" != "$LOCK_TREE" ]; then
-            npm install --prefer-offline --no-audit --no-fund
-            printf '%s\n' "$LOCK_TREE" > node_modules/.lock-tree
-          else
-            echo "Reuse cached zhiguang_fe/node_modules"
-          fi
-
-      - name: Clear stale frontend dist before artifact download
-        if: needs.changes.outputs.frontend == 'true'
-        run: rm -rf zhiguang_fe/dist
-
-      - name: Download frontend dist artifact
-        if: needs.changes.outputs.frontend == 'true'
-        uses: actions/download-artifact@v4
-        with:
-          name: zhiguang-fe-dist
-          path: zhiguang_fe/dist
-
-      - name: Build frontend preview bundle if frontend job skipped
-        if: needs.changes.outputs.frontend != 'true'
-        working-directory: zhiguang_fe
-        run: |
-          FE_TREE="$(git rev-parse HEAD:zhiguang_fe 2>/dev/null || echo none)"
-          if [ ! -f dist/index.html ] || [ "$(cat dist/.fe-tree 2>/dev/null || true)" != "$FE_TREE" ]; then
-            npm run build
-            printf '%s\n' "$FE_TREE" > dist/.fe-tree
-          else
-            echo "Reuse cached zhiguang_fe/dist"
-          fi
+      - name: Prepare frontend dist (reuse/build on self-hosted runner)
+        run: bash zhiguang_be/scripts/ci/frontend-dist.sh
 
       - name: Ensure Playwright image is cached
         env:
@@ -484,49 +473,67 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
-      - name: Pick git mirror
+      - name: Checkout（自托管直连/镜像，不依赖 actions/checkout）
+        env:
+          FETCH_DEPTH: "2"
         run: |
-          REPO="${GIT_MIRROR_REPO:-Crazy-ChenMiLin/Vlog}"
-          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-15}"
+          set -euo pipefail
+          REPO="${GIT_MIRROR_REPO:-${GITHUB_REPOSITORY}}"
+          SHA="${GITHUB_SHA:?missing GITHUB_SHA}"
+          DEPTH="${FETCH_DEPTH:-1}"
+          FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-60}"
           git config --global http.version HTTP/1.1
-          CANDIDATES=(
-            ""
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          MIRRORS=(
             "https://ghfast.top/https://github.com/"
             "https://gh-proxy.com/https://github.com/"
             "https://github.moeyy.xyz/https://github.com/"
             "https://v4.gh-proxy.org/https://github.com/"
           )
-
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in "${CANDIDATES[@]}"; do
-            [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
+          for m in "${MIRRORS[@]}"; do
+            git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
           done
-
-          for m in "${CANDIDATES[@]}"; do
-            label="${m:-直连}"
-            target="${m}${REPO}.git"
-            if [[ -z "$m" ]]; then
-              target="https://github.com/${REPO}.git"
+          cd "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE" 2>/dev/null || true
+          if [ ! -d .git ]; then
+            git init -q
+            git remote add origin "https://github.com/${REPO}.git"
+          fi
+          git remote set-url origin "https://github.com/${REPO}.git"
+          fetch() {
+            timeout "$FETCH_TIMEOUT" git fetch --no-tags --prune --no-recurse-submodules \
+              --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
+          }
+          if fetch; then
+            echo "使用直连 github.com"
+          else
+            echo "直连 fetch 失败，并行探测镜像..."
+            tmp="$(mktemp -d)"
+            idx=0
+            for m in "${MIRRORS[@]}"; do
+              idx=$((idx + 1))
+              (
+                if timeout 8 git ls-remote "${m}${REPO}.git" HEAD >/dev/null 2>&1; then
+                  printf '%s' "$m" > "$tmp/$idx"
+                fi
+              ) &
+            done
+            wait
+            chosen=""
+            for i in $(seq 1 ${#MIRRORS[@]}); do
+              if [ -f "$tmp/$i" ]; then chosen="$(cat "$tmp/$i")"; break; fi
+            done
+            rm -rf "$tmp"
+            if [ -z "$chosen" ]; then
+              echo "::error::git fetch 失败且所有镜像不可用"
+              exit 1
             fi
-            if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
-              if [[ -z "$m" ]]; then
-                echo "使用直连 github.com（ls-remote ${PROBE_TIMEOUT}s 内成功）"
-                exit 0
-              fi
-              git config --global "url.${m}.insteadOf" https://github.com/
-              echo "使用镜像：$m（ls-remote ${PROBE_TIMEOUT}s 内成功）"
-              exit 0
-            fi
-            echo "不可用：$label（ls-remote ${PROBE_TIMEOUT}s 内未成功）"
-          done
-          echo "::warning::没有可用的 GitHub 访问路径，将直连重试；失败时请检查 runner 出网"
-
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          clean: false
-          fetch-depth: 2
-          fetch-tags: false
+            echo "使用镜像：$chosen"
+            git config --global "url.${chosen}.insteadOf" https://github.com/
+            fetch || { echo "::error::镜像 fetch 失败：$chosen"; exit 1; }
+          fi
+          git reset --hard "$SHA"
+          echo "Checked out $(git rev-parse --short HEAD) at $(date -u +%H:%M:%S)"
 
       - name: Set up Node
         timeout-minutes: 5
@@ -563,53 +570,67 @@ jobs:
     timeout-minutes: 25
 
     steps:
-      - name: Pick git mirror
+      - name: Checkout（自托管直连/镜像，不依赖 actions/checkout）
+        env:
+          FETCH_DEPTH: "1"
         run: |
-          REPO="${GIT_MIRROR_REPO:-Crazy-ChenMiLin/Vlog}"
-          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-15}"
+          set -euo pipefail
+          REPO="${GIT_MIRROR_REPO:-${GITHUB_REPOSITORY}}"
+          SHA="${GITHUB_SHA:?missing GITHUB_SHA}"
+          DEPTH="${FETCH_DEPTH:-1}"
+          FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-60}"
           git config --global http.version HTTP/1.1
-          CANDIDATES=(
-            ""
+          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
+          MIRRORS=(
             "https://ghfast.top/https://github.com/"
             "https://gh-proxy.com/https://github.com/"
             "https://github.moeyy.xyz/https://github.com/"
             "https://v4.gh-proxy.org/https://github.com/"
           )
-
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in "${CANDIDATES[@]}"; do
-            [[ -n "$m" ]] && git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
+          for m in "${MIRRORS[@]}"; do
+            git config --global --unset-all "url.${m}.insteadOf" 2>/dev/null || true
           done
-
-          for m in "${CANDIDATES[@]}"; do
-            label="${m:-直连}"
-            target="${m}${REPO}.git"
-            if [[ -z "$m" ]]; then
-              target="https://github.com/${REPO}.git"
+          cd "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE" 2>/dev/null || true
+          if [ ! -d .git ]; then
+            git init -q
+            git remote add origin "https://github.com/${REPO}.git"
+          fi
+          git remote set-url origin "https://github.com/${REPO}.git"
+          fetch() {
+            timeout "$FETCH_TIMEOUT" git fetch --no-tags --prune --no-recurse-submodules \
+              --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
+          }
+          if fetch; then
+            echo "使用直连 github.com"
+          else
+            echo "直连 fetch 失败，并行探测镜像..."
+            tmp="$(mktemp -d)"
+            idx=0
+            for m in "${MIRRORS[@]}"; do
+              idx=$((idx + 1))
+              (
+                if timeout 8 git ls-remote "${m}${REPO}.git" HEAD >/dev/null 2>&1; then
+                  printf '%s' "$m" > "$tmp/$idx"
+                fi
+              ) &
+            done
+            wait
+            chosen=""
+            for i in $(seq 1 ${#MIRRORS[@]}); do
+              if [ -f "$tmp/$i" ]; then chosen="$(cat "$tmp/$i")"; break; fi
+            done
+            rm -rf "$tmp"
+            if [ -z "$chosen" ]; then
+              echo "::error::git fetch 失败且所有镜像不可用"
+              exit 1
             fi
-            if timeout "$PROBE_TIMEOUT" git ls-remote "$target" HEAD >/dev/null 2>&1; then
-              if [[ -z "$m" ]]; then
-                echo "使用直连 github.com（ls-remote ${PROBE_TIMEOUT}s 内成功）"
-                exit 0
-              fi
-              git config --global "url.${m}.insteadOf" https://github.com/
-              echo "使用镜像：$m（ls-remote ${PROBE_TIMEOUT}s 内成功）"
-              exit 0
-            fi
-            echo "不可用：$label（ls-remote ${PROBE_TIMEOUT}s 内未成功）"
-          done
-          echo "::warning::没有可用的 GitHub 访问路径，将直连重试；失败时请检查 runner 出网"
-
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          clean: false
-          fetch-depth: 1
-          persist-credentials: false
-        env:
-          GIT_CONFIG_COUNT: 1
-          GIT_CONFIG_KEY_0: http.version
-          GIT_CONFIG_VALUE_0: HTTP/1.1
+            echo "使用镜像：$chosen"
+            git config --global "url.${chosen}.insteadOf" https://github.com/
+            fetch || { echo "::error::镜像 fetch 失败：$chosen"; exit 1; }
+          fi
+          git reset --hard "$SHA"
+          echo "Checked out $(git rev-parse --short HEAD) at $(date -u +%H:%M:%S)"
 
       - name: Deploy backend container on internal server
         if: needs.changes.outputs.backend == 'true'
@@ -621,16 +642,14 @@ jobs:
           NACOS_NAMESPACE: zhiguang-prod
         run: bash zhiguang_be/scripts/deploy/internal-backend.sh
 
-      - name: Clear stale frontend dist before artifact download
+      - name: Set up Node for frontend build
         if: needs.changes.outputs.frontend == 'true'
-        run: rm -rf zhiguang_fe/dist
+        timeout-minutes: 5
+        run: bash zhiguang_be/scripts/deploy/setup-frontend-node.sh
 
-      - name: Download frontend dist artifact
+      - name: Prepare frontend dist (reuse/build on self-hosted runner)
         if: needs.changes.outputs.frontend == 'true'
-        uses: actions/download-artifact@v4
-        with:
-          name: zhiguang-fe-dist
-          path: zhiguang_fe/dist
+        run: bash zhiguang_be/scripts/ci/frontend-dist.sh
 
       - name: Deploy frontend to cloud gateway
         if: needs.changes.outputs.frontend == 'true'
