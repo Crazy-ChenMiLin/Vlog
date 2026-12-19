@@ -1,0 +1,46 @@
+name: CI · CLI
+
+on:
+  pull_request:
+    paths:
+      - "zhiguang_cli/**"
+      - ".github/workflows/cli-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "zhiguang_cli/**"
+      - ".github/workflows/cli-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cli-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: CLI · 测试
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: zhiguang_cli
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: 检查 Node / npm 版本
+        run: |
+          node --version
+          npm --version
+
+      - name: 测试
+        run: npm test
+
+      - name: 检查包内容
+        run: npm pack --dry-run

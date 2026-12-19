@@ -1,0 +1,42 @@
+{
+  "name": "zhiguang-cli",
+  "version": "0.1.0",
+  "description": "知光命令行：登录、发布 Markdown 文章、查看知文",
+  "type": "module",
+  "bin": {
+    "zg": "cli.mjs"
+  },
+  "files": [
+    "cli.mjs",
+    "lib",
+    "examples",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node cli.mjs",
+    "test": "node --test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Crazy-ChenMiLin/Vlog.git",
+    "directory": "zhiguang_cli"
+  },
+  "homepage": "https://github.com/Crazy-ChenMiLin/Vlog/tree/main/zhiguang_cli#readme",
+  "bugs": {
+    "url": "https://github.com/Crazy-ChenMiLin/Vlog/issues"
+  },
+  "keywords": [
+    "zhiguang",
+    "cli",
+    "markdown",
+    "publish"
+  ],
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  }
+}
