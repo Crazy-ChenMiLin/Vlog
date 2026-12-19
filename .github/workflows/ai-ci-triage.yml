@@ -1,10 +1,10 @@
-name: CI Failure Triage
+name: CI Failure Triage（CI 失败分诊）
 
 # 部署流水线失败后：读取失败 job 日志 → AI 诊断 → 自动建/更新 issue。
 # 只写 issue，不修改代码、不自动部署。
 on:
   workflow_run:
-    workflows: ["CI/CD · Zhiguang"]
+    workflows: ["CI/CD · Zhiguang（知光部署）"]
     types: [completed]
 
 permissions:

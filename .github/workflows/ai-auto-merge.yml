@@ -1,4 +1,4 @@
-name: AI Auto Merge
+name: AI Auto Merge（AI 自动合并）
 
 # 定时扫描可自动合并的 AI PR；全部检查 + AI Review + PR AI Gate 通过后自动 squash merge。
 # 授权只看 issue 标签（ai-auto / ai-auto-merge）或 PR 标签（ai-auto-merge），

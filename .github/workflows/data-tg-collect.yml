@@ -1,4 +1,4 @@
-name: TG Collect
+name: TG Collect（Telegram 采集验证）
 
 # 手动触发：用账号 session 读取已加入的群/频道，验证链路（不写库）
 on:

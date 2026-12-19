@@ -1,4 +1,4 @@
-name: RAG evaluation
+name: RAG evaluation（RAG 评测）
 
 on:
   workflow_dispatch:

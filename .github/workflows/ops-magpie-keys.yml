@@ -1,4 +1,4 @@
-name: Ops · Magpie Keys
+name: Ops · Magpie Keys（网关密钥检查）
 
 on:
   workflow_dispatch:

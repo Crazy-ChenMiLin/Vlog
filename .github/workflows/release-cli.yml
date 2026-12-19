@@ -1,4 +1,4 @@
-name: Release · CLI
+name: Release · CLI（CLI 发布）
 
 # 打 cli-v* tag 触发发布。
 # 认证使用 npm Trusted Publishing（OIDC），不在仓库里保存 NPM_TOKEN。

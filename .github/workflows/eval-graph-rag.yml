@@ -1,4 +1,4 @@
-name: Graph RAG evaluation
+name: Graph RAG evaluation（Graph RAG 评测）
 
 on:
   workflow_dispatch:

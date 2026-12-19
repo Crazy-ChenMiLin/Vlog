@@ -1,4 +1,4 @@
-name: Docs · API
+name: Docs · API（API 文档同步）
 
 # 从运行中的后端抓 OpenAPI，生成接口文档并直接提交到 main。
 # 刻意不用 actions/checkout：国内走镜像克隆要 9 分钟，会撞超时。

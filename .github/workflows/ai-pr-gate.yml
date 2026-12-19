@@ -1,4 +1,4 @@
-name: PR AI Gate
+name: PR AI Gate（PR AI 门禁）
 
 # 把 main 部署前的阻断式 AI 门禁前移到 PR，失败则 PR 不可自动合并。
 on:

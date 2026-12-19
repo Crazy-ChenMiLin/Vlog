@@ -1,4 +1,4 @@
-name: Sync News (CF D1 → MySQL)
+name: Sync News（资讯同步 · CF D1 → MySQL）
 
 # 定时把 Cloudflare D1 里的采集结果拉进内网 MySQL。
 # 采集在 Worker（news_collect/cf-worker）里做，这里只做「拉取 + 入库」，不碰 t.me。

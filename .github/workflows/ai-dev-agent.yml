@@ -1,4 +1,4 @@
-name: AI Dev Agent
+name: AI Dev Agent（AI 开发代理）
 
 # Issue 打 ai-dev / ai-auto 标签后：读 issue + 代码 → AI 生成 patch → 本地快检（ai-auto）→ 建分支/开 PR。
 # ai-dev：只生成 PR，人工合并。
