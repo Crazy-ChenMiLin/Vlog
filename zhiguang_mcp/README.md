@@ -7,7 +7,7 @@
 
 ```text
 https://mcp.chenmilin.xyz/mcp        （POST JSON-RPC；也接受 /）
-https://mcp.chenmilin.xyz/health     （GET 健康检查）
+https://mcp.chenmilin.xyz/health     （GET 健康检查，返回 {"ok":true,"service":"zhiguang-mcp","version":"1.0.0","tools":81}）
 ```
 
 客户端配置（Streamable HTTP）：

@@ -3,8 +3,10 @@
  * 页面 `/mcp` 只做展示，不依赖后端。
  *
  * `healthUrl` 由浏览器跨域读取，必须允许站点来源（当前两个 Worker 的 `/health` 都返回
- * `Access-Control-Allow-Origin: *`）；跨域失败、超时或字段不符时页面降级为状态未知/检测超时，不影响接入地址展示。
- * `healthService` / `expectedTools` 与部署冒烟的 `/health` 断言保持一致，防止服务名或工具数异常仍显示在线。
+ * `Access-Control-Allow-Origin: *`）；跨域失败、超时或字段不符时页面降级为状态未知/检测超时/响应异常，不影响接入地址展示。
+ * `healthService` / `expectedTools` 与对应部署冒烟的 `/health` 断言保持一致：
+ * - 知光 MCP：部署冒烟只断言 `ok`（`/health` 实际返回 ok/service/version/tools，工具数随 OpenAPI 变化，不写死）；
+ * - PMM MCP：部署冒烟断言 `ok`、`service === "pmm-mcp"`、`tools === 20`。
  */
 export type McpServiceItem = {
   id: string;
@@ -33,7 +35,6 @@ export const MCP_SERVICES: McpServiceItem[] = [
     endpoint: "https://mcp.chenmilin.xyz/mcp",
     auth: "公开工具免登录，账号工具用 Bearer accessToken",
     healthUrl: "https://mcp.chenmilin.xyz/health",
-    healthService: "zhiguang-mcp",
     docsPath: "/developers",
     repoUrl: "https://github.com/Crazy-ChenMiLin/Vlog/tree/main/zhiguang_mcp"
   },

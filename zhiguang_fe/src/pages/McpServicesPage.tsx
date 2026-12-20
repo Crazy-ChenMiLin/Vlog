@@ -15,7 +15,7 @@ type HealthPayload = {
 };
 
 type HealthEntry = {
-  status: "online" | "offline" | "timeout";
+  status: "online" | "offline" | "timeout" | "invalid";
   tools?: number;
 };
 
@@ -24,7 +24,6 @@ const HEALTH_TIMEOUT_MS = 5000;
 const isHealthy = (service: McpServiceItem, data: HealthPayload) => {
   if (data?.ok !== true) return false;
   if (service.healthService && data.service !== service.healthService) return false;
-  if (typeof data.tools !== "number") return false;
   if (service.expectedTools !== undefined && data.tools !== service.expectedTools) return false;
   return true;
 };
@@ -70,10 +69,19 @@ const McpServicesPage = () => {
         })
         .then((data) => {
           if (!active) return;
-          if (!isHealthy(service, data)) throw new Error("health check invalid");
+          if (!isHealthy(service, data)) {
+            setHealth((prev) => ({
+              ...prev,
+              [service.id]: { status: "invalid" }
+            }));
+            return;
+          }
           setHealth((prev) => ({
             ...prev,
-            [service.id]: { status: "online", tools: data.tools }
+            [service.id]: {
+              status: "online",
+              tools: typeof data.tools === "number" ? data.tools : undefined
+            }
           }));
         })
         .catch((error: unknown) => {
@@ -120,7 +128,14 @@ const McpServicesPage = () => {
         </span>
       );
     }
-    const label = entry.status === "online" ? "在线" : entry.status === "timeout" ? "检测超时" : "状态未知";
+    const label =
+      entry.status === "online"
+        ? "在线"
+        : entry.status === "timeout"
+          ? "检测超时"
+          : entry.status === "invalid"
+            ? "响应异常"
+            : "状态未知";
     return (
       <span className={`${styles.badge} ${entry.status === "online" ? styles.badgeOnline : styles.badgeOffline}`}>
         <span className={styles.statusDot} aria-hidden="true" />
