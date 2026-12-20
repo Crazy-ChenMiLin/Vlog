@@ -389,16 +389,17 @@ curl -sS -X POST "http://<host>:8080/api/v2/files/content" \
 
 > 120 秒级以上的波动主要来自后端容器启动/健康检查（Spring Boot）与 runner 调度；看趋势至少对比 2~3 次成功 run，不要用单次波动当结论。
 
-### 自托管 Checkout 本地共享镜像（2026-12-20）
+### 自托管 Checkout 共享镜像（`prepare-git-mirror`，2026-12-20）
 
-- 背景：CD 的 4 个自托管 job（backend pipeline / E2E / AI gate / CD release）各自从 GitHub fetch 同一个 commit；Issue #53 记录 gate/E2E/CD 的 checkout 分别耗时 2m08s / 2m06s / 1m22s。
-- 做法：`.github/workflows/cd-deploy.yml` 的 4 个自托管 Checkout 步骤在原有直连/加速镜像逻辑之前增加本机共享镜像：
-  - 镜像默认放在 `$HOME/.cache/zhiguang/git-mirror/v1/<server>/<owner__repo>.git`（server 取 `GITHUB_SERVER_URL`，避免不同远端串用），提交引用为 `refs/ci/<完整 SHA>`；锁文件为同目录下的 `<owner__repo>.lock`；两个自托管 runner 共用 `$HOME`，因此同一提交只需一个 job 更新镜像；
-  - 第一个拿到锁的 job 只做镜像同步（镜像 depth 至少 2，保证 AI gate 需要的父提交），用 `probe_and_fetch` 尝试一轮后释放锁，再回到自己的工作区 checkout；其他并发 job 不阻塞在 `flock` 上，而是最多等待 240 秒检查目标 ref，出现后从本地镜像 fetch；
-  - 每次读取/更新镜像都必须验证 `refs/ci/<SHA>` 解析出的 commit 精确等于目标 SHA 且提交树完整；每个 job 仍有独立干净工作区，并继续校验 `HEAD` 与目标 SHA 一致；
-  - 没有 `flock`、创建目录失败、镜像更新失败、等待目标 ref 超时、等待期间更新锁已释放但目标 ref 仍不存在、或本地 fetch 失败时，自动回退到原有每 job 直连/加速镜像 fetch，不改变质量闸门；
-  - 排查缓存损坏时，确认没有并发 job 后删除对应镜像目录/锁文件即可。
-- 验收：改动必须走 PR；合并后按惯例对比 2~3 次成功部署的 jobs/steps 耗时，确认 checkout 步骤耗时下降且 gate/E2E/CD 全部成功。
+- 背景：CD 的 4 个自托管 job（backend pipeline / E2E / AI gate / CD release）原先各自从 GitHub fetch 同一个 commit；Issue #53 中 gate/E2E/CD 的 checkout 分别耗时 2m08s / 2m06s / 1m22s。
+- 做法：在 `cd-deploy.yml` 中新增一个 `prepare-git-mirror` job（`needs: [changes]`，仅在 backend/frontend 变更时运行，self-hosted）：
+  - 它在 4 个自托管 job 之前一次性更新共享裸镜像：`$HOME/.cache/zhiguang/git-mirror/v2/<sha256(GITHUB_SERVER_URL + repo) 前 32 位>.git`；所有 job 共用同一 `$HOME`；
+  - 镜像使用**完整历史**（fetch 不带 `--depth`），目标引用 `refs/ci/<完整 SHA>`；更新后校验 ref 解析结果精确等于目标 SHA、提交树存在、无 `shallow` 文件，并用 `git fsck --connectivity-only` 做完整性检查；
+  - 更新步骤是 `continue-on-error: true`，锁等待/初始化/探测/fetch/校验任一失败只打印 warning，不阻断部署；下游 job 发现镜像缺失或不匹配时自动回到各自原有的 3 轮直连/加速镜像 checkout；
+  - 4 个自托管 job 的 Checkout 只读镜像：先校验 `refs/ci/<SHA>` 与 SHA 一致且镜像不是 shallow，再从本地镜像 fetch 指定深度到自己的干净工作区，最后仍校验 `HEAD` 与 SHA 一致；不再在每个 job 内重复“更新镜像”逻辑；
+  - 镜像更新走 `flock -w 420` 单写者；下游 job 通过 `needs` 等待镜像准备完成，避免读取半成品；`continue-on-error` 下即使镜像准备失败，下游也会执行并回退直连。
+- 首次部署需要把完整历史写入镜像，可能比单次浅 checkout 慢；后续部署只需增量 fetch。验收时应先看首次成功 run 的 `Prepare shared git mirror` 耗时，再对比随后 2~3 次成功部署的整体耗时与 Checkout 步骤耗时，确认无质量闸门被跳过。
+- 排查缓存损坏时，确认没有并发 job 后删除 `$HOME/.cache/zhiguang/git-mirror/v2` 下对应镜像/锁文件即可。
 
 ### 下次优化的检查清单
 
