@@ -110,9 +110,7 @@ jobs:
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0=safe.directory
           export GIT_CONFIG_VALUE_0="$MIRROR_DIR"
-          umask 077
           mkdir -p "$CACHE_ROOT"
-          chmod 700 "$CACHE_ROOT" 2>/dev/null || true
 
           mirror_ready() {
             [ -d "$MIRROR_DIR/objects" ] || return 1
@@ -129,12 +127,12 @@ jobs:
             echo "::warning::未找到 flock，后续 job 回退每 job 直连 checkout"
             exit 1
           fi
-          if ! flock -n 9; then
-            echo "::warning::共享镜像正被其他任务更新，后续 job 回退每 job 直连 checkout"
+          if ! flock -w 120 9; then
+            echo "::warning::等待共享镜像锁超时，后续 job 回退每 job 直连 checkout"
             exit 1
           fi
 
-          if mirror_ready; then
+          if mirror_ready && git --git-dir="$MIRROR_DIR" fsck --connectivity-only --no-dangling >/dev/null 2>&1; then
             echo "共享镜像已包含 ${SHA}"
             exit 0
           fi
@@ -479,9 +477,10 @@ jobs:
               if flock -s -w 5 8; then
                 if [ -d "$SHARED_MIRROR_DIR/objects" ] && \
                    [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --is-shallow-repository 2>/dev/null)" = "false" ] && \
+                   git --git-dir="$SHARED_MIRROR_DIR" cat-file -e "${SHA}^{tree}" 2>/dev/null && \
                    [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --verify --quiet "refs/ci/${SHA}^{commit}" 2>/dev/null)" = "$SHA" ] && \
                    timeout --kill-after=5 120 git fetch --no-tags --no-recurse-submodules \
-                     --depth="$DEPTH" "$SHARED_MIRROR_DIR" "+refs/ci/${SHA}:refs/remotes/origin/ci-head" && \
+                     --depth="$DEPTH" "file://${SHARED_MIRROR_DIR}" "+refs/ci/${SHA}:refs/remotes/origin/ci-head" && \
                    [ "$(git rev-parse --verify --quiet "refs/remotes/origin/ci-head^{commit}" 2>/dev/null)" = "$SHA" ]; then
                   checked_out=true
                   echo "checkout 来自本地共享镜像"
@@ -709,9 +708,10 @@ jobs:
               if flock -s -w 5 8; then
                 if [ -d "$SHARED_MIRROR_DIR/objects" ] && \
                    [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --is-shallow-repository 2>/dev/null)" = "false" ] && \
+                   git --git-dir="$SHARED_MIRROR_DIR" cat-file -e "${SHA}^{tree}" 2>/dev/null && \
                    [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --verify --quiet "refs/ci/${SHA}^{commit}" 2>/dev/null)" = "$SHA" ] && \
                    timeout --kill-after=5 120 git fetch --no-tags --no-recurse-submodules \
-                     --depth="$DEPTH" "$SHARED_MIRROR_DIR" "+refs/ci/${SHA}:refs/remotes/origin/ci-head" && \
+                     --depth="$DEPTH" "file://${SHARED_MIRROR_DIR}" "+refs/ci/${SHA}:refs/remotes/origin/ci-head" && \
                    [ "$(git rev-parse --verify --quiet "refs/remotes/origin/ci-head^{commit}" 2>/dev/null)" = "$SHA" ]; then
                   checked_out=true
                   echo "checkout 来自本地共享镜像"
@@ -955,9 +955,10 @@ jobs:
               if flock -s -w 5 8; then
                 if [ -d "$SHARED_MIRROR_DIR/objects" ] && \
                    [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --is-shallow-repository 2>/dev/null)" = "false" ] && \
+                   git --git-dir="$SHARED_MIRROR_DIR" cat-file -e "${SHA}^{tree}" 2>/dev/null && \
                    [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --verify --quiet "refs/ci/${SHA}^{commit}" 2>/dev/null)" = "$SHA" ] && \
                    timeout --kill-after=5 120 git fetch --no-tags --no-recurse-submodules \
-                     --depth="$DEPTH" "$SHARED_MIRROR_DIR" "+refs/ci/${SHA}:refs/remotes/origin/ci-head" && \
+                     --depth="$DEPTH" "file://${SHARED_MIRROR_DIR}" "+refs/ci/${SHA}:refs/remotes/origin/ci-head" && \
                    [ "$(git rev-parse --verify --quiet "refs/remotes/origin/ci-head^{commit}" 2>/dev/null)" = "$SHA" ]; then
                   checked_out=true
                   echo "checkout 来自本地共享镜像"
@@ -1166,9 +1167,10 @@ jobs:
               if flock -s -w 5 8; then
                 if [ -d "$SHARED_MIRROR_DIR/objects" ] && \
                    [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --is-shallow-repository 2>/dev/null)" = "false" ] && \
+                   git --git-dir="$SHARED_MIRROR_DIR" cat-file -e "${SHA}^{tree}" 2>/dev/null && \
                    [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --verify --quiet "refs/ci/${SHA}^{commit}" 2>/dev/null)" = "$SHA" ] && \
                    timeout --kill-after=5 120 git fetch --no-tags --no-recurse-submodules \
-                     --depth="$DEPTH" "$SHARED_MIRROR_DIR" "+refs/ci/${SHA}:refs/remotes/origin/ci-head" && \
+                     --depth="$DEPTH" "file://${SHARED_MIRROR_DIR}" "+refs/ci/${SHA}:refs/remotes/origin/ci-head" && \
                    [ "$(git rev-parse --verify --quiet "refs/remotes/origin/ci-head^{commit}" 2>/dev/null)" = "$SHA" ]; then
                   checked_out=true
                   echo "checkout 来自本地共享镜像"
