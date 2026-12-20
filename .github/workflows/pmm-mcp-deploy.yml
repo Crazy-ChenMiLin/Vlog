@@ -59,11 +59,36 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fsS --retry 5 --retry-delay 2 "https://${PMM_MCP_HOSTNAME}/health" -o /tmp/pmm-health.json
+          # 新绑定自定义域名后 DNS / 证书生效有延迟，先轮询 /health 再验证协议
+          ready=0
+          for i in $(seq 1 24); do
+            if curl -fsS -m 10 "https://${PMM_MCP_HOSTNAME}/health" -o /tmp/pmm-health.json; then
+              ready=1
+              break
+            fi
+            echo "等待自定义域名生效（第 ${i}/24 次）"
+            sleep 5
+          done
+          if [ "$ready" != "1" ]; then
+            echo "::error::${PMM_MCP_HOSTNAME} 在 120s 内未就绪"
+            exit 1
+          fi
           cat /tmp/pmm-health.json
           node -e 'const fs=require("fs");const j=JSON.parse(fs.readFileSync("/tmp/pmm-health.json","utf8"));if(!j.ok||j.service!=="pmm-mcp"||j.tools!==20){console.error("pmm-mcp health not ok");process.exit(1);}console.log("PMM MCP tools:", j.tools);'
-          curl -fsS -m 15 -X POST "https://${PMM_MCP_HOSTNAME}/mcp" -H 'Content-Type: application/json' \
-            -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}' \
-            -o /tmp/pmm-init.json
+          init=0
+          for i in $(seq 1 6); do
+            if curl -fsS -m 15 -X POST "https://${PMM_MCP_HOSTNAME}/mcp" -H 'Content-Type: application/json' \
+              -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}' \
+              -o /tmp/pmm-init.json; then
+              init=1
+              break
+            fi
+            echo "等待 MCP 初始化响应（第 ${i}/6 次）"
+            sleep 5
+          done
+          if [ "$init" != "1" ]; then
+            echo "::error::${PMM_MCP_HOSTNAME}/mcp 初始化超时"
+            exit 1
+          fi
           cat /tmp/pmm-init.json
           node -e 'const fs=require("fs");const j=JSON.parse(fs.readFileSync("/tmp/pmm-init.json","utf8"));if(j.result?.serverInfo?.name!=="pmm-mcp"){console.error("pmm-mcp initialize not ok");process.exit(1);}console.log("PMM MCP initialize ok");'

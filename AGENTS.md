@@ -194,6 +194,7 @@ public class MarketController {
 7. **契约测试通过**：`bash test/contract/run.sh` 四项全绿（Spectral / 路由与 Swagger 注解 / 生成类型 / 破坏性变更，见 3.4）。
 8. **README 不因本次改动失准**：新增/重命名后端模块时，同步在 `.github/scripts/docs/readme-notes.json` 的 `backendModules` 里补一句职责说明；新增 `@Tag` 分组、前端路由、workflow、脚本目录同理。README 的表格会自动重算，但「一句话说明」需要人给。
 9. **前端 UI 改动对照产品设计规范自检**：按 `zhiguang_fe/docs/产品设计/README.md` 找到本次改动对应的规范并逐项核对；提交 / PR 说明写明本次对照的规范与关键取舍（见第二节第 10 条）。
+10. **MCP 服务登记**：新增或下线 MCP Worker 时，同步在 `zhiguang_fe/src/data/mcpServices.ts` 登记/移除条目（站点 `/mcp` 服务目录），并更新对应 Worker 的 `README.md`。
 
 ## 五、两份 README 的分工
 

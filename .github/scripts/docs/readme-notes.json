@@ -63,6 +63,7 @@
     "zhiguang_be/scripts/deploy": "内网后端、公网前端与 Nacos 配置的部署脚本",
     "zhiguang_be/scripts/graph": "关系图数据构建与导入工具",
     "zhiguang_be/scripts/rag-eval": "RAG / Graph A/B 评测工具与题库",
-    "zhiguang_mcp/(Worker)": "独立 MCP Server 源码、构建与 Cloudflare 部署脚本"
+    "zhiguang_mcp/(Worker)": "独立 MCP Server 源码、构建与 Cloudflare 部署脚本",
+    "pmm_mcp/(Worker)": "PMM 只读 MCP Server 源码、构建与 Cloudflare 部署脚本"
   }
 }

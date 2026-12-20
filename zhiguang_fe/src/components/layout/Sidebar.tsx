@@ -9,6 +9,7 @@ import {
   CreateIcon,
   GlobeIcon,
   HomeIcon,
+  McpIcon,
   ProfileIcon,
   ProposalIcon,
   ShoppingBagIcon,
@@ -35,7 +36,8 @@ const navGroups: NavGroup[] = [
     items: [
       { to: "/", label: "知识广场", Icon: HomeIcon },
       { to: "/learn", label: "打赏站长", Icon: StudyIcon },
-      { to: "/sites", label: "站点导航", Icon: GlobeIcon }
+      { to: "/sites", label: "站点导航", Icon: GlobeIcon },
+      { to: "/mcp", label: "MCP 服务", Icon: McpIcon }
     ]
   },
   {

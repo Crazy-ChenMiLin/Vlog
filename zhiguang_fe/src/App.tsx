@@ -24,6 +24,7 @@ import GlobalRagChat from "./features/rag/components/GlobalRagChat";
 import VipPage from "./pages/VipPage";
 import DeveloperDocsPage from "./pages/DeveloperDocsPage";
 import ApiDocsPage from "./pages/ApiDocsPage";
+import McpServicesPage from "./pages/McpServicesPage";
 
 /** 搜索并入知识广场：保留旧链接里的关键词，统一跳到 /?q=... */
 const SearchRedirect = () => {
@@ -41,6 +42,7 @@ function App() {
       <Route path="/create" element={<RequireAuth><CreatePage /></RequireAuth>} />
       <Route path="/learn" element={<LearningPage />} />
       <Route path="/sites" element={<SitesPage />} />
+      <Route path="/mcp" element={<McpServicesPage />} />
       <Route path="/developers" element={<DeveloperDocsPage />} />
       <Route path="/developers/api" element={<ApiDocsPage />} />
       <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />

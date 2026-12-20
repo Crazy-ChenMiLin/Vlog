@@ -35,3 +35,9 @@
 - AI 修改/审查链路（`.github/scripts/ai/product-design.mjs`）会根据改动的前端文件路径，自动把对应规范注入 prompt，并要求先遵守规范再改代码；同时注入「同一信息只讲一次」的文案硬规则。
 - `check-fe-ui-bloat.mjs` 继续拦截冗余 UI 小字，并静态检查首屏/卡片导语（subtitle、*title、*desc、*lead 等）的重复片段；它运行在部署流水线 `ci-frontend`（AI 审批前）和 pre-push。
 - `AI · PR 审查（PR Review）` 增加一条语义级任务：前端改动若存在标题/副标题/卡片/按钮之间换句话重复同一信息，作为 finding 提出并指出应保留的唯一一处。
+
+## MCP 服务目录（/mcp）
+
+- 远程 MCP 服务独立成页（`/mcp`，侧边栏「发现」分组），与 `/sites` 网站导航并列；MCP 没有网页入口，不塞进「访问站点」卡片。
+- 服务目录只维护 `zhiguang_fe/src/data/mcpServices.ts`：每项包含名称、接入地址、鉴权方式、描述与文档入口；带 `/health` 的服务动态展示在线状态与工具数。
+- 新增或下线 MCP Worker 时同步增删该数组，并更新对应 Worker 的 `README.md`（见 `AGENTS.md` 完成定义第 10 条）。
