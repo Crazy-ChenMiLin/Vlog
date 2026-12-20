@@ -94,7 +94,7 @@ zg publish article.md --visible private --draft 123456789
 
 ## 阅读与检索
 
-公开内容可直接读取；已登录时 `feed` / `search` / `detail` 会带上令牌，返回与当前账号相关的状态（如 liked / faved、已解锁付费内容）。
+公开内容可直接读取；未登录时 `feed` / `search` / `detail` 按匿名身份请求，已登录时带上令牌，返回与当前账号相关的状态（如 liked / faved、已解锁付费内容）。令牌失效时会先尝试刷新，刷新失败会直接报错，不会静默降级成匿名视图。
 
 ```bash
 zg feed --page 1 --size 10

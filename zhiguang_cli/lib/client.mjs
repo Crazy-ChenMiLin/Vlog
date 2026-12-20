@@ -197,15 +197,7 @@ export class ZhiguangClient {
   }
 
   async requestWithOptionalAuth(method, pathname, options = {}) {
-    if (!this.hasToken()) return this.request(method, pathname, { ...options, auth: false });
-    try {
-      return await this.request(method, pathname, { ...options, auth: true });
-    } catch (err) {
-      if (err instanceof AuthExpiredError || (err instanceof ApiError && err.status === 401)) {
-        return this.request(method, pathname, { ...options, auth: false });
-      }
-      throw err;
-    }
+    return this.request(method, pathname, { ...options, auth: this.hasToken() });
   }
 
   async refresh() {

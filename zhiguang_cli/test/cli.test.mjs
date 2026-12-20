@@ -725,3 +725,29 @@ test("注册与重置密码：agreeTerms 必填，注册保存登录态，重置
   const storeAfterReset = JSON.parse(fs.readFileSync(path.join(tmp, "tokens.json"), "utf8"));
   assert.equal(storeAfterReset.tokens[base], undefined);
 });
+
+test("阅读类显式令牌失效时不会静默降级为匿名请求", async (t) => {
+  let feedAttempts = 0;
+  const { server, base } = await startMockServer(async (req, res) => {
+    const url = new URL(req.url, "http://localhost");
+    if (req.method === "GET" && url.pathname === "/api/v1/knowposts/feed") {
+      feedAttempts++;
+      assert.equal(req.headers.authorization, "Bearer expired-token");
+      json(res, 401, { code: "UNAUTHORIZED", message: "token expired" });
+      return;
+    }
+    json(res, 404, { code: "NOT_FOUND", message: `${req.method} ${url.pathname}` });
+  });
+
+  const tmp = makeTempDir();
+  t.after(async () => {
+    await closeServer(server);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  const env = { ...testEnv(base, tmp), ZG_TOKEN: "expired-token" };
+
+  const feed = await runCli(["feed"], { env });
+  assert.equal(feed.code, 1);
+  assert.match(feed.stderr, /token expired/);
+  assert.equal(feedAttempts, 1);
+});
