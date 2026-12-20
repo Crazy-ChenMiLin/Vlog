@@ -1,6 +1,10 @@
 /**
  * MCP 服务目录（静态数据）：新增/下线 Cloudflare Worker MCP 时更新此数组。
- * 页面 `/mcp` 只做展示，不依赖后端；`healthUrl` 存在时前端会读取 `/health` 显示在线状态与工具数。
+ * 页面 `/mcp` 只做展示，不依赖后端。
+ *
+ * `healthUrl` 由浏览器跨域读取，必须允许站点来源（当前两个 Worker 的 `/health` 都返回
+ * `Access-Control-Allow-Origin: *`）；跨域失败、超时或字段不符时页面降级为状态未知/检测超时，不影响接入地址展示。
+ * `healthService` / `expectedTools` 与部署冒烟的 `/health` 断言保持一致，防止服务名或工具数异常仍显示在线。
  */
 export type McpServiceItem = {
   id: string;
@@ -11,6 +15,8 @@ export type McpServiceItem = {
   endpoint: string;
   auth: string;
   healthUrl?: string;
+  healthService?: string;
+  expectedTools?: number;
   toolText?: string;
   docsPath?: string;
   docsUrl?: string;
@@ -27,6 +33,7 @@ export const MCP_SERVICES: McpServiceItem[] = [
     endpoint: "https://mcp.chenmilin.xyz/mcp",
     auth: "公开工具免登录，账号工具用 Bearer accessToken",
     healthUrl: "https://mcp.chenmilin.xyz/health",
+    healthService: "zhiguang-mcp",
     docsPath: "/developers",
     repoUrl: "https://github.com/Crazy-ChenMiLin/Vlog/tree/main/zhiguang_mcp"
   },
@@ -39,6 +46,8 @@ export const MCP_SERVICES: McpServiceItem[] = [
     endpoint: "https://pmm-mcp.chenmilin.xyz/mcp",
     auth: "Bearer PMM 服务账号令牌",
     healthUrl: "https://pmm-mcp.chenmilin.xyz/health",
+    healthService: "pmm-mcp",
+    expectedTools: 20,
     docsUrl: "https://github.com/Crazy-ChenMiLin/Vlog/tree/main/pmm_mcp"
   },
   {

@@ -39,5 +39,5 @@
 ## MCP 服务目录（/mcp）
 
 - 远程 MCP 服务独立成页（`/mcp`，侧边栏「发现」分组），与 `/sites` 网站导航并列；MCP 没有网页入口，不塞进「访问站点」卡片。
-- 服务目录只维护 `zhiguang_fe/src/data/mcpServices.ts`：每项包含名称、接入地址、鉴权方式、描述与文档入口；带 `/health` 的服务动态展示在线状态与工具数。
+- 服务目录只维护 `zhiguang_fe/src/data/mcpServices.ts`：每项包含名称、接入地址、鉴权方式、描述与文档入口；带 `/health` 的服务动态展示在线状态与工具数（校验 `ok`、`service` 与约定的 `tools`，每个服务独立超时；跨域/超时/失败时降级为状态未知或检测超时，不影响接入地址展示）。
 - 新增或下线 MCP Worker 时同步增删该数组，并更新对应 Worker 的 `README.md`（见 `AGENTS.md` 完成定义第 10 条）。

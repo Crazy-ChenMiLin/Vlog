@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import AppLayout from "@/components/layout/AppLayout";
 import MainHeader from "@/components/layout/MainHeader";
@@ -8,52 +8,90 @@ import { usePageMeta } from "@/hooks/usePageMeta";
 import { MCP_SERVICES, type McpServiceItem } from "@/data/mcpServices";
 import styles from "./McpServicesPage.module.css";
 
-type HealthEntry = {
-  status: "online" | "unavailable";
+type HealthPayload = {
+  ok?: boolean;
+  service?: string;
   tools?: number;
 };
+
+type HealthEntry = {
+  status: "online" | "offline" | "timeout";
+  tools?: number;
+};
+
+const HEALTH_TIMEOUT_MS = 5000;
+
+const isHealthy = (service: McpServiceItem, data: HealthPayload) => {
+  if (data?.ok !== true) return false;
+  if (service.healthService && data.service !== service.healthService) return false;
+  if (typeof data.tools !== "number") return false;
+  if (service.expectedTools !== undefined && data.tools !== service.expectedTools) return false;
+  return true;
+};
+
+const isAbortError = (error: unknown) =>
+  error instanceof DOMException
+    ? error.name === "AbortError"
+    : (error as { name?: string } | null)?.name === "AbortError";
 
 const McpServicesPage = () => {
   usePageMeta({
     title: "MCP 服务 - 知光",
     description:
-      "陈米林（chenmilin.xyz）的远程 MCP 服务目录：知光 MCP、PMM MCP 与 Magpie Memory，含接入地址、工具数量与鉴权方式。",
+      "陈米林（chenmilin.xyz）的远程 MCP 服务目录：知光 MCP、PMM MCP 与 Magpie Memory，含接入地址、鉴权方式与接入文档。",
     canonicalPath: "/mcp"
   });
   const [health, setHealth] = useState<Record<string, HealthEntry>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5000);
-    MCP_SERVICES.filter((service) => Boolean(service.healthUrl)).forEach((service) => {
-      fetch(service.healthUrl as string, { signal: controller.signal })
+    const controllers: AbortController[] = [];
+    const timers: number[] = [];
+
+    for (const service of MCP_SERVICES) {
+      if (!service.healthUrl) continue;
+      const controller = new AbortController();
+      controllers.push(controller);
+      const timer = window.setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
+      timers.push(timer);
+
+      fetch(service.healthUrl, { signal: controller.signal })
         .then((response) => {
           if (!response.ok) throw new Error("health check failed");
-          return response.json() as Promise<{ ok?: boolean; tools?: number }>;
+          return response.json() as Promise<HealthPayload>;
         })
         .then((data) => {
           if (!active) return;
-          if (!data?.ok) throw new Error("health not ok");
+          if (!isHealthy(service, data)) throw new Error("health check invalid");
           setHealth((prev) => ({
             ...prev,
-            [service.id]: {
-              status: "online",
-              tools: typeof data.tools === "number" ? data.tools : undefined
-            }
+            [service.id]: { status: "online", tools: data.tools }
           }));
         })
-        .catch(() => {
-          if (active) {
-            setHealth((prev) => ({ ...prev, [service.id]: { status: "unavailable" } }));
-          }
+        .catch((error: unknown) => {
+          if (!active) return;
+          setHealth((prev) => ({
+            ...prev,
+            [service.id]: { status: isAbortError(error) ? "timeout" : "offline" }
+          }));
+        })
+        .finally(() => {
+          window.clearTimeout(timer);
         });
-    });
+    }
+
     return () => {
       active = false;
-      window.clearTimeout(timer);
-      controller.abort();
+      timers.forEach((timer) => window.clearTimeout(timer));
+      controllers.forEach((controller) => controller.abort());
     };
   }, []);
 
@@ -61,8 +99,10 @@ const McpServicesPage = () => {
     try {
       await navigator.clipboard.writeText(endpoint);
       setCopiedId(id);
-      window.setTimeout(() => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
         setCopiedId((current) => (current === id ? null : current));
+        copyTimerRef.current = null;
       }, 1800);
     } catch {
       setCopiedId(null);
@@ -80,10 +120,11 @@ const McpServicesPage = () => {
         </span>
       );
     }
+    const label = entry.status === "online" ? "在线" : entry.status === "timeout" ? "检测超时" : "状态未知";
     return (
       <span className={`${styles.badge} ${entry.status === "online" ? styles.badgeOnline : styles.badgeOffline}`}>
         <span className={styles.statusDot} aria-hidden="true" />
-        {entry.status === "online" ? "在线" : "状态未知"}
+        {label}
       </span>
     );
   };

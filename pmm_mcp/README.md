@@ -7,13 +7,14 @@
 - 上游：PMM 2.x/3.x 的 Grafana 数据源代理（Prometheus / ClickHouse QAN `pmm.metrics`）
 - 鉴权：客户端在 MCP 连接头携带 `Authorization: Bearer <PMM Grafana service account token>`；Worker 透传令牌，不保存、不落盘
 - 只读：20 个查询工具，不含静默/标注等写工具
+- 站点目录已登记在 `/mcp`（数据源 `zhiguang_fe/src/data/mcpServices.ts`）：页面读取 `/health` 的 `ok`、`service`、`tools`，按 `service === "pmm-mcp"` 与 `tools === 20` 判在线，与部署冒烟断言一致
 
 ## 目录
 
 - `src/worker.js`：Worker 入口与 20 个只读工具（无第三方依赖）
 - `scripts/build.mjs`：复制 `src/worker.js` 到 `dist/worker.js`
 - `scripts/deploy-cf.mjs`：直连 Cloudflare API 上传脚本并绑定自定义域名
-- `test/worker.test.mjs`：offscreen `fetch` 桩，验证工具路由、鉴权、SQL 校验与结果裁剪
+- `test/worker.test.mjs`：离线 `fetch` 桩，验证工具路由、鉴权、SQL 校验与结果裁剪
 
 ## 本地验证
 

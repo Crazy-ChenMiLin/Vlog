@@ -22,6 +22,8 @@ https://mcp.chenmilin.xyz/health     （GET 健康检查）
 
 需要登录态的接口：在连接头里加 `Authorization: Bearer <accessToken>`，或单次 `tools/call` 的 `arguments.accessToken` 传令牌。
 
+站点目录已登记在 `/mcp`（数据源 `zhiguang_fe/src/data/mcpServices.ts`），页面通过 `/health` 读取在线状态与工具数。
+
 ## 工具
 
 - **7 个精选只读工具**：`search_posts`、`get_post`、`get_post_markdown`、`get_feed`、`list_news`、`list_news_channels`、`get_site_directory`

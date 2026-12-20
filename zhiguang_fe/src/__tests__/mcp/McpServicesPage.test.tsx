@@ -40,10 +40,16 @@ describe("McpServicesPage MCP 服务", () => {
       vi.fn((input: unknown) => {
         const url = String(input);
         if (url === "https://mcp.chenmilin.xyz/health") {
-          return Promise.resolve({ ok: true, json: async () => ({ ok: true, tools: 81 }) });
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ ok: true, service: "zhiguang-mcp", tools: 81 })
+          });
         }
         if (url === "https://pmm-mcp.chenmilin.xyz/health") {
-          return Promise.resolve({ ok: true, json: async () => ({ ok: true, tools: 20 }) });
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ ok: true, service: "pmm-mcp", tools: 20 })
+          });
         }
         return Promise.reject(new Error(`unexpected url ${url}`));
       })
@@ -78,5 +84,56 @@ describe("McpServicesPage MCP 服务", () => {
     renderPage();
 
     expect(await screen.findAllByText("状态未知")).toHaveLength(2);
+  });
+
+  it("服务名或工具数与约定不符时该服务不显示在线", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: unknown) => {
+        const url = String(input);
+        if (url === "https://mcp.chenmilin.xyz/health") {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ ok: true, service: "zhiguang-mcp", tools: 81 })
+          });
+        }
+        if (url === "https://pmm-mcp.chenmilin.xyz/health") {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ ok: true, service: "pmm-mcp", tools: 19 })
+          });
+        }
+        return Promise.reject(new Error(`unexpected url ${url}`));
+      })
+    );
+
+    renderPage();
+
+    expect(await screen.findByText("81 个")).toBeInTheDocument();
+    expect(await screen.findByText("状态未知")).toBeInTheDocument();
+    expect(screen.queryByText("20 个")).not.toBeInTheDocument();
+    expect(screen.getAllByText("在线")).toHaveLength(1);
+  });
+
+  it("单个健康检查超时只影响该服务", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: unknown) => {
+        const url = String(input);
+        if (url === "https://mcp.chenmilin.xyz/health") {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ ok: true, service: "zhiguang-mcp", tools: 81 })
+          });
+        }
+        return Promise.reject(new DOMException("aborted", "AbortError"));
+      })
+    );
+
+    renderPage();
+
+    expect(await screen.findByText("81 个")).toBeInTheDocument();
+    expect(await screen.findByText("检测超时")).toBeInTheDocument();
+    expect(screen.getAllByText("在线")).toHaveLength(1);
   });
 });
