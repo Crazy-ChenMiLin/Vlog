@@ -391,6 +391,8 @@ curl -sS -X POST "http://<host>:8080/api/v2/files/content" \
 
 ### 自托管 Checkout 共享镜像（`prepare-git-mirror`，2026-12-20）
 
+> 架构决策与取舍见 `zhiguang_be/docs/architecture design/CICD共享Git镜像升级.md`。
+
 - 背景：CD 的 4 个自托管 job（backend pipeline / E2E / AI gate / CD release）原先各自从 GitHub fetch 同一个 commit；Issue #53 中 gate/E2E/CD 的 checkout 分别耗时 2m08s / 2m06s / 1m22s。
 - 做法：在 `cd-deploy.yml` 中新增一个 `prepare-git-mirror` job（无业务条件、不依赖 `changes`，与 `changes`/托管 CI 并行启动；self-hosted；仅在部署流水线已被触发时运行）：
   - 它在 4 个自托管 job 之前一次性更新共享裸镜像：`$HOME/.cache/zhiguang/git-mirror/v2/<sha256(GITHUB_SERVER_URL + repo) 前 32 位>.git`；所有 job 共用同一 `$HOME`；
