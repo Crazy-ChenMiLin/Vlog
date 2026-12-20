@@ -86,13 +86,10 @@ jobs:
 
   prepare-git-mirror:
     name: Prepare shared git mirror
-    # 下游 4 个 job 的 if 均以 always() 开头；本 job 只优化 checkout，失败/跳过时各自回退直连，不是发布许可条件。
-    needs: [changes]
-    if: >-
-      always() &&
-      (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true')
+    # 缓存预热不作为发布许可条件：无业务条件、不依赖 changes；下游在镜像不可用时回退各自直连 checkout。
     runs-on: self-hosted
     timeout-minutes: 15
+    continue-on-error: true
     steps:
       - name: Update shared git mirror
         continue-on-error: true
