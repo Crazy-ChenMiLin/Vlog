@@ -54,9 +54,10 @@ export function parseArgs(argv, { values = [], flags = [], repeatable = [] } = {
   return { opts, positional };
 }
 
-export function parsePositiveInt(raw, flag, fallback) {
+export function parsePositiveInt(raw, flag, fallback, max) {
   if (raw === undefined) return fallback;
   const n = Number(raw);
   if (!Number.isInteger(n) || n < 1) throw new CliError(`${flag} 需要正整数，收到：${raw}`);
+  if (max !== undefined && n > max) throw new CliError(`${flag} 不能超过 ${max}，收到：${raw}`);
   return n;
 }

@@ -105,7 +105,7 @@ export class ZhiguangClient {
     return token;
   }
 
-  async #send(method, pathname, { query, body, token, timeoutMs = API_TIMEOUT_MS } = {}) {
+  async #send(method, pathname, { query, body, token, timeoutMs = API_TIMEOUT_MS, accept = "application/json" } = {}) {
     const base = this.config.apiBase;
     let url;
     try {
@@ -119,7 +119,7 @@ export class ZhiguangClient {
       else url.searchParams.set(key, String(value));
     }
 
-    const headers = { Accept: "application/json" };
+    const headers = { Accept: accept };
     if (token) headers.Authorization = bearer(token);
     const init = { method, headers };
     if (body !== undefined) {
@@ -196,6 +196,19 @@ export class ZhiguangClient {
     return res.data;
   }
 
+  async requestWithOptionalAuth(method, pathname, options = {}) {
+    if (!this.hasToken()) return this.request(method, pathname, { ...options, auth: false });
+    try {
+      return await this.request(method, pathname, { ...options, auth: true });
+    } catch (err) {
+      if (err instanceof AuthExpiredError) {
+        console.error("提示：登录态已过期，当前按匿名身份读取公开内容；请运行 zg login 重新登录。");
+        return this.request(method, pathname, { ...options, auth: false });
+      }
+      throw err;
+    }
+  }
+
   async refresh() {
     const current = this.tokens();
     if (!current || !current.refreshToken) throw new AuthExpiredError();
@@ -233,6 +246,22 @@ export class ZhiguangClient {
     const body = { identifier, identifierType, scene };
     if (deliveryEmail) body.deliveryEmail = deliveryEmail;
     return this.request("POST", "/api/v1/auth/send-code", { auth: false, body });
+  }
+
+  async register({ identifier, identifierType, code, password, agreeTerms }) {
+    const body = { identifier, identifierType, code, agreeTerms };
+    if (password !== undefined) body.password = password;
+    const data = await this.request("POST", "/api/v1/auth/register", { auth: false, body });
+    if (!data || !data.token) throw new CliError("注册响应格式不正确：缺少 token");
+    this.setTokens(data.token);
+    return data.user || {};
+  }
+
+  async resetPassword({ identifier, identifierType, code, newPassword }) {
+    await this.request("POST", "/api/v1/auth/password/reset", {
+      auth: false,
+      body: { identifier, identifierType, code, newPassword },
+    });
   }
 
   async logout() {
@@ -278,15 +307,93 @@ export class ZhiguangClient {
     return this.request("POST", `/api/v1/knowposts/${encodeURIComponent(String(postId))}/publish`);
   }
 
+  async feed({ page = 1, size = 20, priceType } = {}) {
+    return this.requestWithOptionalAuth("GET", "/api/v1/knowposts/feed", {
+      query: { page, size, priceType },
+    });
+  }
+
+  async search({ q, size, tags, after, priceType }) {
+    return this.requestWithOptionalAuth("GET", "/api/v1/search", {
+      query: { q, size, tags, after, priceType },
+    });
+  }
+
+  async suggest({ prefix, size = 10 }) {
+    return this.request("GET", "/api/v1/search/suggest", {
+      auth: false,
+      query: { prefix, size },
+    });
+  }
+
+  async postMarkdown(postId) {
+    const data = await this.request("GET", `/api/v1/geo/posts/${encodeURIComponent(String(postId))}.md`, {
+      auth: false,
+      accept: "text/markdown",
+    });
+    if (typeof data !== "string") throw new CliError("读取 Markdown 原文失败：服务端响应不是文本");
+    return data;
+  }
+
+  async news({ page = 1, size = 20, channel } = {}) {
+    return this.request("GET", "/api/v1/know-posts-bot/feed", {
+      auth: false,
+      query: { page, size, channel },
+    });
+  }
+
+  async newsChannels() {
+    return this.request("GET", "/api/v1/know-posts-bot/channels", { auth: false });
+  }
+
+  async sites({ q, category } = {}) {
+    return this.request("GET", "/api/v1/sites", {
+      auth: false,
+      query: { q, category },
+    });
+  }
+
+  async siteDirectory() {
+    const data = await this.request("GET", "/api/v1/geo/llms.txt", {
+      auth: false,
+      accept: "text/plain",
+    });
+    if (typeof data !== "string") throw new CliError("读取站点目录失败：服务端响应不是文本");
+    return data;
+  }
+
+  async comments({ postId, page = 1, size = 20 }) {
+    return this.request("GET", "/api/v1/comments", {
+      auth: false,
+      query: { postId, page, size },
+    });
+  }
+
+  async createComment({ postId, content }) {
+    return this.request("POST", "/api/v1/comments", {
+      body: { postId: String(postId), content },
+    });
+  }
+
+  async deletePost(postId) {
+    return this.request("DELETE", `/api/v1/knowposts/${encodeURIComponent(String(postId))}`);
+  }
+
+  async patchVisibility(postId, visible) {
+    return this.request("PATCH", `/api/v1/knowposts/${encodeURIComponent(String(postId))}/visibility`, {
+      body: { visible },
+    });
+  }
+
+  async patchTop(postId, isTop) {
+    return this.request("PATCH", `/api/v1/knowposts/${encodeURIComponent(String(postId))}/top`, {
+      body: { isTop },
+    });
+  }
+
   async detail(postId) {
     const pathname = `/api/v1/knowposts/detail/${encodeURIComponent(String(postId))}`;
-    if (!this.hasToken()) return this.request("GET", pathname, { auth: false });
-    try {
-      return await this.request("GET", pathname, { auth: true });
-    } catch (err) {
-      if (err instanceof AuthExpiredError) return this.request("GET", pathname, { auth: false });
-      throw err;
-    }
+    return this.requestWithOptionalAuth("GET", pathname);
   }
 
   async mine({ page = 1, size = 20 } = {}) {

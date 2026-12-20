@@ -55,6 +55,7 @@ export async function publishArticle(config, options, { log = console.log } = {}
   const tags = parseTags(options.tagsRaw);
   if (tags.length > 20) throw new CliError(`标签最多 20 个，当前 ${tags.length} 个`);
   const description = (options.description ?? deriveDescription(content)).trim();
+  if ([...description].length > 50) throw new CliError("--description 最长 50 个字符");
   const visible = options.visible || "public";
   if (!VISIBLE_VALUES.includes(visible)) {
     throw new CliError(`--visible 只能是：${VISIBLE_VALUES.join(" | ")}`);
