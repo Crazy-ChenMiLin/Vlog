@@ -614,6 +614,9 @@ test("管理类命令：update / visibility / top / comment / delete", async (t)
     fs.rmSync(tmp, { recursive: true, force: true });
   });
   const env = { ...testEnv(base, tmp), ZG_TOKEN: "token-write" };
+  const badUpdate = await runCli(["update", "101", "--description", "x".repeat(51)], { env });
+  assert.equal(badUpdate.code, 1);
+  assert.match(badUpdate.stderr, /50/);
 
   const update = await runCli(
     ["update", "101", "--title", " 新标题 ", "--tags", "a,b", "--description", "", "--visible", "private", "--top"],
@@ -750,4 +753,43 @@ test("阅读类显式令牌失效时不会静默降级为匿名请求", async (t
   assert.equal(feed.code, 1);
   assert.match(feed.stderr, /token expired/);
   assert.equal(feedAttempts, 1);
+});
+
+test("存储登录态刷新失败时阅读命令提示并按匿名身份回退", async (t) => {
+  const { server, base } = await startMockServer(async (req, res) => {
+    const url = new URL(req.url, "http://localhost");
+    if (req.method === "GET" && url.pathname === "/api/v1/knowposts/feed") {
+      assert.equal(req.headers.authorization, undefined);
+      json(res, 200, { items: [{ id: "1", title: "公开内容" }], page: 1, size: 20, hasMore: false });
+      return;
+    }
+    json(res, 404, { code: "NOT_FOUND", message: `${req.method} ${url.pathname}` });
+  });
+
+  const tmp = makeTempDir();
+  t.after(async () => {
+    await closeServer(server);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  fs.writeFileSync(
+    path.join(tmp, "tokens.json"),
+    JSON.stringify({
+      version: 1,
+      tokens: {
+        [base]: {
+          accessToken: "expired-access",
+          accessTokenExpiresAt: "2000-01-01T00:00:00.000Z",
+          refreshToken: null,
+          refreshTokenExpiresAt: null,
+        },
+      },
+    }),
+    "utf8",
+  );
+  const env = testEnv(base, tmp);
+
+  const feed = await runCli(["feed"], { env });
+  assert.equal(feed.code, 0, feed.stderr || feed.stdout);
+  assert.match(feed.stdout, /公开内容/);
+  assert.match(feed.stderr, /登录态已过期/);
 });

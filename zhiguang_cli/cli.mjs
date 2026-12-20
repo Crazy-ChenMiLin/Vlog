@@ -105,7 +105,7 @@ const PUBLISH_HELP = `用法：zg publish <文章文件> [选项]
   --title <标题>          标题；不填时取正文里第一个 "# 标题" 作为标题，并从正文移除该行
   --tags <标签>           标签，逗号分隔，例如 --tags "java,编程"（最多 20 个）
   --visible <范围>        可见性：${VISIBLE_VALUES.join(" | ")}，默认 public
-  --description <摘要>    摘要；不填时取正文前 50 个字
+  --description <摘要>    摘要；不填时取正文前 50 个字（最长 50 个字符）
   --image <文件>          上传一张图片，可重复多次（jpg/jpeg/png/webp/gif/bmp）
   --video <文件>          上传一个视频（mp4/webm/mov/mkv）
   --draft <草稿ID>        在已有草稿上继续（上传失败后重试时使用）
@@ -233,7 +233,7 @@ const EXTRA_HELP = {
 至少提供以下一项：
   --title <标题>        新标题
   --tags <标签>         新标签，逗号分隔（最多 20 个）
-  --description <摘要>  新摘要
+  --description <摘要>  新摘要（最长 50 个字符；传空串可清空）
   --visible <范围>      新可见性：${VISIBLE_VALUES.join(" | ")}
   --top                 置顶
   --no-top              取消置顶
@@ -544,8 +544,12 @@ async function cmdResetPassword(config, args) {
 
   const client = new ZhiguangClient(config);
   await client.resetPassword({ identifier, identifierType, code, newPassword });
-  client.clearTokens();
-  console.log("✓ 密码已重置，请重新登录（本地登录态已清除，服务端已撤销刷新令牌）");
+  try {
+    client.clearTokens();
+  } catch (err) {
+    console.error(`警告：密码已重置，但清除本地登录态失败：${err.message}；请手动删除 ${config.tokenFile} 或运行 zg logout。`);
+  }
+  console.log("✓ 密码已重置，请重新登录（服务端已撤销刷新令牌）");
 }
 
 async function cmdFeed(config, args) {
@@ -730,8 +734,8 @@ async function cmdDelete(config, args) {
   if (positional.length !== 1) throw new CliError("用法：zg delete <文章ID> [--yes]");
   const postId = positional[0];
   if (!opts.yes) {
-    if (!process.stdin.isTTY) {
-      throw new CliError("删除文章需要确认；非交互环境请加 --yes 直接执行");
+    if (!process.stdin.isTTY || !process.stdout.isTTY) {
+      throw new CliError("删除文章需要交互终端确认；非交互环境请加 --yes 直接执行");
     }
     const answer = await promptLine(`确认删除文章 ${postId}？此操作不可撤销（y/N）：`);
     if (!/^y(es)?$/i.test(answer.trim())) throw new CliError("已取消删除", 130);
@@ -789,7 +793,11 @@ async function cmdUpdate(config, args) {
     if (tags.length > 20) throw new CliError(`标签最多 20 个，当前 ${tags.length} 个`);
     body.tags = tags;
   }
-  if (opts.description !== undefined) body.description = opts.description.trim();
+  if (opts.description !== undefined) {
+    const description = opts.description.trim();
+    if ([...description].length > 50) throw new CliError("--description 最长 50 个字符");
+    body.description = description;
+  }
   if (opts.visible !== undefined) {
     if (!VISIBLE_VALUES.includes(opts.visible)) {
       throw new CliError(`--visible 只能是：${VISIBLE_VALUES.join(" | ")}`);

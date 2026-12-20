@@ -197,7 +197,16 @@ export class ZhiguangClient {
   }
 
   async requestWithOptionalAuth(method, pathname, options = {}) {
-    return this.request(method, pathname, { ...options, auth: this.hasToken() });
+    if (!this.hasToken()) return this.request(method, pathname, { ...options, auth: false });
+    try {
+      return await this.request(method, pathname, { ...options, auth: true });
+    } catch (err) {
+      if (err instanceof AuthExpiredError) {
+        console.error("提示：登录态已过期，当前按匿名身份读取公开内容；请运行 zg login 重新登录。");
+        return this.request(method, pathname, { ...options, auth: false });
+      }
+      throw err;
+    }
   }
 
   async refresh() {
@@ -318,10 +327,12 @@ export class ZhiguangClient {
   }
 
   async postMarkdown(postId) {
-    return this.request("GET", `/api/v1/geo/posts/${encodeURIComponent(String(postId))}.md`, {
+    const data = await this.request("GET", `/api/v1/geo/posts/${encodeURIComponent(String(postId))}.md`, {
       auth: false,
       accept: "text/markdown",
     });
+    if (typeof data !== "string") throw new CliError("读取 Markdown 原文失败：服务端响应不是文本");
+    return data;
   }
 
   async news({ page = 1, size = 20, channel } = {}) {
@@ -343,10 +354,12 @@ export class ZhiguangClient {
   }
 
   async siteDirectory() {
-    return this.request("GET", "/api/v1/geo/llms.txt", {
+    const data = await this.request("GET", "/api/v1/geo/llms.txt", {
       auth: false,
       accept: "text/plain",
     });
+    if (typeof data !== "string") throw new CliError("读取站点目录失败：服务端响应不是文本");
+    return data;
   }
 
   async comments({ postId, page = 1, size = 20 }) {

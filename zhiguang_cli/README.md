@@ -68,7 +68,7 @@ zg publish <文章文件> [选项]
 --title <标题>        标题；不传则取正文第一个 "# 标题"，并从正文移除该行
 --tags <标签>         标签，逗号分隔（最多 20 个），如 --tags "java,编程"
 --visible <范围>      public | followers | school | private | unlisted，默认 public
---description <摘要>  摘要；不传时取正文前 50 个字
+--description <摘要>  摘要；不传时取正文前 50 个字（最长 50 个字符）
 --image <文件>        上传一张图片，可重复多次（jpg/jpeg/png/webp/gif/bmp）
 --video <文件>        上传一个视频（mp4/webm/mov/mkv）
 --draft <草稿ID>      在已有草稿上继续，上传失败后重试时使用
@@ -94,7 +94,7 @@ zg publish article.md --visible private --draft 123456789
 
 ## 阅读与检索
 
-公开内容可直接读取；未登录时 `feed` / `search` / `detail` 按匿名身份请求，已登录时带上令牌，返回与当前账号相关的状态（如 liked / faved、已解锁付费内容）。令牌失效时会先尝试刷新，刷新失败会直接报错，不会静默降级成匿名视图。
+公开内容可直接读取；未登录时 `feed` / `search` / `detail` 按匿名身份请求，已登录时带上令牌，返回与当前账号相关的状态（如 liked / faved、已解锁付费内容）。令牌过期时会先尝试刷新；刷新失败会提示登录态过期并按匿名身份读取公开内容，其他 401 仍按错误返回。
 
 ```bash
 zg feed --page 1 --size 10
