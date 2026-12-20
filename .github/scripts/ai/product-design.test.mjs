@@ -8,6 +8,7 @@ test("反馈页前端改动会注入表单设计规范", () => {
   const context = loadProductDesignContext(["zhiguang_fe/src/pages/FeedbackPage.tsx"]);
   assert.match(context, /表单设计skills\.md/);
   assert.match(context, /必填/);
+  assert.match(context, /同一信息只讲一次/);
 });
 
 test("上传组件改动会注入上传组件设计规范", () => {

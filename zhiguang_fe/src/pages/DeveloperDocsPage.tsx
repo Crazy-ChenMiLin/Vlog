@@ -222,29 +222,17 @@ const DeveloperDocsPage = () => {
   return (
     <AppLayout
       header={
-        <MainHeader
-          headline="开发者文档"
-          subtitle="用 CLI 或 MCP 接入知光的内容与接口能力"
-          rightSlot={<AuthStatus />}
-        />
+        <MainHeader headline="开发者文档" rightSlot={<AuthStatus />} />
       }
       variant="cardless"
     >
       <div className={styles.page}>
         <section id="overview" className={styles.hero}>
           <div className={styles.heroMain}>
-            <span className={styles.heroBadge}>CLI · MCP · OpenAPI</span>
-            <h2 className={styles.heroTitle}>用 CLI 或 MCP 把知光接进你的工作流</h2>
-            <p className={styles.heroDesc}>
-              知光同时提供命令行工具 <strong>zhiguang-cli</strong> 与远程 <strong>MCP Server</strong>：在终端里登录、发布和管理文章，或把搜索、阅读与全量接口能力接进 AI 客户端。
-            </p>
             <div className={styles.accessGrid} role="group" aria-label="接入方式">
               <div className={styles.accessCard}>
                 <span className={styles.accessLabel}>CLI</span>
                 <h3 className={styles.accessTitle}>终端里发布与管理文章</h3>
-                <p className={styles.accessDesc}>
-                  安装 npm 包，用 <code className={styles.inlineCode}>zg</code> 命令登录、发布与查看文章。
-                </p>
                 <div className={styles.accessCommandRow}>
                   <code className={styles.accessCommand}>{CLI_INSTALL_COMMAND}</code>
                   <button
@@ -263,9 +251,6 @@ const DeveloperDocsPage = () => {
               <div className={styles.accessCard}>
                 <span className={styles.accessLabel}>MCP</span>
                 <h3 className={styles.accessTitle}>接进 AI 客户端</h3>
-                <p className={styles.accessDesc}>
-                  连接远程 MCP Server，搜索公开知文并调用知光接口工具。
-                </p>
                 <div className={styles.accessCommandRow}>
                   <code className={styles.accessCommand}>{MCP_ENDPOINT}</code>
                   <button
@@ -623,9 +608,6 @@ const DeveloperDocsPage = () => {
                   <span className={styles.resourceText}>查看 MCP 服务当前状态与工具数量。</span>
                 </a>
               </div>
-              <p className={styles.prose}>
-                API 接口文档负责展示完整契约与调试接口；本页说明如何用 CLI 在终端发布文章，以及如何通过 MCP 把知光接进 AI 客户端。
-              </p>
             </section>
           </main>
         </div>

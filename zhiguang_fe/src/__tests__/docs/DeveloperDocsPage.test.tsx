@@ -45,9 +45,9 @@ describe("DeveloperDocsPage 开发者文档（CLI / MCP）", () => {
 
     renderPage();
 
-    expect(
-      screen.getByRole("heading", { level: 2, name: /用 CLI 或 MCP 把知光接进你的工作流/ })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "开发者文档" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "终端里发布与管理文章" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "接进 AI 客户端" })).toBeInTheDocument();
     expect(screen.getAllByText("https://mcp.chenmilin.xyz/mcp").length).toBeGreaterThan(0);
     expect(screen.getAllByText("npm install -g zhiguang-cli").length).toBeGreaterThan(0);
     expect(screen.getByRole("heading", { level: 2, name: /安装与登录/ })).toBeInTheDocument();

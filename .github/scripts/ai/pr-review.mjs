@@ -145,6 +145,8 @@ const reviewWithAi = async (aiConfig, prompt) => {
               "不要复述 diff。只关注真实的 bug、安全漏洞、测试覆盖、性能问题、配置漂移和破坏性改动。" +
               "如果本次 PR 改了前端（zhiguang_fe/src），必须对照随附的产品设计规范检查实现是否符合规范，" +
               "偏离规范的产品/交互问题要作为 finding 提出，并引用对应规范条款。" +
+              "同时检查前端 UI 文案是否重复：页头副标题、hero/卡片标题与说明、按钮或链接之间如果换句话重复同一信息，" +
+              "作为冗余文案 finding 提出（severity 用 low 或 medium），指出应保留的唯一一处；不要只提抽象偏好。" +
               "只输出一个 JSON 对象，字段：verdict（APPROVE/COMMENT/REQUEST_CHANGES）、summary（中文摘要）、" +
               "findings（数组，每项含 severity=high/medium/low、file、issue、suggestion）、test_coverage（中文说明）。" +
               "不要输出 Markdown。"
@@ -240,6 +242,9 @@ const main = async () => {
     (pr.body ?? "").slice(0, 4000) || "(空)",
     "",
     designContext ? `产品设计规范（前端改动必须遵守，规范优先于个人习惯）：\n${designContext}\n` : "",
+    designContext
+      ? "前端文案检查：页头副标题、hero/卡片标题与说明、按钮或链接是否换句话重复同一信息；若有，只保留信息量最大的一处并作为 finding 提出。\n"
+      : "",
     "Diff：",
     buildDiff(files)
   ].join("\n");

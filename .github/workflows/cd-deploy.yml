@@ -122,7 +122,7 @@ jobs:
           node-version: "20"
           cache: npm
           cache-dependency-path: zhiguang_fe/package-lock.json
-      - name: Check frontend UI bloat (before AI review)
+      - name: Check frontend UI copy (bloat / repeated lead copy, before AI review)
         env:
           BASE_SHA: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}

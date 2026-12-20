@@ -24,39 +24,10 @@
   min-width: 0;
 }
 
-.heroBadge {
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(159, 72, 35, 0.08);
-  color: var(--color-primary-strong);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.heroTitle {
-  margin: 10px 0 0;
-  font-family: var(--font-display);
-  font-size: 26px;
-  font-weight: 600;
-  color: var(--color-text-strong);
-}
-
-.heroDesc {
-  max-width: 720px;
-  margin: 8px 0 0;
-  color: var(--color-text-muted);
-  font-size: 14px;
-  line-height: 1.7;
-}
-
 .accessGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  margin-top: 16px;
 }
 
 .accessCard {
@@ -86,13 +57,6 @@
   color: var(--color-text-strong);
   font-size: 15px;
   font-weight: 600;
-}
-
-.accessDesc {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 12.5px;
-  line-height: 1.6;
 }
 
 .accessCommandRow {
@@ -599,10 +563,6 @@
   .hero {
     padding: 20px 18px;
     border-radius: 16px;
-  }
-
-  .heroTitle {
-    font-size: 22px;
   }
 
   .accessGrid {

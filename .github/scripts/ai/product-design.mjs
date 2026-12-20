@@ -90,7 +90,8 @@ export const loadProductDesignContext = (paths, maxChars = 26000) => {
   const intro =
     "## 产品设计规范（前端改动前必读）\n" +
     "改动 zhiguang_fe 前端页面/组件/样式前必须先遵守以下规范；规范与个人习惯冲突时以规范为准，" +
-    "规范未覆盖的新设计需在说明中写清依据。";
+    "规范未覆盖的新设计需在说明中写清依据。\n" +
+    "UI 文案硬性要求：同一信息只讲一次，标题/页头副标题/hero 说明/卡片标题与说明/按钮链接之间禁止换句话重复；标题、命令或按钮已表达的不再补解释小字。";
   const context = `${intro}\n\n${blocks.join("\n\n")}`;
   return context.length > maxChars ? `${context.slice(0, maxChars)}\n...[产品设计规范过长已截断]` : context;
 };
