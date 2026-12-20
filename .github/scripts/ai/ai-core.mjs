@@ -8,6 +8,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { loadProductDesignContext } from "./product-design.mjs";
 
 // 单次 issue 最多允许 AI 自动尝试的次数（初次 + 1 次返修），超过转人工。
 export const MAX_ATTEMPTS = 2;
@@ -256,6 +257,7 @@ export const selectFiles = async (aiConfig, issueText, fileList) => {
 };
 
 export const proposeEdits = async (aiConfig, { issueText, files, extraContext = "" }) => {
+  const designContext = loadProductDesignContext(files);
   const fileBlocks = files.slice(0, 2).map((file) => {
     const exists = existsSync(file);
     const body = exists ? readFileSync(file, "utf8").slice(0, 24000) : "[新文件，当前不存在]";
@@ -269,7 +271,12 @@ export const proposeEdits = async (aiConfig, { issueText, files, extraContext = 
         "只输出 JSON：{\"summary\":\"简短说明\",\"edits\":[...]}。" +
         "每个 edit 二选一：{\"path\":\"...\",\"find\":\"精确且唯一的旧文本\",\"replace\":\"新文本\"} 或 " +
         "{\"path\":\"新文件路径\",\"content\":\"完整内容\"}。" +
-        "最多 3 个 edit；find 必须在文件中恰好出现一次；不要改 .github、依赖、配置、锁文件。"
+        "最多 3 个 edit；find 必须在文件中恰好出现一次；不要改 .github、依赖、配置、锁文件。" +
+        (designContext
+          ? "\n\n本次改动涉及前端：必须先遵守下面仓库内置的产品设计规范，再动手改代码；规范优先于个人习惯或默认实现。" +
+            "如果 issue 要求与规范冲突，在 summary 里说明冲突，不要静默违反规范。\n\n" +
+            designContext
+          : "")
     },
     {
       role: "user",

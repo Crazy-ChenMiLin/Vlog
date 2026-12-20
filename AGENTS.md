@@ -55,6 +55,7 @@ com.tongji.<module>/
    具体要求见第三节「OpenAPI 注解」小节；`test/contract/check_swagger_annotations.py` 会在 PR 门禁、
    pre-push、部署流水线与每日 `Contract / API · Swagger 注解与文档巡检` 中静态检查注解完整性及与
    `openapi.json` 的一致性。
+10. **前端改动先读产品设计规范，禁止凭感觉发挥**：改动 `zhiguang_fe/src/` 下任何页面、组件、交互或样式前，必须先读 `zhiguang_fe/docs/产品设计/README.md` 及其中指向的相关规范（表单 / 上传 / 列表与页面 / 导航栏 / 查询），按规范实现。规范已有明确做法时不得另起一套；规范未覆盖的新设计，在提交 / PR 说明中写清设计依据，并同步补充规范。AI 自动开发 / 审查链路会自动注入对应规范（`.github/scripts/ai/product-design.mjs`），人工与本地 agent 以本规则为准。
 
 ## 三、接口文档（契约自动生成，人只写契约表达不了的知识）
 
@@ -192,6 +193,7 @@ public class MarketController {
 6. **取舍留痕**：有架构层面的取舍时，`docs/architecture design/` 下补一份决策记录（见 3.5）。
 7. **契约测试通过**：`bash test/contract/run.sh` 四项全绿（Spectral / 路由与 Swagger 注解 / 生成类型 / 破坏性变更，见 3.4）。
 8. **README 不因本次改动失准**：新增/重命名后端模块时，同步在 `.github/scripts/docs/readme-notes.json` 的 `backendModules` 里补一句职责说明；新增 `@Tag` 分组、前端路由、workflow、脚本目录同理。README 的表格会自动重算，但「一句话说明」需要人给。
+9. **前端 UI 改动对照产品设计规范自检**：按 `zhiguang_fe/docs/产品设计/README.md` 找到本次改动对应的规范并逐项核对；提交 / PR 说明写明本次对照的规范与关键取舍（见第二节第 10 条）。
 
 ## 五、两份 README 的分工
 
