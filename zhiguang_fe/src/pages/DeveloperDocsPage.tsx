@@ -11,15 +11,43 @@ const MCP_ENDPOINT = "https://mcp.chenmilin.xyz/mcp";
 const MCP_HEALTH_URL = "https://mcp.chenmilin.xyz/health";
 const OPENAPI_URL = "/openapi.json";
 const MCP_REPO_URL = "https://github.com/Crazy-ChenMiLin/Vlog/tree/main/zhiguang_mcp";
+const CLI_NPM_URL = "https://www.npmjs.com/package/zhiguang-cli";
+const CLI_REPO_URL = "https://github.com/Crazy-ChenMiLin/Vlog/tree/main/zhiguang_cli";
 
-const SECTIONS = [
-  { id: "overview", label: "概览" },
+const TOC_CLI_SECTIONS = [
+  { id: "cli-install", label: "安装与登录" },
+  { id: "cli-publish", label: "发布文章" },
+  { id: "cli-commands", label: "常用命令" }
+];
+
+const TOC_MCP_SECTIONS = [
   { id: "quickstart", label: "快速开始" },
   { id: "auth", label: "鉴权" },
   { id: "tools", label: "工具目录" },
   { id: "examples", label: "调用示例" },
-  { id: "limits", label: "协议与限制" },
-  { id: "resources", label: "相关链接" }
+  { id: "limits", label: "协议与限制" }
+];
+
+const CLI_COMMANDS = [
+  { command: "zg login", description: "密码或验证码登录，登录态按 API 地址保存" },
+  { command: "zg send-code", description: "发送短信或邮箱验证码（LOGIN / REGISTER / RESET_PASSWORD）" },
+  { command: "zg logout", description: "撤销 refresh token 并清除本地登录态" },
+  { command: "zg whoami", description: "查看当前登录用户，支持 --json" },
+  { command: "zg publish <文件>", description: "预览或发布文章，支持 .md / .markdown / .txt / .html / .htm" },
+  { command: "zg detail <文章ID>", description: "查看知文详情，支持 --json" },
+  { command: "zg mine", description: "查看我发布的文章（不含草稿），支持 --page / --size / --json" }
+];
+
+const CLI_OPTIONS = [
+  { flag: "--title <标题>", description: "标题；不传则取正文第一个 # 标题，并从正文移除该行" },
+  { flag: "--tags <标签>", description: "标签，逗号分隔（最多 20 个），如 --tags \"java,编程\"" },
+  { flag: "--visible <范围>", description: "public | followers | school | private | unlisted，默认 public" },
+  { flag: "--description <摘要>", description: "摘要；不传时取正文前 50 个字" },
+  { flag: "--image <文件>", description: "上传一张图片，可重复多次（jpg / jpeg / png / webp / gif / bmp）" },
+  { flag: "--video <文件>", description: "上传一个视频（mp4 / webm / mov / mkv）" },
+  { flag: "--draft <草稿ID>", description: "在已有草稿上继续，上传失败后重试时使用" },
+  { flag: "--top", description: "发布时置顶" },
+  { flag: "--dry-run", description: "只打印计划，不发送请求也不登录" }
 ];
 
 const CURATED_TOOLS = [
@@ -31,6 +59,19 @@ const CURATED_TOOLS = [
   { name: "list_news_channels", role: "读取资讯来源频道及条数", params: "无" },
   { name: "get_site_directory", role: "读取 llms.txt 站点目录", params: "无" }
 ];
+
+const CLI_INSTALL_COMMAND = "npm install -g zhiguang-cli";
+const CLI_INSTALL = `${CLI_INSTALL_COMMAND}
+zg --version`;
+const CLI_LOGIN = `zg login
+zg whoami`;
+const CLI_CODE_LOGIN = `zg send-code --identifier me@example.com --scene LOGIN
+zg login --identifier me@example.com --code 123456`;
+const CLI_ARTICLE = `# 我的第一篇文章
+
+正文内容……`;
+const CLI_PUBLISH = `zg publish article.md --dry-run
+zg publish article.md --tags "随笔,编程" --visible public`;
 
 const CLIENT_CONFIG = `{
   "mcpServers": {
@@ -114,9 +155,9 @@ const CodeBlock = ({ id, label, code, copiedId, onCopy }: CodeBlockProps) => (
 
 const DeveloperDocsPage = () => {
   usePageMeta({
-    title: "开发者文档 - 知光",
+    title: "开发者文档（CLI / MCP） - 知光",
     description:
-      "知光 MCP 开发者文档：通过 MCP 接入知光搜索、阅读与全量接口能力，包含鉴权、工具目录与调用示例。",
+      "知光开发者文档：使用 zhiguang-cli 在终端登录、发布与管理文章，或通过 MCP 把搜索、阅读与全量接口能力接入 AI 客户端。",
     canonicalPath: "/developers"
   });
   const [health, setHealth] = useState<HealthState>({ status: "checking" });
@@ -183,7 +224,7 @@ const DeveloperDocsPage = () => {
       header={
         <MainHeader
           headline="开发者文档"
-          subtitle="通过 MCP 接入知光的搜索、阅读与全量接口能力"
+          subtitle="用 CLI 或 MCP 接入知光的内容与接口能力"
           rightSlot={<AuthStatus />}
         />
       }
@@ -192,35 +233,69 @@ const DeveloperDocsPage = () => {
       <div className={styles.page}>
         <section id="overview" className={styles.hero}>
           <div className={styles.heroMain}>
-            <span className={styles.heroBadge}>MCP · Streamable HTTP</span>
-            <h2 className={styles.heroTitle}>用 MCP 把知光接进你的 AI 客户端</h2>
+            <span className={styles.heroBadge}>CLI · MCP · OpenAPI</span>
+            <h2 className={styles.heroTitle}>用 CLI 或 MCP 把知光接进你的工作流</h2>
             <p className={styles.heroDesc}>
-              知光 MCP Server 是独立部署的远程服务，工具目录由 OpenAPI 自动生成。连接一次，即可搜索公开知文、读取内容，并调用知光的全量接口工具。
+              知光同时提供命令行工具 <strong>zhiguang-cli</strong> 与远程 <strong>MCP Server</strong>：在终端里登录、发布和管理文章，或把搜索、阅读与全量接口能力接进 AI 客户端。
             </p>
-            <div className={styles.endpointRow}>
-              <code className={styles.endpointValue}>{MCP_ENDPOINT}</code>
-              <button
-                type="button"
-                className={styles.endpointCopy}
-                onClick={() => void copyText("endpoint", MCP_ENDPOINT)}
-              >
-                {copiedId === "endpoint" ? "已复制" : "复制地址"}
-              </button>
+            <div className={styles.accessGrid} role="group" aria-label="接入方式">
+              <div className={styles.accessCard}>
+                <span className={styles.accessLabel}>CLI</span>
+                <h3 className={styles.accessTitle}>终端里发布与管理文章</h3>
+                <p className={styles.accessDesc}>
+                  安装 npm 包，用 <code className={styles.inlineCode}>zg</code> 命令登录、发布与查看文章。
+                </p>
+                <div className={styles.accessCommandRow}>
+                  <code className={styles.accessCommand}>{CLI_INSTALL_COMMAND}</code>
+                  <button
+                    type="button"
+                    className={styles.accessCopy}
+                    onClick={() => void copyText("cli-install-command", CLI_INSTALL_COMMAND)}
+                    aria-label="复制 CLI 安装命令"
+                  >
+                    {copiedId === "cli-install-command" ? "已复制" : "复制"}
+                  </button>
+                </div>
+                <a className={styles.accessLink} href="#cli-install">
+                  查看 CLI 用法
+                </a>
+              </div>
+              <div className={styles.accessCard}>
+                <span className={styles.accessLabel}>MCP</span>
+                <h3 className={styles.accessTitle}>接进 AI 客户端</h3>
+                <p className={styles.accessDesc}>
+                  连接远程 MCP Server，搜索公开知文并调用知光接口工具。
+                </p>
+                <div className={styles.accessCommandRow}>
+                  <code className={styles.accessCommand}>{MCP_ENDPOINT}</code>
+                  <button
+                    type="button"
+                    className={styles.accessCopy}
+                    onClick={() => void copyText("endpoint", MCP_ENDPOINT)}
+                    aria-label="复制 MCP 入口地址"
+                  >
+                    {copiedId === "endpoint" ? "已复制" : "复制"}
+                  </button>
+                </div>
+                <a className={styles.accessLink} href="#quickstart">
+                  查看 MCP 用法
+                </a>
+              </div>
             </div>
           </div>
-          <aside className={styles.heroMeta} aria-label="MCP 服务信息">
+          <aside className={styles.heroMeta} aria-label="开发者工具信息">
             <div className={styles.heroStatus}>
               <span className={`${styles.statusDot} ${statusTone}`} aria-hidden="true" />
               <span>{statusLabel}</span>
             </div>
             <dl className={styles.metaList}>
               <div className={styles.metaRow}>
-                <dt>传输</dt>
-                <dd>Streamable HTTP</dd>
+                <dt>CLI</dt>
+                <dd>Node.js ≥ 18 · npm 安装</dd>
               </div>
               <div className={styles.metaRow}>
-                <dt>协议</dt>
-                <dd>JSON-RPC 2.0</dd>
+                <dt>MCP</dt>
+                <dd>Streamable HTTP · JSON-RPC 2.0</dd>
               </div>
               <div className={styles.metaRow}>
                 <dt>鉴权</dt>
@@ -233,12 +308,22 @@ const DeveloperDocsPage = () => {
         <div className={styles.docsLayout}>
           <nav className={styles.toc} aria-label="本页目录">
             <span className={styles.tocTitle}>本页目录</span>
-            {SECTIONS.map(section => (
+            <span className={styles.tocGroupTitle}>CLI</span>
+            {TOC_CLI_SECTIONS.map(section => (
+              <a key={section.id} className={styles.tocLink} href={`#${section.id}`}>
+                {section.label}
+              </a>
+            ))}
+            <span className={styles.tocGroupTitle}>MCP</span>
+            {TOC_MCP_SECTIONS.map(section => (
               <a key={section.id} className={styles.tocLink} href={`#${section.id}`}>
                 {section.label}
               </a>
             ))}
             <div className={styles.tocDivider} />
+            <a className={styles.tocLink} href="#resources">
+              相关链接
+            </a>
             <Link className={styles.tocLink} to="/developers/api">
               API 接口文档
             </Link>
@@ -248,9 +333,106 @@ const DeveloperDocsPage = () => {
           </nav>
 
           <main className={styles.content}>
-            <section id="quickstart" className={styles.section}>
+            <section id="cli-install" className={styles.section}>
               <h2 className={styles.sectionTitle}>
                 <span className={styles.sectionNo}>01</span>
+                安装与登录
+              </h2>
+              <p className={styles.prose}>
+                CLI 是 npm 包 <code className={styles.inlineCode}>zhiguang-cli</code>，命令名为{" "}
+                <code className={styles.inlineCode}>zg</code>，需要 Node.js 18 或更高版本。安装后确认版本：
+              </p>
+              <CodeBlock id="cli-install" label="安装并确认版本" code={CLI_INSTALL} {...codeProps} />
+              <p className={styles.prose}>
+                不想全局安装时，也可以用{" "}
+                <code className={styles.inlineCode}>npx zhiguang-cli@latest --help</code> 临时运行。
+              </p>
+              <p className={styles.prose}>
+                <code className={styles.inlineCode}>zg login</code> 会交互输入账号与密码，并把登录态保存到{" "}
+                <code className={styles.inlineCode}>~/.zhiguang/tokens.json</code>（按 API 地址区分）；令牌快过期或遇到
+                401 时会自动刷新。也可以改用验证码登录：
+              </p>
+              <CodeBlock id="cli-login" label="登录并查看当前用户" code={CLI_LOGIN} {...codeProps} />
+              <CodeBlock id="cli-code-login" label="发送验证码并登录" code={CLI_CODE_LOGIN} {...codeProps} />
+            </section>
+
+            <section id="cli-publish" className={styles.section}>
+              <h2 className={styles.sectionTitle}>
+                <span className={styles.sectionNo}>02</span>
+                发布文章
+              </h2>
+              <p className={styles.prose}>
+                文章以本地 Markdown 文件为源。不传{" "}
+                <code className={styles.inlineCode}>--title</code> 时，CLI 取正文第一个{" "}
+                <code className={styles.inlineCode}># 标题</code> 作为标题并从正文移除该行；先用{" "}
+                <code className={styles.inlineCode}>--dry-run</code> 查看计划，再正式发布：
+              </p>
+              <CodeBlock id="cli-article" label="article.md" code={CLI_ARTICLE} {...codeProps} />
+              <CodeBlock id="cli-publish" label="预览并发布" code={CLI_PUBLISH} {...codeProps} />
+              <p className={styles.prose}>
+                支持的文件类型为 .md / .markdown / .txt / .html / .htm。图片与视频会先上传再发布，上传失败时返回的草稿 ID
+                可通过 <code className={styles.inlineCode}>--draft</code> 续传。
+              </p>
+              <h3 className={styles.subTitle}>发布选项</h3>
+              <div className={styles.tableWrap}>
+                <table className={styles.toolTable}>
+                  <thead>
+                    <tr>
+                      <th scope="col">选项</th>
+                      <th scope="col">说明</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {CLI_OPTIONS.map(option => (
+                      <tr key={option.flag}>
+                        <td>
+                          <code className={styles.inlineCode}>{option.flag}</code>
+                        </td>
+                        <td>{option.description}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section id="cli-commands" className={styles.section}>
+              <h2 className={styles.sectionTitle}>
+                <span className={styles.sectionNo}>03</span>
+                常用命令
+              </h2>
+              <div className={styles.tableWrap}>
+                <table className={styles.toolTable}>
+                  <thead>
+                    <tr>
+                      <th scope="col">命令</th>
+                      <th scope="col">作用</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {CLI_COMMANDS.map(item => (
+                      <tr key={item.command}>
+                        <td>
+                          <code className={styles.inlineCode}>{item.command}</code>
+                        </td>
+                        <td>{item.description}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className={styles.prose}>
+                脚本或 CI 中可以用 <code className={styles.inlineCode}>ZG_TOKEN</code> 直接提供 accessToken，或用{" "}
+                <code className={styles.inlineCode}>ZG_IDENTIFIER</code> +{" "}
+                <code className={styles.inlineCode}>ZG_PASSWORD</code> 非交互登录；{" "}
+                <code className={styles.inlineCode}>ZG_API_BASE</code> 可切换 API 地址（本地联调如{" "}
+                <code className={styles.inlineCode}>http://localhost:8080</code>）。完整变量与登录态行为见 CLI README。
+              </p>
+            </section>
+
+            <section id="quickstart" className={styles.section}>
+              <h2 className={styles.sectionTitle}>
+                <span className={styles.sectionNo}>04</span>
                 快速开始
               </h2>
               <p className={styles.prose}>
@@ -274,7 +456,7 @@ const DeveloperDocsPage = () => {
 
             <section id="auth" className={styles.section}>
               <h2 className={styles.sectionTitle}>
-                <span className={styles.sectionNo}>02</span>
+                <span className={styles.sectionNo}>05</span>
                 鉴权
               </h2>
               <p className={styles.prose}>
@@ -295,7 +477,7 @@ const DeveloperDocsPage = () => {
 
             <section id="tools" className={styles.section}>
               <h2 className={styles.sectionTitle}>
-                <span className={styles.sectionNo}>03</span>
+                <span className={styles.sectionNo}>06</span>
                 工具目录
               </h2>
               <p className={styles.prose}>
@@ -356,7 +538,7 @@ const DeveloperDocsPage = () => {
 
             <section id="examples" className={styles.section}>
               <h2 className={styles.sectionTitle}>
-                <span className={styles.sectionNo}>04</span>
+                <span className={styles.sectionNo}>07</span>
                 调用示例
               </h2>
               <p className={styles.prose}>
@@ -374,7 +556,7 @@ const DeveloperDocsPage = () => {
 
             <section id="limits" className={styles.section}>
               <h2 className={styles.sectionTitle}>
-                <span className={styles.sectionNo}>05</span>
+                <span className={styles.sectionNo}>08</span>
                 协议与限制
               </h2>
               <ul className={styles.bullets}>
@@ -393,14 +575,14 @@ const DeveloperDocsPage = () => {
                   <code className={styles.inlineCode}>2024-11-05</code>。
                 </li>
                 <li>工具调用上游超时 30 秒；上游非 2xx、超时与参数错误会以 isError 工具结果返回。</li>
-                <li>工具目录由 OpenAPI 快照生成，后端接口变更后需要重新构建并部署 MCP Server。</li>
+                <li>工具目录由 OpenAPI 快照自动生成，后端接口契约更新后由流水线自动重新构建并部署 MCP Server。</li>
                 <li>权限与登录态沿用知光接口；公开工具匿名可用，私有工具需要有效令牌。</li>
               </ul>
             </section>
 
             <section id="resources" className={styles.section}>
               <h2 className={styles.sectionTitle}>
-                <span className={styles.sectionNo}>06</span>
+                <span className={styles.sectionNo}>09</span>
                 相关链接
               </h2>
               <div className={styles.resourceGrid}>
@@ -416,6 +598,18 @@ const DeveloperDocsPage = () => {
                   </span>
                   <span className={styles.resourceText}>发布在前端站点的契约快照，可直接导入 Apifox 或 Postman。</span>
                 </a>
+                <a className={styles.resourceLink} href={CLI_NPM_URL} target="_blank" rel="noopener noreferrer">
+                  <span className={styles.resourceTitle}>
+                    CLI npm 包 <ExternalLinkIcon width={14} height={14} aria-hidden="true" />
+                  </span>
+                  <span className={styles.resourceText}>zhiguang-cli：安装命令、版本记录与 npm 发布信息。</span>
+                </a>
+                <a className={styles.resourceLink} href={CLI_REPO_URL} target="_blank" rel="noopener noreferrer">
+                  <span className={styles.resourceTitle}>
+                    CLI 源码与 README <ExternalLinkIcon width={14} height={14} aria-hidden="true" />
+                  </span>
+                  <span className={styles.resourceText}>zhiguang_cli：完整命令、环境变量、登录态说明与本地开发方式。</span>
+                </a>
                 <a className={styles.resourceLink} href={MCP_REPO_URL} target="_blank" rel="noopener noreferrer">
                   <span className={styles.resourceTitle}>
                     MCP Server 源码 <ExternalLinkIcon width={14} height={14} aria-hidden="true" />
@@ -430,7 +624,7 @@ const DeveloperDocsPage = () => {
                 </a>
               </div>
               <p className={styles.prose}>
-                API 接口文档负责展示完整契约与调试接口；本页负责说明如何通过 MCP 把这些能力接进 AI 客户端。
+                API 接口文档负责展示完整契约与调试接口；本页说明如何用 CLI 在终端发布文章，以及如何通过 MCP 把知光接进 AI 客户端。
               </p>
             </section>
           </main>

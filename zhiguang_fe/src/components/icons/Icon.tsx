@@ -139,7 +139,7 @@ export const ApiIcon = createIcon(
   </>
 );
 
-// MCP 开发者文档入口：插头与连接线
+// 开发者文档入口（CLI / MCP）：插头与连接线
 export const McpIcon = createIcon(
   <>
     <path d="M9 3.5V7M15 3.5V7" />

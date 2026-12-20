@@ -29,12 +29,12 @@ const renderPage = () =>
     </MemoryRouter>
   );
 
-describe("DeveloperDocsPage 开发者文档", () => {
+describe("DeveloperDocsPage 开发者文档（CLI / MCP）", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("展示 MCP 接入信息、工具目录与接口文档入口", async () => {
+  it("同时展示 CLI 与 MCP 入口、CLI 命令和 MCP 工具目录", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -46,9 +46,16 @@ describe("DeveloperDocsPage 开发者文档", () => {
     renderPage();
 
     expect(
-      screen.getByRole("heading", { level: 2, name: /用 MCP 把知光接进你的 AI 客户端/ })
+      screen.getByRole("heading", { level: 2, name: /用 CLI 或 MCP 把知光接进你的工作流/ })
     ).toBeInTheDocument();
     expect(screen.getAllByText("https://mcp.chenmilin.xyz/mcp").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("npm install -g zhiguang-cli").length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { level: 2, name: /安装与登录/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: /发布文章/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: /常用命令/ })).toBeInTheDocument();
+    expect(screen.getAllByText("zg login").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("zg send-code").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/zg publish article\.md/).length).toBeGreaterThan(0);
     expect(screen.getAllByText("search_posts").length).toBeGreaterThan(0);
     expect(screen.getAllByText("get_site_directory").length).toBeGreaterThan(0);
 
@@ -56,6 +63,10 @@ describe("DeveloperDocsPage 开发者文档", () => {
     expect(apiDocsLinks.some(link => link.getAttribute("href") === "/developers/api")).toBe(true);
     const openapiLinks = screen.getAllByRole("link", { name: /OpenAPI JSON/ });
     expect(openapiLinks.some(link => link.getAttribute("href") === "/openapi.json")).toBe(true);
+    const cliNpmLinks = screen.getAllByRole("link", { name: /CLI npm 包/ });
+    expect(cliNpmLinks.some(link => link.getAttribute("href") === "https://www.npmjs.com/package/zhiguang-cli")).toBe(true);
+    const cliSourceLinks = screen.getAllByRole("link", { name: /CLI 源码与 README/ });
+    expect(cliSourceLinks.some(link => link.getAttribute("href") === "https://github.com/Crazy-ChenMiLin/Vlog/tree/main/zhiguang_cli")).toBe(true);
 
     await waitFor(() => {
       expect(screen.getByText("服务在线 · 80 个工具")).toBeInTheDocument();

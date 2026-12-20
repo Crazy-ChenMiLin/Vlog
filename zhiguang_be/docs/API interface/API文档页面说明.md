@@ -27,7 +27,7 @@ Swagger UI / Redoc / Apifox / openapi-generator / Mock 服务
 | 公网入口 | 站点顶部栏的 `<>` 图标 → `/developers/api` | 访客 | 站内 React 页面（左侧导航常驻），内嵌 `?embed=1` 的 Swagger UI；不跳独立静态页 |
 | 契约快照 | 站点根路径 `/openapi.json` | 下载、导入 Apifox/Postman | 静态文件，由流水线同步 |
 | 快照文件 | `zhiguang_be/docs/API interface/openapi.json` | 仓库内检索/对比 | 与 `自动生成_API接口总览.md` 同源 |
-| MCP 开发者文档 | 站点顶部栏插头图标 → `/developers` | 开发者 | 站内 React 页面：MCP 接入、鉴权、工具目录与调用示例；完整契约仍看 Swagger UI |
+| CLI / MCP 开发者文档 | 站点顶部栏插头图标 → `/developers` | 开发者 | 站内 React 页面：CLI 安装/登录/发布命令 + MCP 接入、鉴权、工具目录与调用示例；完整契约仍看 Swagger UI |
 
 ## 三、代码位置（要改哪里）
 
@@ -39,7 +39,7 @@ Swagger UI / Redoc / Apifox / openapi-generator / Mock 服务
 | 前端静态 Swagger UI 页（含 `?spec`、`?server`、令牌注入、`embed=1`） | `zhiguang_fe/public/swagger-ui/index.html` |
 | 站内 API 接口文档页（AppLayout + iframe + 自适应高度） | `zhiguang_fe/src/pages/ApiDocsPage.tsx` |
 | 站点顶部入口图标 | `zhiguang_fe/src/components/layout/HeaderActions.tsx` |
-| MCP 开发者文档页 | `zhiguang_fe/src/pages/DeveloperDocsPage.tsx` |
+| CLI / MCP 开发者文档页 | `zhiguang_fe/src/pages/DeveloperDocsPage.tsx` |
 | 独立 MCP Server（工具目录来源） | `zhiguang_mcp/` |
 | 契约快照自动同步 | `.github/workflows/docs-api.yml` |
 
@@ -83,13 +83,13 @@ public class MarketController {
 ## 六、前端入口用法
 
 - 入口：站点任意页面顶部栏的 `<>` 图标（`MainHeader` 里与 GitHub / 反馈并列的胶囊）→ `/developers/api`。该页在站点 `AppLayout` 内（左侧导航保留），右侧以 iframe 嵌入 `/swagger-ui/index.html?embed=1`；静态 Swagger 页仍可独立访问，保留 `?spec`、`?server` 参数。
-- `embed=1`：隐藏静态页自己的顶栏、背景透明，由站内页面提供标题、登录态提示、原始 JSON 与 MCP 文档入口；iframe 高度贴合视口、内部独立滚动（左栏保持不动，最小 520px）。
+- `embed=1`：隐藏静态页自己的顶栏、背景透明，由站内页面提供标题、登录态提示、原始 JSON 与 CLI / MCP 开发者文档入口；iframe 高度贴合视口、内部独立滚动（左栏保持不动，最小 520px）。
 - 静态 Swagger 页参数：
   - `?spec=<url>`：换一份契约地址（默认 `/openapi.json`）；
   - `?server=<url>`：覆盖服务地址（默认当前站点 origin，`/api` 由同源反向代理转发到后端）。
 - **令牌自动注入**：页面会读取 `localStorage.zhiguang_auth_tokens` 的 `accessToken`，登录后刷新即可在 Try it out 中自动附带 `Authorization: Bearer ...`；也可点右上角 Authorize 手工填写。
 - 导入第三方工具：下载 `/openapi.json` 或 `docs/API interface/openapi.json`，直接拖进 Apifox / Postman。
-- MCP 接入：顶部栏插头图标打开 `/developers`；页面说明 MCP 端点、Streamable HTTP 配置、鉴权方式、工具目录与调用示例，并链接回本 API 接口文档与 `/openapi.json`。Swagger UI 顶栏也提供「MCP 文档」链接。
+- CLI / MCP 接入：顶部栏插头图标打开 `/developers`；页面同时说明 CLI（安装、登录、发布选项与常用命令）与 MCP（端点、Streamable HTTP 配置、鉴权方式、工具目录与调用示例），并链接回本 API 接口文档、`/openapi.json`、CLI npm 包与源码。Swagger UI 顶栏也提供「CLI / MCP 文档」链接。
 
 ## 七、已知限制
 

@@ -24,7 +24,7 @@ const { default: AppLayout } = await import("@/components/layout/AppLayout");
 const { default: MainHeader } = await import("@/components/layout/MainHeader");
 const { default: AuthStatus } = await import("@/features/auth/AuthStatus");
 
-describe("顶部全局操作栏常显（用户 / GitHub / API 文档 / 反馈）", () => {
+describe("顶部全局操作栏常显（用户 / GitHub / API 文档 / CLI · MCP 文档 / 反馈）", () => {
   it("未传 header 的 AppLayout 页面也渲染 GitHub、API 文档、反馈与用户入口", () => {
     render(
       <MemoryRouter>
@@ -42,7 +42,7 @@ describe("顶部全局操作栏常显（用户 / GitHub / API 文档 / 反馈）
       "href",
       "/developers/api"
     );
-    expect(screen.getByRole("link", { name: "打开 MCP 开发者文档" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "打开开发者文档（CLI / MCP）" })).toHaveAttribute(
       "href",
       "/developers"
     );
@@ -62,7 +62,7 @@ describe("顶部全局操作栏常显（用户 / GitHub / API 文档 / 反馈）
 
     expect(screen.getByRole("link", { name: "在新标签页打开知光的 GitHub 仓库" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "打开 API 接口文档" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "打开 MCP 开发者文档" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "打开开发者文档（CLI / MCP）" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "反馈与建议" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /测试用户/ })).toBeInTheDocument();
   });

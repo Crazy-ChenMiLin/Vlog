@@ -39,8 +39,8 @@ const HeaderActions = ({ rightSlot, user, className }: HeaderActionsProps) => {
       <Link
         className="header-chip header-chip--icon"
         to="/developers"
-        aria-label="打开 MCP 开发者文档"
-        title="开发者文档（MCP）"
+        aria-label="打开开发者文档（CLI / MCP）"
+        title="开发者文档（CLI / MCP）"
       >
         <McpIcon width={20} height={20} aria-hidden="true" />
       </Link>

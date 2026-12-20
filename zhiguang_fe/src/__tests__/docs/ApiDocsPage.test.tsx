@@ -39,7 +39,7 @@ describe("ApiDocsPage API 接口文档", () => {
     const rawJsonLinks = screen.getAllByRole("link", { name: /原始 JSON/ });
     expect(rawJsonLinks.some(link => link.getAttribute("href") === "/openapi.json")).toBe(true);
 
-    const mcpLinks = screen.getAllByRole("link", { name: /MCP 开发者文档/ });
-    expect(mcpLinks.some(link => link.getAttribute("href") === "/developers")).toBe(true);
+    const docsLinks = screen.getAllByRole("link", { name: /CLI \/ MCP 开发者文档/ });
+    expect(docsLinks.some(link => link.getAttribute("href") === "/developers")).toBe(true);
   });
 });

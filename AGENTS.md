@@ -98,7 +98,7 @@ public class MarketController {
   `zhiguang_fe/public/openapi.json`；**这三份文件由流水线生成，禁止手工编辑**。
 - 页面入口、配置项与已知限制见 `zhiguang_be/docs/API interface/API文档页面说明.md`。
 - 前端入口：顶部栏 `<>` 图标打开站内 `/developers/api`（`AppLayout` 左侧导航保留，iframe 嵌入
-  `/swagger-ui/index.html?embed=1`）；顶部插头图标打开 `/developers`（MCP 开发者文档）。静态
+  `/swagger-ui/index.html?embed=1`）；顶部插头图标打开 `/developers`（CLI / MCP 开发者文档）。静态
   Swagger 文件 `/swagger-ui/index.html` 仍保留；文档页与快照不要放 `/api*` 下——会被 Vite 的
   `/api` 代理前缀吞掉。
 

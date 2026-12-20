@@ -81,7 +81,7 @@ const ApiDocsPage = () => {
             </a>
             <Link className={styles.toolbarLink} to="/developers">
               <McpIcon width={14} height={14} aria-hidden="true" />
-              MCP 开发者文档
+              CLI / MCP 开发者文档
             </Link>
           </div>
         </div>
