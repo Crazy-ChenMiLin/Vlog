@@ -21,6 +21,8 @@ const requirements = [
   // ── zhiguang_cli ──
   { consumer: "CLI", method: "POST", path: "/api/v1/auth/login", bodyFields: ["identifier", "identifierType", "password", "code"] },
   { consumer: "CLI", method: "POST", path: "/api/v1/auth/send-code", bodyFields: ["identifier", "identifierType", "scene", "deliveryEmail"] },
+  { consumer: "CLI", method: "POST", path: "/api/v1/auth/register", bodyFields: ["identifier", "identifierType", "code", "password", "agreeTerms"] },
+  { consumer: "CLI", method: "POST", path: "/api/v1/auth/password/reset", bodyFields: ["identifier", "identifierType", "code", "newPassword"] },
   { consumer: "CLI", method: "POST", path: "/api/v1/auth/token/refresh", bodyFields: ["refreshToken"] },
   { consumer: "CLI", method: "POST", path: "/api/v1/auth/logout", bodyFields: ["refreshToken"] },
   { consumer: "CLI", method: "GET", path: "/api/v1/auth/me" },
@@ -31,6 +33,19 @@ const requirements = [
   { consumer: "CLI", method: "POST", path: "/api/v1/knowposts/{id}/publish", noBody: true },
   { consumer: "CLI", method: "GET", path: "/api/v1/knowposts/mine" },
   { consumer: "CLI", method: "GET", path: "/api/v1/knowposts/detail/{id}" },
+  { consumer: "CLI", method: "GET", path: "/api/v1/knowposts/feed", queryParams: ["page", "size", "priceType"] },
+  { consumer: "CLI", method: "GET", path: "/api/v1/search", queryParams: ["q", "size", "tags", "after", "priceType"] },
+  { consumer: "CLI", method: "GET", path: "/api/v1/search/suggest", queryParams: ["prefix", "size"] },
+  { consumer: "CLI", method: "GET", path: "/api/v1/geo/posts/{id}.md" },
+  { consumer: "CLI", method: "GET", path: "/api/v1/know-posts-bot/feed", queryParams: ["page", "size", "channel"] },
+  { consumer: "CLI", method: "GET", path: "/api/v1/know-posts-bot/channels" },
+  { consumer: "CLI", method: "GET", path: "/api/v1/sites", queryParams: ["q", "category"] },
+  { consumer: "CLI", method: "GET", path: "/api/v1/geo/llms.txt" },
+  { consumer: "CLI", method: "GET", path: "/api/v1/comments", queryParams: ["postId", "page", "size"] },
+  { consumer: "CLI", method: "POST", path: "/api/v1/comments", bodyFields: ["postId", "content"] },
+  { consumer: "CLI", method: "PATCH", path: "/api/v1/knowposts/{id}/visibility", bodyFields: ["visible"] },
+  { consumer: "CLI", method: "PATCH", path: "/api/v1/knowposts/{id}/top", bodyFields: ["isTop"] },
+  { consumer: "CLI", method: "DELETE", path: "/api/v1/knowposts/{id}" },
 
   // ── zhiguang_mcp 的 7 个精选工具（全量通用工具由 build.mjs 从 OpenAPI 生成，无需在此列举）──
   { consumer: "MCP", method: "GET", path: "/api/v1/search", queryParams: ["q", "size", "tags", "priceType"] },

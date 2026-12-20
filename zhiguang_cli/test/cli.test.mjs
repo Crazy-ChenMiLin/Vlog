@@ -376,3 +376,352 @@ test("publish --dry-run：不登录、不请求，只展示计划", async () => 
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("浏览与检索命令：feed / search / suggest / markdown / news / channels / sites / directory / comments", async (t) => {
+  const { server, base } = await startMockServer(async (req, res) => {
+    const url = new URL(req.url, "http://localhost");
+
+    if (req.method === "GET" && url.pathname === "/api/v1/knowposts/feed") {
+      assert.equal(url.searchParams.get("page"), "2");
+      assert.equal(url.searchParams.get("size"), "10");
+      assert.equal(url.searchParams.get("priceType"), "paid");
+      assert.equal(req.headers.authorization, "Bearer token-read");
+      json(res, 200, {
+        items: [
+          {
+            id: "101",
+            title: "付费文章",
+            authorNickname: "作者甲",
+            isPaid: true,
+            priceFen: 1990,
+            tags: ["java"],
+          },
+        ],
+        page: 2,
+        size: 10,
+        hasMore: true,
+      });
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/v1/search") {
+      assert.equal(url.searchParams.get("q"), "MCP");
+      assert.equal(url.searchParams.get("size"), "5");
+      assert.equal(url.searchParams.get("tags"), "java,编程");
+      assert.equal(url.searchParams.get("priceType"), "free");
+      assert.equal(url.searchParams.get("after"), "cursor-1");
+      assert.equal(req.headers.authorization, undefined);
+      json(res, 200, {
+        items: [
+          {
+            id: "202",
+            title: "MCP 指南",
+            authorNickname: "作者乙",
+            isPaid: false,
+            tags: ["编程"],
+          },
+        ],
+        nextAfter: "cursor-2",
+        hasMore: true,
+      });
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/v1/search/suggest") {
+      assert.equal(url.searchParams.get("prefix"), "知");
+      assert.equal(url.searchParams.get("size"), "3");
+      json(res, 200, { items: ["知光", "知识"] });
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/v1/geo/posts/101.md") {
+      res.writeHead(200, { "Content-Type": "text/markdown; charset=utf-8" });
+      res.end("# 正文\n\nMarkdown 内容\n");
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/v1/know-posts-bot/feed") {
+      assert.equal(url.searchParams.get("page"), "1");
+      assert.equal(url.searchParams.get("size"), "5");
+      assert.equal(url.searchParams.get("channel"), "GitHub");
+      json(res, 200, {
+        items: [
+          { id: "301", channel: "GitHub", title: "资讯一", publishedAt: "2026-12-20T08:00:00Z" },
+        ],
+        page: 1,
+        size: 5,
+        hasMore: false,
+      });
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/v1/know-posts-bot/channels") {
+      json(res, 200, { channels: [{ channel: "GitHub", count: 12 }] });
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/v1/sites") {
+      assert.equal(url.searchParams.get("q"), "导航");
+      assert.equal(url.searchParams.get("category"), "ai");
+      json(res, 200, {
+        categories: [{ key: "ai", label: "AI", count: 1 }],
+        items: [
+          {
+            id: "s1",
+            name: "知光站点导航",
+            domain: "site.example.test",
+            url: "https://site.example.test",
+            category: "ai",
+            categoryLabel: "AI",
+            statusText: "在线",
+            description: "站点导航示例",
+          },
+        ],
+        total: 1,
+      });
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/v1/geo/llms.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("# 知光站点目录\n");
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/v1/comments") {
+      assert.equal(url.searchParams.get("postId"), "101");
+      assert.equal(url.searchParams.get("page"), "2");
+      assert.equal(url.searchParams.get("size"), "5");
+      json(res, 200, [
+        {
+          id: 1,
+          postId: 101,
+          userId: 2,
+          authorType: "USER",
+          content: "主评论",
+          nickname: "用户甲",
+          replies: [
+            {
+              id: 2,
+              postId: 101,
+              userId: 3,
+              authorType: "AGENT",
+              replyCommentId: 1,
+              content: "Agent 回复",
+              nickname: "知光 Agent",
+            },
+          ],
+        },
+      ]);
+      return;
+    }
+    json(res, 404, { code: "NOT_FOUND", message: `${req.method} ${url.pathname}` });
+  });
+
+  const tmp = makeTempDir();
+  t.after(async () => {
+    await closeServer(server);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  const env = testEnv(base, tmp);
+  const envWithToken = { ...env, ZG_TOKEN: "token-read" };
+
+  const feed = await runCli(["feed", "--page", "2", "--size", "10", "--price-type", "paid"], {
+    env: envWithToken,
+  });
+  assert.equal(feed.code, 0, feed.stderr || feed.stdout);
+  assert.match(feed.stdout, /付费文章/);
+  assert.match(feed.stdout, /付费 ¥19\.9/);
+  assert.match(feed.stdout, /还有更多/);
+
+  const search = await runCli(
+    ["search", "MCP", "--size", "5", "--tags", "java,编程", "--price-type", "free", "--after", "cursor-1"],
+    { env },
+  );
+  assert.equal(search.code, 0, search.stderr || search.stdout);
+  assert.match(search.stdout, /MCP 指南/);
+  assert.match(search.stdout, /--after cursor-2/);
+
+  const suggest = await runCli(["suggest", "知", "--size", "3"], { env });
+  assert.equal(suggest.code, 0, suggest.stderr || suggest.stdout);
+  assert.match(suggest.stdout, /1\. 知光/);
+  assert.match(suggest.stdout, /2\. 知识/);
+
+  const markdown = await runCli(["markdown", "101"], { env });
+  assert.equal(markdown.code, 0, markdown.stderr || markdown.stdout);
+  assert.equal(markdown.stdout, "# 正文\n\nMarkdown 内容\n");
+
+  const news = await runCli(["news", "--page", "1", "--size", "5", "--channel", "GitHub"], { env });
+  assert.equal(news.code, 0, news.stderr || news.stdout);
+  assert.match(news.stdout, /\[GitHub\]/);
+  assert.match(news.stdout, /资讯一/);
+
+  const channels = await runCli(["channels", "--json"], { env });
+  assert.equal(channels.code, 0, channels.stderr || channels.stdout);
+  assert.deepEqual(JSON.parse(channels.stdout), { channels: [{ channel: "GitHub", count: 12 }] });
+
+  const sites = await runCli(["sites", "导航", "--category", "ai"], { env });
+  assert.equal(sites.code, 0, sites.stderr || sites.stdout);
+  assert.match(sites.stdout, /知光站点导航/);
+  assert.match(sites.stdout, /站点导航示例/);
+
+  const directory = await runCli(["directory"], { env });
+  assert.equal(directory.code, 0, directory.stderr || directory.stdout);
+  assert.equal(directory.stdout, "# 知光站点目录\n");
+
+  const comments = await runCli(["comments", "101", "--page", "2", "--size", "5"], { env });
+  assert.equal(comments.code, 0, comments.stderr || comments.stdout);
+  assert.match(comments.stdout, /用户甲：主评论/);
+  assert.match(comments.stdout, /知光 Agent：Agent 回复/);
+});
+
+test("管理类命令：update / visibility / top / comment / delete", async (t) => {
+  let deleted = 0;
+  const { server, base } = await startMockServer(async (req, res, body) => {
+    const url = new URL(req.url, "http://localhost");
+    const jsonBody = body.length ? JSON.parse(body.toString("utf8")) : null;
+    assert.equal(req.headers.authorization, "Bearer token-write");
+
+    if (req.method === "PATCH" && url.pathname === "/api/v1/knowposts/101") {
+      assert.deepEqual(jsonBody, {
+        title: "新标题",
+        tags: ["a", "b"],
+        description: "",
+        visible: "private",
+        isTop: true,
+      });
+      noContent(res);
+      return;
+    }
+    if (req.method === "PATCH" && url.pathname === "/api/v1/knowposts/101/visibility") {
+      assert.deepEqual(jsonBody, { visible: "followers" });
+      noContent(res);
+      return;
+    }
+    if (req.method === "PATCH" && url.pathname === "/api/v1/knowposts/101/top") {
+      assert.deepEqual(jsonBody, { isTop: false });
+      noContent(res);
+      return;
+    }
+    if (req.method === "POST" && url.pathname === "/api/v1/comments") {
+      assert.deepEqual(jsonBody, { postId: "101", content: "写得好" });
+      noContent(res);
+      return;
+    }
+    if (req.method === "DELETE" && url.pathname === "/api/v1/knowposts/101") {
+      deleted++;
+      noContent(res);
+      return;
+    }
+    json(res, 404, { code: "NOT_FOUND", message: `${req.method} ${url.pathname}` });
+  });
+
+  const tmp = makeTempDir();
+  t.after(async () => {
+    await closeServer(server);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  const env = { ...testEnv(base, tmp), ZG_TOKEN: "token-write" };
+
+  const update = await runCli(
+    ["update", "101", "--title", " 新标题 ", "--tags", "a,b", "--description", "", "--visible", "private", "--top"],
+    { env },
+  );
+  assert.equal(update.code, 0, update.stderr || update.stdout);
+  assert.match(update.stdout, /元数据已更新/);
+
+  const visibility = await runCli(["visibility", "101", "followers"], { env });
+  assert.equal(visibility.code, 0, visibility.stderr || visibility.stdout);
+  assert.match(visibility.stdout, /followers/);
+
+  const top = await runCli(["top", "101", "--off"], { env });
+  assert.equal(top.code, 0, top.stderr || top.stdout);
+  assert.match(top.stdout, /取消置顶/);
+
+  const comment = await runCli(["comment", "101", "写得好"], { env });
+  assert.equal(comment.code, 0, comment.stderr || comment.stdout);
+  assert.match(comment.stdout, /评论已发表/);
+
+  const denied = await runCli(["delete", "101"], { env });
+  assert.equal(denied.code, 1);
+  assert.match(denied.stderr, /--yes/);
+
+  const del = await runCli(["delete", "101", "--yes"], { env });
+  assert.equal(del.code, 0, del.stderr || del.stdout);
+  assert.equal(deleted, 1);
+  assert.match(del.stdout, /已删除文章 101/);
+});
+
+test("注册与重置密码：agreeTerms 必填，注册保存登录态，重置后清除本地登录态", async (t) => {
+  const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const { server, base } = await startMockServer(async (req, res, body) => {
+    const url = new URL(req.url, "http://localhost");
+    const jsonBody = body.length ? JSON.parse(body.toString("utf8")) : null;
+
+    if (req.method === "POST" && url.pathname === "/api/v1/auth/register") {
+      assert.deepEqual(jsonBody, {
+        identifier: "new@example.com",
+        identifierType: "EMAIL",
+        code: "123456",
+        password: "secret",
+        agreeTerms: true,
+      });
+      json(res, 200, {
+        user: { id: 9, nickname: "新用户" },
+        token: {
+          accessToken: "new-access",
+          accessTokenExpiresAt: future,
+          refreshToken: "new-refresh",
+          refreshTokenExpiresAt: future,
+        },
+      });
+      return;
+    }
+    if (req.method === "POST" && url.pathname === "/api/v1/auth/password/reset") {
+      assert.deepEqual(jsonBody, {
+        identifier: "new@example.com",
+        identifierType: "EMAIL",
+        code: "654321",
+        newPassword: "new-password",
+      });
+      noContent(res);
+      return;
+    }
+    json(res, 404, { code: "NOT_FOUND", message: `${req.method} ${url.pathname}` });
+  });
+
+  const tmp = makeTempDir();
+  t.after(async () => {
+    await closeServer(server);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  const env = testEnv(base, tmp);
+
+  const noTerms = await runCli(
+    ["register", "--identifier", "new@example.com", "--code", "123456"],
+    { env },
+  );
+  assert.equal(noTerms.code, 1);
+  assert.match(noTerms.stderr, /--agree-terms/);
+
+  const register = await runCli(
+    [
+      "register",
+      "--identifier",
+      "new@example.com",
+      "--code",
+      "123456",
+      "--password",
+      "secret",
+      "--agree-terms",
+    ],
+    { env },
+  );
+  assert.equal(register.code, 0, register.stderr || register.stdout);
+  assert.match(register.stdout, /注册成功/);
+
+  const storeAfterRegister = JSON.parse(fs.readFileSync(path.join(tmp, "tokens.json"), "utf8"));
+  assert.equal(storeAfterRegister.tokens[base].accessToken, "new-access");
+
+  const reset = await runCli(
+    ["reset-password", "--identifier", "new@example.com", "--code", "654321", "--new-password", "new-password"],
+    { env },
+  );
+  assert.equal(reset.code, 0, reset.stderr || reset.stdout);
+  assert.match(reset.stdout, /密码已重置/);
+
+  const storeAfterReset = JSON.parse(fs.readFileSync(path.join(tmp, "tokens.json"), "utf8"));
+  assert.equal(storeAfterReset.tokens[base], undefined);
+});

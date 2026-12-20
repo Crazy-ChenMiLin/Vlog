@@ -31,10 +31,26 @@ const TOC_MCP_SECTIONS = [
 const CLI_COMMANDS = [
   { command: "zg login", description: "密码或验证码登录，登录态按 API 地址保存" },
   { command: "zg send-code", description: "发送短信或邮箱验证码（LOGIN / REGISTER / RESET_PASSWORD）" },
+  { command: "zg register", description: "用验证码注册并自动登录（需 --agree-terms）" },
+  { command: "zg reset-password", description: "用验证码重置密码" },
   { command: "zg logout", description: "撤销 refresh token 并清除本地登录态" },
   { command: "zg whoami", description: "查看当前登录用户，支持 --json" },
-  { command: "zg publish <文件>", description: "预览或发布文章，支持 .md / .markdown / .txt / .html / .htm" },
+  { command: "zg feed", description: "查看首页知文流，支持分页与 price-type 筛选" },
+  { command: "zg search <关键词>", description: "搜索知文，支持标签、价格筛选与 --after 翻页" },
+  { command: "zg suggest <前缀>", description: "搜索联想建议" },
   { command: "zg detail <文章ID>", description: "查看知文详情，支持 --json" },
+  { command: "zg markdown <文章ID>", description: "输出公开知文 Markdown 原文" },
+  { command: "zg news", description: "查看资讯 Feed，支持频道筛选与分页" },
+  { command: "zg channels", description: "查看资讯来源频道及条数" },
+  { command: "zg sites [关键词]", description: "搜索或筛选站点导航，支持 --category" },
+  { command: "zg directory", description: "输出 llms.txt 站点目录" },
+  { command: "zg comments <文章ID>", description: "查看帖子评论，支持分页与 --json" },
+  { command: "zg comment <文章ID> <内容>", description: "发表评论" },
+  { command: "zg publish <文件>", description: "预览或发布文章，支持 .md / .markdown / .txt / .html / .htm" },
+  { command: "zg update <文章ID>", description: "更新标题、标签、摘要、可见性或置顶" },
+  { command: "zg visibility <文章ID> <范围>", description: "设置文章可见性" },
+  { command: "zg top <文章ID>", description: "置顶文章，加 --off 取消置顶" },
+  { command: "zg delete <文章ID>", description: "删除文章（非交互环境需加 --yes）" },
   { command: "zg mine", description: "查看我发布的文章（不含草稿），支持 --page / --size / --json" }
 ];
 
@@ -157,7 +173,7 @@ const DeveloperDocsPage = () => {
   usePageMeta({
     title: "开发者文档（CLI / MCP） - 知光",
     description:
-      "知光开发者文档：使用 zhiguang-cli 在终端登录、发布与管理文章，或通过 MCP 把搜索、阅读与全量接口能力接入 AI 客户端。",
+      "知光开发者文档：使用 zhiguang-cli 在终端登录、搜索、阅读、发布与管理文章，或通过 MCP 把搜索、阅读与全量接口能力接入 AI 客户端。",
     canonicalPath: "/developers"
   });
   const [health, setHealth] = useState<HealthState>({ status: "checking" });
@@ -232,7 +248,7 @@ const DeveloperDocsPage = () => {
             <div className={styles.accessGrid} role="group" aria-label="接入方式">
               <div className={styles.accessCard}>
                 <span className={styles.accessLabel}>CLI</span>
-                <h3 className={styles.accessTitle}>终端里发布与管理文章</h3>
+                <h3 className={styles.accessTitle}>在终端里阅读、发布与管理文章</h3>
                 <div className={styles.accessCommandRow}>
                   <code className={styles.accessCommand}>{CLI_INSTALL_COMMAND}</code>
                   <button

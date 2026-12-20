@@ -46,7 +46,7 @@ describe("DeveloperDocsPage 开发者文档（CLI / MCP）", () => {
     renderPage();
 
     expect(screen.getByRole("heading", { level: 1, name: "开发者文档" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: "终端里发布与管理文章" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "在终端里阅读、发布与管理文章" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "接进 AI 客户端" })).toBeInTheDocument();
     expect(screen.getAllByText("https://mcp.chenmilin.xyz/mcp").length).toBeGreaterThan(0);
     expect(screen.getAllByText("npm install -g zhiguang-cli").length).toBeGreaterThan(0);
@@ -55,6 +55,12 @@ describe("DeveloperDocsPage 开发者文档（CLI / MCP）", () => {
     expect(screen.getByRole("heading", { level: 2, name: /常用命令/ })).toBeInTheDocument();
     expect(screen.getAllByText("zg login").length).toBeGreaterThan(0);
     expect(screen.getAllByText("zg send-code").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("zg register").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("zg feed").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("zg search <关键词>").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("zg markdown <文章ID>").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("zg news").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("zg directory").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/zg publish article\.md/).length).toBeGreaterThan(0);
     expect(screen.getAllByText("search_posts").length).toBeGreaterThan(0);
     expect(screen.getAllByText("get_site_directory").length).toBeGreaterThan(0);
