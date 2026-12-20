@@ -311,7 +311,7 @@ jobs:
             ensure_no_git_lock || return 1
             timeout --kill-after=5 "$limit" git -c http.version=HTTP/1.1 "${extra[@]}" fetch \
               --no-tags --prune --no-recurse-submodules \
-              --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
+              --depth="$DEPTH" origin "+${SHA}:${FETCH_TARGET_REF:-refs/remotes/origin/ci-head}"
           }
 
           # 并行探测直连 + 镜像（各最多 PROBE_TIMEOUT 秒），再按候选顺序逐路 fetch；
@@ -355,18 +355,97 @@ jobs:
             [ "$ok" = "true" ]
           }
 
+          # 自托管 job 共享本机 git 镜像：拿到锁的第一个 job 从远端 fetch 一次，
+          # 其余 job 直接从本地镜像 checkout；镜像不可用/等待超时/无 flock 时自动回退到上面的直连逻辑。
+          # 缓存位置可用 LOCAL_GIT_CACHE_DIR 覆盖；默认在 $HOME 下持久化（两个 runner 共用 $HOME）。
+          checkout_from_local_cache() (
+            local cache_root="${LOCAL_GIT_CACHE_DIR:-$HOME/.cache/zhiguang/git-mirror/v1}"
+            local repo_key="${REPO//\//__}"
+            local mirror_dir="${cache_root}/${repo_key}.git"
+            local lock_file="${cache_root}/${repo_key}.lock"
+            local lock_wait="${LOCAL_GIT_CACHE_LOCK_WAIT:-300}"
+            local mirror_depth="$DEPTH"
+            if [ "$mirror_depth" -lt 2 ]; then
+              mirror_depth=2
+            fi
+            if ! command -v flock >/dev/null 2>&1; then
+              echo "未找到 flock，跳过本地共享镜像"
+              exit 1
+            fi
+            if ! mkdir -p "$cache_root"; then
+              echo "::warning::无法创建本地 git 镜像目录：$cache_root"
+              exit 1
+            fi
+            exec 9>"$lock_file"
+            if ! flock -w "$lock_wait" 9; then
+              echo "::warning::等待本地 git 镜像锁超时（${lock_wait}s），回退到直连 fetch"
+              exit 1
+            fi
+
+            if [ ! -d "$mirror_dir/objects" ]; then
+              if ! git init --bare -q "$mirror_dir"; then
+                echo "::warning::初始化本地 git 镜像失败：$mirror_dir"
+                exit 1
+              fi
+            fi
+
+            if ! git --git-dir="$mirror_dir" show-ref --verify --quiet "refs/ci/${SHA}" 2>/dev/null; then
+              if ! git --git-dir="$mirror_dir" remote get-url origin >/dev/null 2>&1; then
+                git --git-dir="$mirror_dir" remote add origin "https://github.com/${REPO}.git" || exit 1
+              else
+                git --git-dir="$mirror_dir" remote set-url origin "https://github.com/${REPO}.git" || exit 1
+              fi
+              (
+                export GIT_DIR="$mirror_dir"
+                export FETCH_TARGET_REF="refs/ci/${SHA}"
+                DEPTH="$mirror_depth"
+                mirror_ready=false
+                for round in 1 2 3; do
+                  echo "共享镜像更新 第 ${round}/3 轮..."
+                  if probe_and_fetch; then
+                    mirror_ready=true
+                    break
+                  fi
+                  if [ "$round" -lt 3 ]; then
+                    echo "::warning::共享镜像更新第 ${round} 轮失败，5s 后重试"
+                    sleep 5
+                  fi
+                done
+                if [ "$mirror_ready" != "true" ]; then
+                  echo "::warning::共享镜像更新失败，回退到逐 job 直连 fetch"
+                  exit 1
+                fi
+                git show-ref --verify --quiet "refs/ci/${SHA}" || exit 1
+                git cat-file -e "${SHA}^{commit}" || exit 1
+              ) || exit 1
+            fi
+
+            if ! timeout --kill-after=5 120 git fetch --no-tags --no-recurse-submodules \
+              --depth="$DEPTH" "$mirror_dir" "+refs/ci/${SHA}:refs/remotes/origin/ci-head"; then
+              echo "::warning::从本地共享镜像 fetch 失败，回退到直连 fetch"
+              exit 1
+            fi
+            exit 0
+          )
+
           checked_out=false
-          for round in 1 2 3; do
-            echo "checkout 第 ${round}/3 轮..."
-            if probe_and_fetch; then
-              checked_out=true
-              break
-            fi
-            if [ "$round" -lt 3 ]; then
-              echo "::warning::第 ${round} 轮 checkout 失败，5s 后重试"
-              sleep 5
-            fi
-          done
+          if checkout_from_local_cache; then
+            checked_out=true
+            echo "checkout 来自本地共享镜像"
+          else
+            echo "::warning::本地共享镜像不可用，回退到逐 job 直连/加速镜像 fetch"
+            for round in 1 2 3; do
+              echo "checkout 第 ${round}/3 轮..."
+              if probe_and_fetch; then
+                checked_out=true
+                break
+              fi
+              if [ "$round" -lt 3 ]; then
+                echo "::warning::第 ${round} 轮 checkout 失败，5s 后重试"
+                sleep 5
+              fi
+            done
+          fi
           if [ "$checked_out" != "true" ]; then
             echo "::error::git fetch 失败：直连与所有镜像均不可用（已重试 3 轮）"
             exit 1
@@ -519,7 +598,7 @@ jobs:
             ensure_no_git_lock || return 1
             timeout --kill-after=5 "$limit" git -c http.version=HTTP/1.1 "${extra[@]}" fetch \
               --no-tags --prune --no-recurse-submodules \
-              --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
+              --depth="$DEPTH" origin "+${SHA}:${FETCH_TARGET_REF:-refs/remotes/origin/ci-head}"
           }
 
           # 并行探测直连 + 镜像（各最多 PROBE_TIMEOUT 秒），再按候选顺序逐路 fetch；
@@ -563,18 +642,97 @@ jobs:
             [ "$ok" = "true" ]
           }
 
+          # 自托管 job 共享本机 git 镜像：拿到锁的第一个 job 从远端 fetch 一次，
+          # 其余 job 直接从本地镜像 checkout；镜像不可用/等待超时/无 flock 时自动回退到上面的直连逻辑。
+          # 缓存位置可用 LOCAL_GIT_CACHE_DIR 覆盖；默认在 $HOME 下持久化（两个 runner 共用 $HOME）。
+          checkout_from_local_cache() (
+            local cache_root="${LOCAL_GIT_CACHE_DIR:-$HOME/.cache/zhiguang/git-mirror/v1}"
+            local repo_key="${REPO//\//__}"
+            local mirror_dir="${cache_root}/${repo_key}.git"
+            local lock_file="${cache_root}/${repo_key}.lock"
+            local lock_wait="${LOCAL_GIT_CACHE_LOCK_WAIT:-300}"
+            local mirror_depth="$DEPTH"
+            if [ "$mirror_depth" -lt 2 ]; then
+              mirror_depth=2
+            fi
+            if ! command -v flock >/dev/null 2>&1; then
+              echo "未找到 flock，跳过本地共享镜像"
+              exit 1
+            fi
+            if ! mkdir -p "$cache_root"; then
+              echo "::warning::无法创建本地 git 镜像目录：$cache_root"
+              exit 1
+            fi
+            exec 9>"$lock_file"
+            if ! flock -w "$lock_wait" 9; then
+              echo "::warning::等待本地 git 镜像锁超时（${lock_wait}s），回退到直连 fetch"
+              exit 1
+            fi
+
+            if [ ! -d "$mirror_dir/objects" ]; then
+              if ! git init --bare -q "$mirror_dir"; then
+                echo "::warning::初始化本地 git 镜像失败：$mirror_dir"
+                exit 1
+              fi
+            fi
+
+            if ! git --git-dir="$mirror_dir" show-ref --verify --quiet "refs/ci/${SHA}" 2>/dev/null; then
+              if ! git --git-dir="$mirror_dir" remote get-url origin >/dev/null 2>&1; then
+                git --git-dir="$mirror_dir" remote add origin "https://github.com/${REPO}.git" || exit 1
+              else
+                git --git-dir="$mirror_dir" remote set-url origin "https://github.com/${REPO}.git" || exit 1
+              fi
+              (
+                export GIT_DIR="$mirror_dir"
+                export FETCH_TARGET_REF="refs/ci/${SHA}"
+                DEPTH="$mirror_depth"
+                mirror_ready=false
+                for round in 1 2 3; do
+                  echo "共享镜像更新 第 ${round}/3 轮..."
+                  if probe_and_fetch; then
+                    mirror_ready=true
+                    break
+                  fi
+                  if [ "$round" -lt 3 ]; then
+                    echo "::warning::共享镜像更新第 ${round} 轮失败，5s 后重试"
+                    sleep 5
+                  fi
+                done
+                if [ "$mirror_ready" != "true" ]; then
+                  echo "::warning::共享镜像更新失败，回退到逐 job 直连 fetch"
+                  exit 1
+                fi
+                git show-ref --verify --quiet "refs/ci/${SHA}" || exit 1
+                git cat-file -e "${SHA}^{commit}" || exit 1
+              ) || exit 1
+            fi
+
+            if ! timeout --kill-after=5 120 git fetch --no-tags --no-recurse-submodules \
+              --depth="$DEPTH" "$mirror_dir" "+refs/ci/${SHA}:refs/remotes/origin/ci-head"; then
+              echo "::warning::从本地共享镜像 fetch 失败，回退到直连 fetch"
+              exit 1
+            fi
+            exit 0
+          )
+
           checked_out=false
-          for round in 1 2 3; do
-            echo "checkout 第 ${round}/3 轮..."
-            if probe_and_fetch; then
-              checked_out=true
-              break
-            fi
-            if [ "$round" -lt 3 ]; then
-              echo "::warning::第 ${round} 轮 checkout 失败，5s 后重试"
-              sleep 5
-            fi
-          done
+          if checkout_from_local_cache; then
+            checked_out=true
+            echo "checkout 来自本地共享镜像"
+          else
+            echo "::warning::本地共享镜像不可用，回退到逐 job 直连/加速镜像 fetch"
+            for round in 1 2 3; do
+              echo "checkout 第 ${round}/3 轮..."
+              if probe_and_fetch; then
+                checked_out=true
+                break
+              fi
+              if [ "$round" -lt 3 ]; then
+                echo "::warning::第 ${round} 轮 checkout 失败，5s 后重试"
+                sleep 5
+              fi
+            done
+          fi
           if [ "$checked_out" != "true" ]; then
             echo "::error::git fetch 失败：直连与所有镜像均不可用（已重试 3 轮）"
             exit 1
@@ -743,7 +901,7 @@ jobs:
             ensure_no_git_lock || return 1
             timeout --kill-after=5 "$limit" git -c http.version=HTTP/1.1 "${extra[@]}" fetch \
               --no-tags --prune --no-recurse-submodules \
-              --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
+              --depth="$DEPTH" origin "+${SHA}:${FETCH_TARGET_REF:-refs/remotes/origin/ci-head}"
           }
 
           # 并行探测直连 + 镜像（各最多 PROBE_TIMEOUT 秒），再按候选顺序逐路 fetch；
@@ -787,18 +945,97 @@ jobs:
             [ "$ok" = "true" ]
           }
 
+          # 自托管 job 共享本机 git 镜像：拿到锁的第一个 job 从远端 fetch 一次，
+          # 其余 job 直接从本地镜像 checkout；镜像不可用/等待超时/无 flock 时自动回退到上面的直连逻辑。
+          # 缓存位置可用 LOCAL_GIT_CACHE_DIR 覆盖；默认在 $HOME 下持久化（两个 runner 共用 $HOME）。
+          checkout_from_local_cache() (
+            local cache_root="${LOCAL_GIT_CACHE_DIR:-$HOME/.cache/zhiguang/git-mirror/v1}"
+            local repo_key="${REPO//\//__}"
+            local mirror_dir="${cache_root}/${repo_key}.git"
+            local lock_file="${cache_root}/${repo_key}.lock"
+            local lock_wait="${LOCAL_GIT_CACHE_LOCK_WAIT:-300}"
+            local mirror_depth="$DEPTH"
+            if [ "$mirror_depth" -lt 2 ]; then
+              mirror_depth=2
+            fi
+            if ! command -v flock >/dev/null 2>&1; then
+              echo "未找到 flock，跳过本地共享镜像"
+              exit 1
+            fi
+            if ! mkdir -p "$cache_root"; then
+              echo "::warning::无法创建本地 git 镜像目录：$cache_root"
+              exit 1
+            fi
+            exec 9>"$lock_file"
+            if ! flock -w "$lock_wait" 9; then
+              echo "::warning::等待本地 git 镜像锁超时（${lock_wait}s），回退到直连 fetch"
+              exit 1
+            fi
+
+            if [ ! -d "$mirror_dir/objects" ]; then
+              if ! git init --bare -q "$mirror_dir"; then
+                echo "::warning::初始化本地 git 镜像失败：$mirror_dir"
+                exit 1
+              fi
+            fi
+
+            if ! git --git-dir="$mirror_dir" show-ref --verify --quiet "refs/ci/${SHA}" 2>/dev/null; then
+              if ! git --git-dir="$mirror_dir" remote get-url origin >/dev/null 2>&1; then
+                git --git-dir="$mirror_dir" remote add origin "https://github.com/${REPO}.git" || exit 1
+              else
+                git --git-dir="$mirror_dir" remote set-url origin "https://github.com/${REPO}.git" || exit 1
+              fi
+              (
+                export GIT_DIR="$mirror_dir"
+                export FETCH_TARGET_REF="refs/ci/${SHA}"
+                DEPTH="$mirror_depth"
+                mirror_ready=false
+                for round in 1 2 3; do
+                  echo "共享镜像更新 第 ${round}/3 轮..."
+                  if probe_and_fetch; then
+                    mirror_ready=true
+                    break
+                  fi
+                  if [ "$round" -lt 3 ]; then
+                    echo "::warning::共享镜像更新第 ${round} 轮失败，5s 后重试"
+                    sleep 5
+                  fi
+                done
+                if [ "$mirror_ready" != "true" ]; then
+                  echo "::warning::共享镜像更新失败，回退到逐 job 直连 fetch"
+                  exit 1
+                fi
+                git show-ref --verify --quiet "refs/ci/${SHA}" || exit 1
+                git cat-file -e "${SHA}^{commit}" || exit 1
+              ) || exit 1
+            fi
+
+            if ! timeout --kill-after=5 120 git fetch --no-tags --no-recurse-submodules \
+              --depth="$DEPTH" "$mirror_dir" "+refs/ci/${SHA}:refs/remotes/origin/ci-head"; then
+              echo "::warning::从本地共享镜像 fetch 失败，回退到直连 fetch"
+              exit 1
+            fi
+            exit 0
+          )
+
           checked_out=false
-          for round in 1 2 3; do
-            echo "checkout 第 ${round}/3 轮..."
-            if probe_and_fetch; then
-              checked_out=true
-              break
-            fi
-            if [ "$round" -lt 3 ]; then
-              echo "::warning::第 ${round} 轮 checkout 失败，5s 后重试"
-              sleep 5
-            fi
-          done
+          if checkout_from_local_cache; then
+            checked_out=true
+            echo "checkout 来自本地共享镜像"
+          else
+            echo "::warning::本地共享镜像不可用，回退到逐 job 直连/加速镜像 fetch"
+            for round in 1 2 3; do
+              echo "checkout 第 ${round}/3 轮..."
+              if probe_and_fetch; then
+                checked_out=true
+                break
+              fi
+              if [ "$round" -lt 3 ]; then
+                echo "::warning::第 ${round} 轮 checkout 失败，5s 后重试"
+                sleep 5
+              fi
+            done
+          fi
           if [ "$checked_out" != "true" ]; then
             echo "::error::git fetch 失败：直连与所有镜像均不可用（已重试 3 轮）"
             exit 1
@@ -932,7 +1169,7 @@ jobs:
             ensure_no_git_lock || return 1
             timeout --kill-after=5 "$limit" git -c http.version=HTTP/1.1 "${extra[@]}" fetch \
               --no-tags --prune --no-recurse-submodules \
-              --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
+              --depth="$DEPTH" origin "+${SHA}:${FETCH_TARGET_REF:-refs/remotes/origin/ci-head}"
           }
 
           # 并行探测直连 + 镜像（各最多 PROBE_TIMEOUT 秒），再按候选顺序逐路 fetch；
@@ -976,18 +1213,97 @@ jobs:
             [ "$ok" = "true" ]
           }
 
+          # 自托管 job 共享本机 git 镜像：拿到锁的第一个 job 从远端 fetch 一次，
+          # 其余 job 直接从本地镜像 checkout；镜像不可用/等待超时/无 flock 时自动回退到上面的直连逻辑。
+          # 缓存位置可用 LOCAL_GIT_CACHE_DIR 覆盖；默认在 $HOME 下持久化（两个 runner 共用 $HOME）。
+          checkout_from_local_cache() (
+            local cache_root="${LOCAL_GIT_CACHE_DIR:-$HOME/.cache/zhiguang/git-mirror/v1}"
+            local repo_key="${REPO//\//__}"
+            local mirror_dir="${cache_root}/${repo_key}.git"
+            local lock_file="${cache_root}/${repo_key}.lock"
+            local lock_wait="${LOCAL_GIT_CACHE_LOCK_WAIT:-300}"
+            local mirror_depth="$DEPTH"
+            if [ "$mirror_depth" -lt 2 ]; then
+              mirror_depth=2
+            fi
+            if ! command -v flock >/dev/null 2>&1; then
+              echo "未找到 flock，跳过本地共享镜像"
+              exit 1
+            fi
+            if ! mkdir -p "$cache_root"; then
+              echo "::warning::无法创建本地 git 镜像目录：$cache_root"
+              exit 1
+            fi
+            exec 9>"$lock_file"
+            if ! flock -w "$lock_wait" 9; then
+              echo "::warning::等待本地 git 镜像锁超时（${lock_wait}s），回退到直连 fetch"
+              exit 1
+            fi
+
+            if [ ! -d "$mirror_dir/objects" ]; then
+              if ! git init --bare -q "$mirror_dir"; then
+                echo "::warning::初始化本地 git 镜像失败：$mirror_dir"
+                exit 1
+              fi
+            fi
+
+            if ! git --git-dir="$mirror_dir" show-ref --verify --quiet "refs/ci/${SHA}" 2>/dev/null; then
+              if ! git --git-dir="$mirror_dir" remote get-url origin >/dev/null 2>&1; then
+                git --git-dir="$mirror_dir" remote add origin "https://github.com/${REPO}.git" || exit 1
+              else
+                git --git-dir="$mirror_dir" remote set-url origin "https://github.com/${REPO}.git" || exit 1
+              fi
+              (
+                export GIT_DIR="$mirror_dir"
+                export FETCH_TARGET_REF="refs/ci/${SHA}"
+                DEPTH="$mirror_depth"
+                mirror_ready=false
+                for round in 1 2 3; do
+                  echo "共享镜像更新 第 ${round}/3 轮..."
+                  if probe_and_fetch; then
+                    mirror_ready=true
+                    break
+                  fi
+                  if [ "$round" -lt 3 ]; then
+                    echo "::warning::共享镜像更新第 ${round} 轮失败，5s 后重试"
+                    sleep 5
+                  fi
+                done
+                if [ "$mirror_ready" != "true" ]; then
+                  echo "::warning::共享镜像更新失败，回退到逐 job 直连 fetch"
+                  exit 1
+                fi
+                git show-ref --verify --quiet "refs/ci/${SHA}" || exit 1
+                git cat-file -e "${SHA}^{commit}" || exit 1
+              ) || exit 1
+            fi
+
+            if ! timeout --kill-after=5 120 git fetch --no-tags --no-recurse-submodules \
+              --depth="$DEPTH" "$mirror_dir" "+refs/ci/${SHA}:refs/remotes/origin/ci-head"; then
+              echo "::warning::从本地共享镜像 fetch 失败，回退到直连 fetch"
+              exit 1
+            fi
+            exit 0
+          )
+
           checked_out=false
-          for round in 1 2 3; do
-            echo "checkout 第 ${round}/3 轮..."
-            if probe_and_fetch; then
-              checked_out=true
-              break
-            fi
-            if [ "$round" -lt 3 ]; then
-              echo "::warning::第 ${round} 轮 checkout 失败，5s 后重试"
-              sleep 5
-            fi
-          done
+          if checkout_from_local_cache; then
+            checked_out=true
+            echo "checkout 来自本地共享镜像"
+          else
+            echo "::warning::本地共享镜像不可用，回退到逐 job 直连/加速镜像 fetch"
+            for round in 1 2 3; do
+              echo "checkout 第 ${round}/3 轮..."
+              if probe_and_fetch; then
+                checked_out=true
+                break
+              fi
+              if [ "$round" -lt 3 ]; then
+                echo "::warning::第 ${round} 轮 checkout 失败，5s 后重试"
+                sleep 5
+              fi
+            done
+          fi
           if [ "$checked_out" != "true" ]; then
             echo "::error::git fetch 失败：直连与所有镜像均不可用（已重试 3 轮）"
             exit 1
