@@ -10,7 +10,7 @@
 ├── README.md               # 本文
 ├── dependabot.yml          # 依赖自动更新（maven / npm×2 / github-actions）
 ├── ISSUE_TEMPLATE/         # issue 模板（AI 全自动开发 / AI 开发任务）
-├── workflows/              # 25 个流水线，**必须平铺**（GitHub 硬约束），分层靠命名前缀（见 §7）
+├── workflows/              # 27 个流水线，**必须平铺**（GitHub 硬约束），分层靠命名前缀（见 §7）
 │   ├── ci-pr-gate.yml          # PR 门禁
 │   ├── cd-deploy.yml           # main 正式流水线（CI + E2E + AI Gate + CD）
 │   ├── cd-frontend.yml         # 前端发布
@@ -20,7 +20,8 @@
 │   ├── eval-*.yml              # 评测与体检（3 个）
 │   ├── contract-*.yml          # 契约巡检（2 个：Schemathesis / Swagger 注解与文档）
 │   ├── docs-*.yml              # 文档生成（2 个：API 契约 / 根 README）
-│   ├── mcp-*.yml               # MCP 测试与自动部署（2 个）
+│   ├── mcp-*.yml               # MCP 测试与自动部署（2 个：知光 MCP）
+│   ├── pmm-mcp-*.yml           # PMM MCP 测试与自动部署（2 个）
 │   └── cli-*.yml / release-cli.yml  # CLI 测试与发布（2 个）
 └── scripts/                # workflow 执行脚本，物理分层
     ├── ai/                 # AI 链路脚本（7 个）
@@ -46,7 +47,7 @@
 | `contract-fuzz.yml`（Contract / API · 契约模糊测试（Schemathesis）） | 每日 `schedule` + 手动 | 对公开只读接口做契约模糊测试；当前 `continue-on-error: true` 只报告不阻断 |
 | `contract-annotations.yml`（Contract / API · Swagger 注解与文档巡检） | 每日 `schedule` + 手动 | 静态扫描 Controller 源码：每个 Controller 的 `@Tag`、每个映射方法的 `@Operation` 是否写全，tag / summary / description 是否与 `openapi.json` 一致；只读检查，失败时 Actions 变红 |
 
-**主流程只有 `cd-deploy.yml` 一条**——其余 24 条 workflow 都是独立触发的辅助工具（PR 门禁、契约巡检、AI 开发链路、文档生成、数据同步、评测等），不在主流程上。
+**主流程只有 `cd-deploy.yml` 一条**——其余 26 条 workflow 都是独立触发的辅助工具（PR 门禁、契约巡检、AI 开发链路、文档生成、数据同步、评测等），不在主流程上。
 
 ### 主流程执行图（Runner 分工）
 
@@ -102,6 +103,8 @@ flowchart LR
 | --- | --- | --- |
 | `mcp-ci.yml`（MCP · 测试（CI）） | PR / push（`zhiguang_mcp/**` 或 OpenAPI 快照变更）/ 手动 | 消费者契约检查 + MCP 测试 |
 | `mcp-deploy.yml`（MCP · 自动部署（Deploy）） | Docs · API 完成且快照变更 / push main 改 `zhiguang_mcp/**` / 手动 | 测试后部署 MCP Server 到 Cloudflare |
+| `pmm-mcp-ci.yml`（MCP · PMM 测试（PMM CI）） | PR / push（`pmm_mcp/**`）/ 手动 | PMM MCP Worker 单测 |
+| `pmm-mcp-deploy.yml`（MCP · PMM 自动部署（PMM Deploy）） | push main 改 `pmm_mcp/**` / 手动 | 测试后部署 PMM MCP Worker 到 Cloudflare（`pmm-mcp.chenmilin.xyz`） |
 | `cli-ci.yml`（CLI · 命令行测试（Test）） | PR / push（`zhiguang_cli/**` 或 OpenAPI 快照变更）/ 手动 | 消费者契约检查 + CLI 测试 + `npm pack` |
 | `release-cli.yml`（CLI · 发布到 npm（Release）） | `cli-v*` tag / Docs · API 完成且快照变更 / 手动 | 使用 OIDC 发布 `zhiguang-cli` 到 npm |
 
