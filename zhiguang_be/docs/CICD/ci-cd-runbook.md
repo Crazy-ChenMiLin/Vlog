@@ -393,10 +393,11 @@ curl -sS -X POST "http://<host>:8080/api/v2/files/content" \
 
 - 背景：CD 的 4 个自托管 job（backend pipeline / E2E / AI gate / CD release）各自从 GitHub fetch 同一个 commit；Issue #53 记录 gate/E2E/CD 的 checkout 分别耗时 2m08s / 2m06s / 1m22s。
 - 做法：`.github/workflows/cd-deploy.yml` 的 4 个自托管 Checkout 步骤在原有直连/加速镜像逻辑之前增加本机共享镜像：
-  - 镜像默认放在 `$HOME/.cache/zhiguang/git-mirror/v1/<owner__repo>.git`，锁文件为同目录 `.lock`；两个自托管 runner 共用 `$HOME`，因此同一提交只需一个 job 更新镜像；
-  - 用 `flock` 串行化镜像读写：第一个拿到锁的 job 从远端更新镜像（depth 至少 2，保证 AI gate 需要的父提交），其余 job 从本地镜像 fetch；每个 job 仍有独立干净工作区，并继续校验 `HEAD` 与目标 SHA 一致；
-  - 没有 `flock`、创建目录失败、等待锁超时、镜像更新失败或本地 fetch 失败时，自动回退到原有每 job 直连/加速镜像 fetch，不改变质量闸门；
-  - 可用环境变量 `LOCAL_GIT_CACHE_DIR` 改缓存位置、`LOCAL_GIT_CACHE_LOCK_WAIT` 改锁等待秒数（默认 300）。排查缓存损坏时，确认没有并发 job 后删除对应镜像目录/锁文件即可。
+  - 镜像默认放在 `$HOME/.cache/zhiguang/git-mirror/v1/<server>/<owner__repo>.git`（server 取 `GITHUB_SERVER_URL`，避免不同远端串用），提交引用为 `refs/ci/<完整 SHA>`；锁文件为同目录下的 `<owner__repo>.lock`；两个自托管 runner 共用 `$HOME`，因此同一提交只需一个 job 更新镜像；
+  - 第一个拿到锁的 job 只做镜像同步（镜像 depth 至少 2，保证 AI gate 需要的父提交），用 `probe_and_fetch` 尝试一轮后释放锁，再回到自己的工作区 checkout；其他并发 job 不阻塞在 `flock` 上，而是最多等待 240 秒检查目标 ref，出现后从本地镜像 fetch；
+  - 每次读取/更新镜像都必须验证 `refs/ci/<SHA>` 解析出的 commit 精确等于目标 SHA 且提交树完整；每个 job 仍有独立干净工作区，并继续校验 `HEAD` 与目标 SHA 一致；
+  - 没有 `flock`、创建目录失败、镜像更新失败、等待目标 ref 超时、等待期间更新锁已释放但目标 ref 仍不存在、或本地 fetch 失败时，自动回退到原有每 job 直连/加速镜像 fetch，不改变质量闸门；
+  - 排查缓存损坏时，确认没有并发 job 后删除对应镜像目录/锁文件即可。
 - 验收：改动必须走 PR；合并后按惯例对比 2~3 次成功部署的 jobs/steps 耗时，确认 checkout 步骤耗时下降且 gate/E2E/CD 全部成功。
 
 ### 下次优化的检查清单
