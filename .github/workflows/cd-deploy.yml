@@ -86,6 +86,7 @@ jobs:
 
   prepare-git-mirror:
     name: Prepare shared git mirror
+    # 下游 4 个 job 的 if 均以 always() 开头；本 job 只优化 checkout，失败/跳过时各自回退直连，不是发布许可条件。
     needs: [changes]
     if: >-
       always() &&
@@ -104,18 +105,18 @@ jobs:
           MIRROR_DIR="${CACHE_ROOT}/${CACHE_KEY}.git"
           LOCK_FILE="${CACHE_ROOT}/${CACHE_KEY}.lock"
           MIRROR_FETCH_TIMEOUT="${MIRROR_FETCH_TIMEOUT:-300}"
-          # 两个 runner 共用 $HOME；所有 git 调用只通过本次命令的 -c/GIT_CONFIG_* 注入配置。
+          # 两个 runner 共用 $HOME；只信任本次运行的镜像目录，不全局放开 safe.directory。
           export GIT_CONFIG_GLOBAL=/dev/null
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0=safe.directory
-          export GIT_CONFIG_VALUE_0='*'
+          export GIT_CONFIG_VALUE_0="$MIRROR_DIR"
           umask 077
           mkdir -p "$CACHE_ROOT"
           chmod 700 "$CACHE_ROOT" 2>/dev/null || true
 
           mirror_ready() {
             [ -d "$MIRROR_DIR/objects" ] || return 1
-            [ ! -f "$MIRROR_DIR/shallow" ] || return 1
+            [ "$(git --git-dir="$MIRROR_DIR" rev-parse --is-shallow-repository 2>/dev/null)" = "false" ] || return 1
             [ "$(git --git-dir="$MIRROR_DIR" rev-parse --verify --quiet "refs/ci/${SHA}^{commit}" 2>/dev/null)" = "$SHA" ] || return 1
             git --git-dir="$MIRROR_DIR" cat-file -e "${SHA}^{tree}" 2>/dev/null
           }
@@ -128,8 +129,8 @@ jobs:
             echo "::warning::未找到 flock，后续 job 回退每 job 直连 checkout"
             exit 1
           fi
-          if ! flock -w 420 9; then
-            echo "::warning::等待共享镜像锁超时，后续 job 回退每 job 直连 checkout"
+          if ! flock -n 9; then
+            echo "::warning::共享镜像正被其他任务更新，后续 job 回退每 job 直连 checkout"
             exit 1
           fi
 
@@ -178,7 +179,7 @@ jobs:
             echo "尝试 ${prefix:-直连 github.com}（完整历史）..."
             if timeout --kill-after=5 "$MIRROR_FETCH_TIMEOUT" \
               git --git-dir="$MIRROR_DIR" -c http.version=HTTP/1.1 "${extra[@]}" fetch \
-                --no-tags --prune --no-recurse-submodules origin "+${SHA}:refs/ci/${SHA}"; then
+                --no-tags --no-recurse-submodules origin "+${SHA}:refs/ci/${SHA}"; then
               fetched=true
               break
             fi
@@ -471,15 +472,25 @@ jobs:
           checked_out=false
           SHARED_MIRROR_KEY="$(printf '%s\n%s' "${GITHUB_SERVER_URL:-https://github.com}" "$REPO" | sha256sum | cut -c1-32 2>/dev/null || true)"
           SHARED_MIRROR_DIR="$HOME/.cache/zhiguang/git-mirror/v2/${SHARED_MIRROR_KEY}.git"
-          # 上游 prepare-git-mirror job 会一次性更新完整历史镜像；这里只读，镜像缺失/失败时回退原有直连逻辑。
-          if [ -n "$SHARED_MIRROR_KEY" ] && [ -d "$SHARED_MIRROR_DIR/objects" ] && \
-             [ ! -f "$SHARED_MIRROR_DIR/shallow" ] && \
-             [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --verify --quiet "refs/ci/${SHA}^{commit}" 2>/dev/null)" = "$SHA" ] && \
-             timeout --kill-after=5 120 git fetch --no-tags --no-recurse-submodules \
-               --depth="$DEPTH" "$SHARED_MIRROR_DIR" "+refs/ci/${SHA}:refs/remotes/origin/ci-head"; then
-            checked_out=true
-            echo "checkout 来自本地共享镜像"
-          else
+          SHARED_MIRROR_LOCK="$HOME/.cache/zhiguang/git-mirror/v2/${SHARED_MIRROR_KEY}.lock"
+          # 上游 prepare-git-mirror 是唯一写者；这里用共享 flock 只读，镜像缺失/竞态/校验失败时回退原有直连逻辑。
+          if [ -n "$SHARED_MIRROR_KEY" ] && command -v flock >/dev/null 2>&1; then
+            if exec 8>"$SHARED_MIRROR_LOCK"; then
+              if flock -s -w 5 8; then
+                if [ -d "$SHARED_MIRROR_DIR/objects" ] && \
+                   [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --is-shallow-repository 2>/dev/null)" = "false" ] && \
+                   [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --verify --quiet "refs/ci/${SHA}^{commit}" 2>/dev/null)" = "$SHA" ] && \
+                   timeout --kill-after=5 120 git fetch --no-tags --no-recurse-submodules \
+                     --depth="$DEPTH" "$SHARED_MIRROR_DIR" "+refs/ci/${SHA}:refs/remotes/origin/ci-head" && \
+                   [ "$(git rev-parse --verify --quiet "refs/remotes/origin/ci-head^{commit}" 2>/dev/null)" = "$SHA" ]; then
+                  checked_out=true
+                  echo "checkout 来自本地共享镜像"
+                fi
+              fi
+              exec 8>&-
+            fi
+          fi
+          if [ "$checked_out" != "true" ]; then
             for round in 1 2 3; do
               echo "checkout 第 ${round}/3 轮..."
               if probe_and_fetch; then
@@ -691,15 +702,25 @@ jobs:
           checked_out=false
           SHARED_MIRROR_KEY="$(printf '%s\n%s' "${GITHUB_SERVER_URL:-https://github.com}" "$REPO" | sha256sum | cut -c1-32 2>/dev/null || true)"
           SHARED_MIRROR_DIR="$HOME/.cache/zhiguang/git-mirror/v2/${SHARED_MIRROR_KEY}.git"
-          # 上游 prepare-git-mirror job 会一次性更新完整历史镜像；这里只读，镜像缺失/失败时回退原有直连逻辑。
-          if [ -n "$SHARED_MIRROR_KEY" ] && [ -d "$SHARED_MIRROR_DIR/objects" ] && \
-             [ ! -f "$SHARED_MIRROR_DIR/shallow" ] && \
-             [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --verify --quiet "refs/ci/${SHA}^{commit}" 2>/dev/null)" = "$SHA" ] && \
-             timeout --kill-after=5 120 git fetch --no-tags --no-recurse-submodules \
-               --depth="$DEPTH" "$SHARED_MIRROR_DIR" "+refs/ci/${SHA}:refs/remotes/origin/ci-head"; then
-            checked_out=true
-            echo "checkout 来自本地共享镜像"
-          else
+          SHARED_MIRROR_LOCK="$HOME/.cache/zhiguang/git-mirror/v2/${SHARED_MIRROR_KEY}.lock"
+          # 上游 prepare-git-mirror 是唯一写者；这里用共享 flock 只读，镜像缺失/竞态/校验失败时回退原有直连逻辑。
+          if [ -n "$SHARED_MIRROR_KEY" ] && command -v flock >/dev/null 2>&1; then
+            if exec 8>"$SHARED_MIRROR_LOCK"; then
+              if flock -s -w 5 8; then
+                if [ -d "$SHARED_MIRROR_DIR/objects" ] && \
+                   [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --is-shallow-repository 2>/dev/null)" = "false" ] && \
+                   [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --verify --quiet "refs/ci/${SHA}^{commit}" 2>/dev/null)" = "$SHA" ] && \
+                   timeout --kill-after=5 120 git fetch --no-tags --no-recurse-submodules \
+                     --depth="$DEPTH" "$SHARED_MIRROR_DIR" "+refs/ci/${SHA}:refs/remotes/origin/ci-head" && \
+                   [ "$(git rev-parse --verify --quiet "refs/remotes/origin/ci-head^{commit}" 2>/dev/null)" = "$SHA" ]; then
+                  checked_out=true
+                  echo "checkout 来自本地共享镜像"
+                fi
+              fi
+              exec 8>&-
+            fi
+          fi
+          if [ "$checked_out" != "true" ]; then
             for round in 1 2 3; do
               echo "checkout 第 ${round}/3 轮..."
               if probe_and_fetch; then
@@ -927,15 +948,25 @@ jobs:
           checked_out=false
           SHARED_MIRROR_KEY="$(printf '%s\n%s' "${GITHUB_SERVER_URL:-https://github.com}" "$REPO" | sha256sum | cut -c1-32 2>/dev/null || true)"
           SHARED_MIRROR_DIR="$HOME/.cache/zhiguang/git-mirror/v2/${SHARED_MIRROR_KEY}.git"
-          # 上游 prepare-git-mirror job 会一次性更新完整历史镜像；这里只读，镜像缺失/失败时回退原有直连逻辑。
-          if [ -n "$SHARED_MIRROR_KEY" ] && [ -d "$SHARED_MIRROR_DIR/objects" ] && \
-             [ ! -f "$SHARED_MIRROR_DIR/shallow" ] && \
-             [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --verify --quiet "refs/ci/${SHA}^{commit}" 2>/dev/null)" = "$SHA" ] && \
-             timeout --kill-after=5 120 git fetch --no-tags --no-recurse-submodules \
-               --depth="$DEPTH" "$SHARED_MIRROR_DIR" "+refs/ci/${SHA}:refs/remotes/origin/ci-head"; then
-            checked_out=true
-            echo "checkout 来自本地共享镜像"
-          else
+          SHARED_MIRROR_LOCK="$HOME/.cache/zhiguang/git-mirror/v2/${SHARED_MIRROR_KEY}.lock"
+          # 上游 prepare-git-mirror 是唯一写者；这里用共享 flock 只读，镜像缺失/竞态/校验失败时回退原有直连逻辑。
+          if [ -n "$SHARED_MIRROR_KEY" ] && command -v flock >/dev/null 2>&1; then
+            if exec 8>"$SHARED_MIRROR_LOCK"; then
+              if flock -s -w 5 8; then
+                if [ -d "$SHARED_MIRROR_DIR/objects" ] && \
+                   [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --is-shallow-repository 2>/dev/null)" = "false" ] && \
+                   [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --verify --quiet "refs/ci/${SHA}^{commit}" 2>/dev/null)" = "$SHA" ] && \
+                   timeout --kill-after=5 120 git fetch --no-tags --no-recurse-submodules \
+                     --depth="$DEPTH" "$SHARED_MIRROR_DIR" "+refs/ci/${SHA}:refs/remotes/origin/ci-head" && \
+                   [ "$(git rev-parse --verify --quiet "refs/remotes/origin/ci-head^{commit}" 2>/dev/null)" = "$SHA" ]; then
+                  checked_out=true
+                  echo "checkout 来自本地共享镜像"
+                fi
+              fi
+              exec 8>&-
+            fi
+          fi
+          if [ "$checked_out" != "true" ]; then
             for round in 1 2 3; do
               echo "checkout 第 ${round}/3 轮..."
               if probe_and_fetch; then
@@ -1128,15 +1159,25 @@ jobs:
           checked_out=false
           SHARED_MIRROR_KEY="$(printf '%s\n%s' "${GITHUB_SERVER_URL:-https://github.com}" "$REPO" | sha256sum | cut -c1-32 2>/dev/null || true)"
           SHARED_MIRROR_DIR="$HOME/.cache/zhiguang/git-mirror/v2/${SHARED_MIRROR_KEY}.git"
-          # 上游 prepare-git-mirror job 会一次性更新完整历史镜像；这里只读，镜像缺失/失败时回退原有直连逻辑。
-          if [ -n "$SHARED_MIRROR_KEY" ] && [ -d "$SHARED_MIRROR_DIR/objects" ] && \
-             [ ! -f "$SHARED_MIRROR_DIR/shallow" ] && \
-             [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --verify --quiet "refs/ci/${SHA}^{commit}" 2>/dev/null)" = "$SHA" ] && \
-             timeout --kill-after=5 120 git fetch --no-tags --no-recurse-submodules \
-               --depth="$DEPTH" "$SHARED_MIRROR_DIR" "+refs/ci/${SHA}:refs/remotes/origin/ci-head"; then
-            checked_out=true
-            echo "checkout 来自本地共享镜像"
-          else
+          SHARED_MIRROR_LOCK="$HOME/.cache/zhiguang/git-mirror/v2/${SHARED_MIRROR_KEY}.lock"
+          # 上游 prepare-git-mirror 是唯一写者；这里用共享 flock 只读，镜像缺失/竞态/校验失败时回退原有直连逻辑。
+          if [ -n "$SHARED_MIRROR_KEY" ] && command -v flock >/dev/null 2>&1; then
+            if exec 8>"$SHARED_MIRROR_LOCK"; then
+              if flock -s -w 5 8; then
+                if [ -d "$SHARED_MIRROR_DIR/objects" ] && \
+                   [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --is-shallow-repository 2>/dev/null)" = "false" ] && \
+                   [ "$(git --git-dir="$SHARED_MIRROR_DIR" rev-parse --verify --quiet "refs/ci/${SHA}^{commit}" 2>/dev/null)" = "$SHA" ] && \
+                   timeout --kill-after=5 120 git fetch --no-tags --no-recurse-submodules \
+                     --depth="$DEPTH" "$SHARED_MIRROR_DIR" "+refs/ci/${SHA}:refs/remotes/origin/ci-head" && \
+                   [ "$(git rev-parse --verify --quiet "refs/remotes/origin/ci-head^{commit}" 2>/dev/null)" = "$SHA" ]; then
+                  checked_out=true
+                  echo "checkout 来自本地共享镜像"
+                fi
+              fi
+              exec 8>&-
+            fi
+          fi
+          if [ "$checked_out" != "true" ]; then
             for round in 1 2 3; do
               echo "checkout 第 ${round}/3 轮..."
               if probe_and_fetch; then
