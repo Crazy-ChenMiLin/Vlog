@@ -23,10 +23,6 @@
 │   └── memory/
 ├── news_collect/   # 资讯采集：Cloudflare Worker + D1 拉取脚本
 │   └── cf-worker/
-├── pmm_mcp/   # 独立 PMM 只读 MCP Server（Cloudflare Worker）：把慢 SQL、PromQL 指标、告警与仪表盘提供给 AI 客户端
-│   ├── scripts/
-│   ├── src/
-│   └── test/
 ├── test/   # E2E / 契约 / 集成测试，按业务域分子目录
 │   ├── ai/
 │   ├── auth/
@@ -46,14 +42,10 @@
 │   ├── examples/
 │   ├── lib/
 │   └── test/
-├── zhiguang_fe/   # React 前端
-│   ├── docs/
-│   ├── public/
-│   └── src/
-└── zhiguang_mcp/   # 独立 MCP Server（Cloudflare Worker）：通过 HTTPS 调知光 API，工具由 OpenAPI 自动生成
-    ├── scripts/
-    ├── src/
-    └── test/
+└── zhiguang_fe/   # React 前端
+    ├── docs/
+    ├── public/
+    └── src/
 ```
 <!-- /AUTO:structure -->
 
@@ -276,7 +268,7 @@ npm run dev
 ## 自动化
 
 <!-- AUTO:workflows -->
-共 28 条流水线，全部平铺在 `.github/workflows/`（GitHub 硬约束），分层靠文件名前缀 `ci- / cd- / ai- / ops- / data- / eval- / docs-`。
+共 24 条流水线，全部平铺在 `.github/workflows/`（GitHub 硬约束），分层靠文件名前缀 `ci- / cd- / ai- / ops- / data- / eval- / docs-`。
 
 | 文件 | name | 触发 | Runner |
 | --- | --- | --- | --- |
@@ -300,13 +292,9 @@ npm run dev
 | `eval-graph-rag.yml` | Eval · Graph RAG 评测（Graph RAG Evaluation） | workflow_dispatch | self-hosted |
 | `eval-mobile-audit.yml` | Eval · 移动端体检（Mobile Audit） | workflow_dispatch | self-hosted |
 | `eval-rag.yml` | Eval · RAG 评测（RAG Evaluation） | workflow_dispatch | self-hosted |
-| `mcp-ci.yml` | MCP · 测试（CI） | pull_request / push / workflow_dispatch | ubuntu-latest |
-| `mcp-deploy.yml` | MCP · 自动部署（Deploy） | push / workflow_dispatch / workflow_run | ubuntu-latest |
 | `ops-config-apply.yml` | Ops · 应用反馈配置（Apply Feedback） | workflow_dispatch | self-hosted |
 | `ops-diag-feedback.yml` | Ops · 反馈诊断（Feedback Diag） | workflow_dispatch | self-hosted |
 | `ops-magpie-keys.yml` | Ops · 网关密钥检查（Magpie Keys） | workflow_dispatch | self-hosted |
-| `pmm-mcp-ci.yml` | MCP · PMM 测试（PMM CI） | pull_request / push / workflow_dispatch | ubuntu-latest |
-| `pmm-mcp-deploy.yml` | MCP · PMM 自动部署（PMM Deploy） | push / workflow_dispatch | ubuntu-latest |
 | `release-cli.yml` | CLI · 发布到 npm（Release） | push / workflow_dispatch / workflow_run | ubuntu-latest |
 <!-- /AUTO:workflows -->
 
@@ -351,44 +339,44 @@ npm run dev
 <!-- AUTO:docs -->
 | 文档 | 标题 |
 | --- | --- |
-| `zhiguang_be/docs/API interface/API文档页面说明.md` | API 文档页面说明（OpenAPI / Swagger UI） |
 | `zhiguang_be/docs/API interface/公共约定.md` | 公共约定 |
-| `zhiguang_be/docs/API interface/模块说明_mcp.md` | MCP 模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_反馈.md` | 反馈 模块说明 |
-| `zhiguang_be/docs/API interface/模块说明_市场.md` | 市场（市集 · 商品与订单）模块说明 |
-| `zhiguang_be/docs/API interface/模块说明_用户关系.md` | 用户关系 模块说明 |
-| `zhiguang_be/docs/API interface/模块说明_知文.md` | 知文模块说明 |
-| `zhiguang_be/docs/API interface/模块说明_站点.md` | 站点 模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_计数.md` | 计数 模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_认证.md` | 认证 模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_市场.md` | 市场（市集 · 商品与订单）模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_用户关系.md` | 用户关系 模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_站点.md` | 站点 模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_知文.md` | 知文模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_资讯.md` | 资讯模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_mcp.md` | MCP 模块说明 |
 | `zhiguang_be/docs/API interface/自动生成_API接口总览.md` | 知光知识社区 API 接口文档 |
+| `zhiguang_be/docs/API interface/API文档页面说明.md` | API 文档页面说明（OpenAPI / Swagger UI） |
+| `zhiguang_be/docs/architecture design/计数系统设计方案.md` | 计数系统设计方案（位图 + 事件聚合 + SDS） |
+| `zhiguang_be/docs/architecture design/接口文档策略.md` | 接口文档策略：注解即契约（ADR） |
+| `zhiguang_be/docs/architecture design/用户关系设计方案.md` | 知光APP用户关系模块技术方案 |
+| `zhiguang_be/docs/architecture design/知光知识社区_全库RAG问答改造计划.md` | 知光知识社区：全库 RAG 问答改造计划 |
 | `zhiguang_be/docs/architecture design/Agent接入AgentOS.md` | 知光 Agent 接入 AgentOS |
 | `zhiguang_be/docs/architecture design/nacos配置.md` | AI 问答（RAG）配置排障指南 |
 | `zhiguang_be/docs/architecture design/oauth-providers.md` | 第三方登录（配置化 OAuth / OIDC） |
 | `zhiguang_be/docs/architecture design/RAG多轮记忆改造方案.md` | RAG 多轮记忆改造方案 |
 | `zhiguang_be/docs/architecture design/vibe-pay设计方案.md` | Vibe Pay 买断接入 |
-| `zhiguang_be/docs/architecture design/接口文档策略.md` | 接口文档策略：注解即契约（ADR） |
-| `zhiguang_be/docs/architecture design/用户关系设计方案.md` | 知光APP用户关系模块技术方案 |
-| `zhiguang_be/docs/architecture design/知光知识社区_全库RAG问答改造计划.md` | 知光知识社区：全库 RAG 问答改造计划 |
-| `zhiguang_be/docs/architecture design/计数系统设计方案.md` | 计数系统设计方案（位图 + 事件聚合 + SDS） |
 | `zhiguang_be/docs/CICD/ci-cd-runbook.md` | CI/CD 排障手册 |
-| `zhiguang_fe/docs/API interface/API文档页面.md` | 前端：API 接口文档与 CLI / MCP 开发者文档入口 |
+| `zhiguang_fe/docs/产品设计/表单设计skills.md` | 表单设计规范 |
+| `zhiguang_fe/docs/产品设计/查询规范.md` | 查询规范 |
+| `zhiguang_fe/docs/产品设计/导航栏设计.md` | 导航栏与全局常显入口设计规范 |
+| `zhiguang_fe/docs/产品设计/列表与页面设计.md` | 列表与页面设计规范 |
+| `zhiguang_fe/docs/产品设计/上传组件设计规范.md` | 上传组件设计规范 |
+| `zhiguang_fe/docs/产品设计/README.md` | 产品设计规范（前端必读） |
 | `zhiguang_fe/docs/API interface/模块说明_反馈.md` | 反馈 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_计数.md` | 计数 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_认证.md` | 认证与验证码 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_市场.md` | 市场（市集 · 商品与订单）模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_搜索.md` | 搜索 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_用户关系.md` | 用户关系 模块说明（前端对接视角） |
-| `zhiguang_fe/docs/API interface/模块说明_知文.md` | 知文 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_站点.md` | 站点 模块说明（前端对接视角） |
-| `zhiguang_fe/docs/API interface/模块说明_计数.md` | 计数 模块说明（前端对接视角） |
-| `zhiguang_fe/docs/API interface/模块说明_认证.md` | 认证与验证码 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_知文.md` | 知文 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_资讯.md` | 资讯 模块说明（前端对接视角） |
-| `zhiguang_fe/docs/产品设计/README.md` | 产品设计规范（前端必读） |
-| `zhiguang_fe/docs/产品设计/上传组件设计规范.md` | 上传组件设计规范 |
-| `zhiguang_fe/docs/产品设计/列表与页面设计.md` | 列表与页面设计规范 |
-| `zhiguang_fe/docs/产品设计/导航栏设计.md` | 导航栏与全局常显入口设计规范 |
-| `zhiguang_fe/docs/产品设计/查询规范.md` | 查询规范 |
-| `zhiguang_fe/docs/产品设计/表单设计skills.md` | 表单设计规范 |
+| `zhiguang_fe/docs/API interface/API文档页面.md` | 前端：API 接口文档与 CLI / MCP 开发者文档入口 |
 <!-- /AUTO:docs -->
 
 ## 给 AI 协作者

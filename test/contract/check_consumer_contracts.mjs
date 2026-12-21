@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// 检查 MCP / CLI 手写的接口依赖是否仍与 OpenAPI 快照一致。
-// 由 CLI / MCP 的 CI 与自动发布 workflow 调用；不需要任何依赖。
+// 检查 CLI 手写的接口依赖是否仍与 OpenAPI 快照一致。
+// 由 CLI 的 CI 与自动发布 workflow 调用；不需要任何依赖。
+// （MCP 的消费者契约检查随 MCP 代码一起迁到 Crazy-ChenMiLin/mcp 仓库。）
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,15 +47,6 @@ const requirements = [
   { consumer: "CLI", method: "PATCH", path: "/api/v1/knowposts/{id}/visibility", bodyFields: ["visible"] },
   { consumer: "CLI", method: "PATCH", path: "/api/v1/knowposts/{id}/top", bodyFields: ["isTop"] },
   { consumer: "CLI", method: "DELETE", path: "/api/v1/knowposts/{id}" },
-
-  // ── zhiguang_mcp 的 7 个精选工具（全量通用工具由 build.mjs 从 OpenAPI 生成，无需在此列举）──
-  { consumer: "MCP", method: "GET", path: "/api/v1/search", queryParams: ["q", "size", "tags", "priceType"] },
-  { consumer: "MCP", method: "GET", path: "/api/v1/knowposts/detail/{id}" },
-  { consumer: "MCP", method: "GET", path: "/api/v1/geo/posts/{id}.md" },
-  { consumer: "MCP", method: "GET", path: "/api/v1/knowposts/feed", queryParams: ["page", "size", "priceType"] },
-  { consumer: "MCP", method: "GET", path: "/api/v1/know-posts-bot/feed", queryParams: ["page", "size", "channel"] },
-  { consumer: "MCP", method: "GET", path: "/api/v1/know-posts-bot/channels" },
-  { consumer: "MCP", method: "GET", path: "/api/v1/geo/llms.txt" },
 ];
 
 const failures = [];
@@ -148,7 +140,7 @@ for (const req of requirements) {
 if (failures.length > 0) {
   console.error(`✗ 消费者契约检查失败（${failures.length} 项）：`);
   for (const message of failures) console.error(`  - ${message}`);
-  console.error("\n修法：同步更新 zhiguang_cli / zhiguang_mcp 的调用，或确认后端改动是否兼容。");
+  console.error("\n修法：同步更新 zhiguang_cli 的调用，或确认后端改动是否兼容。");
   process.exit(1);
 }
 
