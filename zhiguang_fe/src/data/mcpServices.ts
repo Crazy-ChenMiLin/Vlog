@@ -30,7 +30,7 @@ export const MCP_SERVICES: McpServiceItem[] = [
     endpoint: "https://mcp.chenmilin.xyz/mcp",
     auth: "公开工具免登录，账号工具用 Bearer accessToken",
     docsPath: "/developers",
-    repoUrl: "https://github.com/Crazy-ChenMiLin/Vlog/tree/main/zhiguang_mcp"
+    repoUrl: "https://github.com/Crazy-ChenMiLin/mcp/tree/main/zhiguang-mcp"
   },
   {
     id: "pmm",
@@ -40,7 +40,7 @@ export const MCP_SERVICES: McpServiceItem[] = [
     description: "只读查询 PMM 的慢 SQL 排行与查询详情、PromQL 指标、服务状态、告警、静默、仪表盘与标注。",
     endpoint: "https://pmm-mcp.chenmilin.xyz/mcp",
     auth: "Bearer PMM 服务账号令牌",
-    docsUrl: "https://github.com/Crazy-ChenMiLin/Vlog/tree/main/pmm_mcp"
+    docsUrl: "https://github.com/Crazy-ChenMiLin/mcp/tree/main/pmm-mcp"
   },
   {
     id: "magpie-memory",

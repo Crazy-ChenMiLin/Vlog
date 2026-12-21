@@ -76,7 +76,7 @@ describe("McpServicesPage MCP 服务", () => {
     expect(screen.getByRole("link", { name: "接入文档" })).toHaveAttribute("href", "/developers");
     expect(screen.getByRole("link", { name: "文档" })).toHaveAttribute(
       "href",
-      "https://github.com/Crazy-ChenMiLin/Vlog/tree/main/pmm_mcp"
+      "https://github.com/Crazy-ChenMiLin/mcp/tree/main/pmm-mcp"
     );
   });
 

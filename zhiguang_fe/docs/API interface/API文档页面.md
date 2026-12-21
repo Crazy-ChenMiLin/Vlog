@@ -1,7 +1,7 @@
 # 前端：API 接口文档与 CLI / MCP 开发者文档入口
 
 - API 契约源头：`zhiguang_be/docs/API interface/API文档页面说明.md` 与后端运行中的 `GET /v3/api-docs`（内容冲突以后端为准）。
-- MCP 工具源头：`zhiguang_mcp`（独立 Cloudflare Worker，工具目录由 `openapi.json` 生成），站点文档页：`/developers`。
+- MCP 工具源头：独立仓库 `Crazy-ChenMiLin/mcp` 的 `zhiguang-mcp/`（Cloudflare Worker，工具目录由 `openapi.json` 生成），站点文档页：`/developers`。
 - CLI 文档源头：`zhiguang_cli`（npm 包 `zhiguang-cli`，命令 `zg`），与 MCP 共用 `/developers` 页面。
 - 两个文档页都放在站点 `AppLayout` 内，左侧导航保持常驻；不要用独立静态页替换整个站点外壳。
 
@@ -47,7 +47,7 @@
   - JSON-RPC `tools/list` / `tools/call` 的 curl 示例、协议与限制；
   - 与 API 接口文档（`/developers/api`）、`/openapi.json`、CLI npm 包、CLI README、MCP 源码、健康检查的互链。
 - 在线状态：页面加载时请求 `https://mcp.chenmilin.xyz/health`，显示服务在线状态与当前工具数；请求失败时降级为「服务状态暂时不可用」，不阻塞文档展示。
-- 内容维护：CLI 命令/选项变化时同步 `zhiguang_cli/README.md`；MCP 工具清单、协议限制与鉴权行为变化时同步 `zhiguang_mcp/README.md` 与本页文案。
+- 内容维护：CLI 命令/选项变化时同步 `zhiguang_cli/README.md`；MCP 工具清单、协议限制与鉴权行为变化时同步 `Crazy-ChenMiLin/mcp` 仓库 `zhiguang-mcp/README.md` 与本页文案。
 - 测试：`src/__tests__/docs/DeveloperDocsPage.test.tsx`；API 文档页测试 `src/__tests__/docs/ApiDocsPage.test.tsx`；顶部入口在 `src/__tests__/layout/AppLayoutHeaderActions.test.tsx` 中断言。
 
 ## 联调注意

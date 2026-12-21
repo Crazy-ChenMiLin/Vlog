@@ -10,7 +10,7 @@ import styles from "./DeveloperDocsPage.module.css";
 const MCP_ENDPOINT = "https://mcp.chenmilin.xyz/mcp";
 const MCP_HEALTH_URL = "https://mcp.chenmilin.xyz/health";
 const OPENAPI_URL = "/openapi.json";
-const MCP_REPO_URL = "https://github.com/Crazy-ChenMiLin/Vlog/tree/main/zhiguang_mcp";
+const MCP_REPO_URL = "https://github.com/Crazy-ChenMiLin/mcp/tree/main/zhiguang-mcp";
 const CLI_NPM_URL = "https://www.npmjs.com/package/zhiguang-cli";
 const CLI_REPO_URL = "https://github.com/Crazy-ChenMiLin/Vlog/tree/main/zhiguang_cli";
 
@@ -615,7 +615,7 @@ const DeveloperDocsPage = () => {
                   <span className={styles.resourceTitle}>
                     MCP Server 源码 <ExternalLinkIcon width={14} height={14} aria-hidden="true" />
                   </span>
-                  <span className={styles.resourceText}>zhiguang_mcp：工具生成脚本、Cloudflare Worker 与部署说明。</span>
+                  <span className={styles.resourceText}>zhiguang-mcp：工具生成脚本、Cloudflare Worker 与部署说明。</span>
                 </a>
                 <a className={styles.resourceLink} href={MCP_HEALTH_URL} target="_blank" rel="noopener noreferrer">
                   <span className={styles.resourceTitle}>

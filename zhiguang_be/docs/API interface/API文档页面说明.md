@@ -40,7 +40,7 @@ Swagger UI / Redoc / Apifox / openapi-generator / Mock 服务
 | 站内 API 接口文档页（AppLayout + iframe + 自适应高度） | `zhiguang_fe/src/pages/ApiDocsPage.tsx` |
 | 站点顶部入口图标 | `zhiguang_fe/src/components/layout/HeaderActions.tsx` |
 | CLI / MCP 开发者文档页 | `zhiguang_fe/src/pages/DeveloperDocsPage.tsx` |
-| 独立 MCP Server（工具目录来源） | `zhiguang_mcp/` |
+| 独立 MCP Server（工具目录来源） | 独立仓库 `Crazy-ChenMiLin/mcp` 的 `zhiguang-mcp/` |
 | 契约快照自动同步 | `.github/workflows/docs-api.yml` |
 
 服务地址通过 `ZHIGUANG_OPENAPI_SERVER_URLS`（逗号分隔）配置，默认 `http://127.0.0.1:18080`。
