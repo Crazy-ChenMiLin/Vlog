@@ -23,6 +23,10 @@
 │   └── memory/
 ├── news_collect/   # 资讯采集：Cloudflare Worker + D1 拉取脚本
 │   └── cf-worker/
+├── pmm_mcp/   # 独立 PMM 只读 MCP Server（Cloudflare Worker）：把慢 SQL、PromQL 指标、告警与仪表盘提供给 AI 客户端
+│   ├── scripts/
+│   ├── src/
+│   └── test/
 ├── test/   # E2E / 契约 / 集成测试，按业务域分子目录
 │   ├── ai/
 │   ├── auth/
@@ -117,7 +121,7 @@
 ## 后端模块
 
 <!-- AUTO:backend-modules -->
-共 23 个业务包、23 个 Controller、355 个 Java 文件。
+共 24 个业务包、24 个 Controller、363 个 Java 文件。
 
 | 包 | Java 文件 | 职责 | 对外路径前缀 |
 | --- | --- | --- | --- |
@@ -142,6 +146,7 @@
 | `profile` | 5 | 用户资料与头像 | `/api/v1/profile` |
 | `relation` | 10 | 关注/取关、粉丝与关注列表，Outbox + Canal + Kafka 异步同步 | `/api/v1/relation` |
 | `search` | 8 | Elasticsearch 索引、全文检索与输入联想，索引由 canal-outbox 事件驱动 | `/api/v1/search` |
+| `sites` | 7 | 站长生态站点目录：分类、数量与关键词搜索（公开只读） | `/api/v1/sites` |
 | `storage` | 5 | 对象存储预签名直传：按 scene 决定对象路径与 Content-Type，URL 10 分钟有效 | `/api/v1/storage` |
 | `user` | 8 | 用户与第三方身份持久化：账号查询创建、角色、user_identity 绑定 | — |
 <!-- /AUTO:backend-modules -->
@@ -174,6 +179,7 @@
 | `用户资料 · 个人主页` | `/api/v1/profile` | ProfileController | 当前登录用户资料的部分更新与头像上传 |
 | `用户关系 · 关注与粉丝` | `/api/v1/relation` | RelationController | 关注/取消关注、关系三态、关注与粉丝列表及用户维度计数 |
 | `搜索 · 全文检索` | `/api/v1/search` | SearchController | 知文关键词检索与输入联想建议 |
+| `站点 · 矩阵导航` | `/api/v1/sites` | SiteController | 站长生态站点目录：分类、数量与关键词搜索 |
 | `存储 · 预签名直传` | `/api/v1/storage` | StorageController | 为知文正文、图片、视频与附件生成对象存储直传预签名 URL |
 | `GEO · 内容输出` | `/api/v1` | GeoController | 面向搜索引擎与生成式 AI 引擎的公开内容端点，输出 Sitemap、llms.txt 与知文 Markdown/HTML |
 <!-- /AUTO:api-groups -->
@@ -190,6 +196,7 @@
 | `/create` | `CreatePage` | 需登录 |
 | `/learn` | `LearningPage` | 公开 |
 | `/sites` | `SitesPage` | 公开 |
+| `/mcp` | `McpServicesPage` | 公开 |
 | `/developers` | `DeveloperDocsPage` | 公开 |
 | `/developers/api` | `ApiDocsPage` | 公开 |
 | `/profile` | `ProfilePage` | 需登录 |
@@ -269,12 +276,13 @@ npm run dev
 ## 自动化
 
 <!-- AUTO:workflows -->
-共 25 条流水线，全部平铺在 `.github/workflows/`（GitHub 硬约束），分层靠文件名前缀 `ci- / cd- / ai- / ops- / data- / eval- / docs-`。
+共 28 条流水线，全部平铺在 `.github/workflows/`（GitHub 硬约束），分层靠文件名前缀 `ci- / cd- / ai- / ops- / data- / eval- / docs-`。
 
 | 文件 | name | 触发 | Runner |
 | --- | --- | --- | --- |
 | `ai-auto-fix.yml` | AI · 自动修复（Auto Fix） | workflow_run | self-hosted |
 | `ai-auto-merge.yml` | AI · 自动合并（Auto Merge） | schedule `*/5 * * * *` / workflow_dispatch | self-hosted |
+| `ai-cd-reflect.yml` | AI · 部署复盘（CD Reflect） | workflow_run | self-hosted |
 | `ai-ci-triage.yml` | AI · 失败分诊（CI Triage） | workflow_run | self-hosted |
 | `ai-dev-agent.yml` | AI · 开发代理（Dev Agent） | issues | self-hosted |
 | `ai-pr-gate.yml` | AI · PR 门禁（PR Gate） | pull_request | self-hosted |
@@ -297,6 +305,8 @@ npm run dev
 | `ops-config-apply.yml` | Ops · 应用反馈配置（Apply Feedback） | workflow_dispatch | self-hosted |
 | `ops-diag-feedback.yml` | Ops · 反馈诊断（Feedback Diag） | workflow_dispatch | self-hosted |
 | `ops-magpie-keys.yml` | Ops · 网关密钥检查（Magpie Keys） | workflow_dispatch | self-hosted |
+| `pmm-mcp-ci.yml` | MCP · PMM 测试（PMM CI） | pull_request / push / workflow_dispatch | ubuntu-latest |
+| `pmm-mcp-deploy.yml` | MCP · PMM 自动部署（PMM Deploy） | push / workflow_dispatch | ubuntu-latest |
 | `release-cli.yml` | CLI · 发布到 npm（Release） | push / workflow_dispatch / workflow_run | ubuntu-latest |
 <!-- /AUTO:workflows -->
 
@@ -308,7 +318,7 @@ npm run dev
 | 目录 | 文件数 | 用途 |
 | --- | --- | --- |
 | `.github/scripts/(根级脚本)` | 1 | — |
-| `.github/scripts/ai` | 9 | AI 开发链路脚本：issue→PR、自动修复、PR 审查、部署门禁 |
+| `.github/scripts/ai` | 12 | AI 开发链路脚本：issue→PR、自动修复、PR 审查、部署门禁；成功部署后的耗时复盘（CD Reflect） |
 | `.github/scripts/docs` | 9 | 文档生成与提交脚本（OpenAPI 快照、README 事实同步） |
 | `news_collect/(根级脚本)` | 6 | D1 拉取入库、TG 会话采集与探活脚本 |
 | `news_collect/cf-worker` | 7 | Cloudflare Worker：抓取 TG 频道写入 D1 |
@@ -324,14 +334,15 @@ npm run dev
 | `test/feed` | 1 | 首页 Feed E2E |
 | `test/market` | 6 | 市集与支付域测试 |
 | `test/pipeline_test` | 3 | 交易全链路集成测试 |
-| `test/platform` | 7 | 平台能力测试（缓存、限流、存储、地理） |
+| `test/platform` | 8 | 平台能力测试（缓存、限流、存储、地理） |
 | `test/sale-application` | 1 | 商品上架申请 E2E |
 | `test/search` | 1 | 搜索 E2E |
 | `zhiguang_be/scripts/(根级脚本)` | 4 | 造数脚本：内容、关系、热度、点赞计数等 |
 | `zhiguang_be/scripts/AUTO_Benchwork` | 39 | RAG Benchmark：五场景数据集、检索漏斗与答案裁判 |
-| `zhiguang_be/scripts/ci` | 5 | CI 辅助脚本（测试结果汇总等） |
+| `zhiguang_be/scripts/ci` | 6 | CI 辅助脚本（测试结果汇总等） |
 | `zhiguang_be/scripts/deploy` | 4 | 内网后端、公网前端与 Nacos 配置的部署脚本 |
 | `zhiguang_be/scripts/graph` | 3 | 关系图数据构建与导入工具 |
+| `zhiguang_be/scripts/intent-classifier` | 1 | — |
 | `zhiguang_be/scripts/rag-eval` | 19 | RAG / Graph A/B 评测工具与题库 |
 <!-- /AUTO:scripts -->
 
@@ -347,6 +358,7 @@ npm run dev
 | `zhiguang_be/docs/API interface/模块说明_市场.md` | 市场（市集 · 商品与订单）模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_用户关系.md` | 用户关系 模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_知文.md` | 知文模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_站点.md` | 站点 模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_计数.md` | 计数 模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_认证.md` | 认证 模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_资讯.md` | 资讯模块说明 |
@@ -361,15 +373,22 @@ npm run dev
 | `zhiguang_be/docs/architecture design/知光知识社区_全库RAG问答改造计划.md` | 知光知识社区：全库 RAG 问答改造计划 |
 | `zhiguang_be/docs/architecture design/计数系统设计方案.md` | 计数系统设计方案（位图 + 事件聚合 + SDS） |
 | `zhiguang_be/docs/CICD/ci-cd-runbook.md` | CI/CD 排障手册 |
-| `zhiguang_fe/docs/API interface/API文档页面.md` | 前端：API 接口文档与 MCP 开发者文档入口 |
+| `zhiguang_fe/docs/API interface/API文档页面.md` | 前端：API 接口文档与 CLI / MCP 开发者文档入口 |
 | `zhiguang_fe/docs/API interface/模块说明_反馈.md` | 反馈 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_市场.md` | 市场（市集 · 商品与订单）模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_搜索.md` | 搜索 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_用户关系.md` | 用户关系 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_知文.md` | 知文 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_站点.md` | 站点 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_计数.md` | 计数 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_认证.md` | 认证与验证码 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_资讯.md` | 资讯 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/产品设计/README.md` | 产品设计规范（前端必读） |
+| `zhiguang_fe/docs/产品设计/上传组件设计规范.md` | 上传组件设计规范 |
+| `zhiguang_fe/docs/产品设计/列表与页面设计.md` | 列表与页面设计规范 |
+| `zhiguang_fe/docs/产品设计/导航栏设计.md` | 导航栏与全局常显入口设计规范 |
+| `zhiguang_fe/docs/产品设计/查询规范.md` | 查询规范 |
+| `zhiguang_fe/docs/产品设计/表单设计skills.md` | 表单设计规范 |
 <!-- /AUTO:docs -->
 
 ## 给 AI 协作者
