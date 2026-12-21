@@ -333,12 +333,14 @@
 }
 
 .reject {
+  flex-basis: 100%;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: #b4372f;
   font-size: 11.5px;
+  line-height: 1.5;
 }
 
 .placeholder {
