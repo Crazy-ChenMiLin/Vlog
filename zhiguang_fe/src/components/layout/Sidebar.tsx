@@ -14,7 +14,8 @@ import {
   ProposalIcon,
   ShoppingBagIcon,
   SparkIcon,
-  StudyIcon
+  StudyIcon,
+  TerminalIcon
 } from "@/components/icons/Icon";
 import styles from "./Sidebar.module.css";
 
@@ -42,6 +43,10 @@ const navGroups: NavGroup[] = [
   {
     title: "MCP",
     items: [{ to: "/mcp", label: "MCP 服务", Icon: McpIcon }]
+  },
+  {
+    title: "CLI",
+    items: [{ to: "/cli", label: "CLI 工具", Icon: TerminalIcon }]
   },
   {
     title: "创作",
