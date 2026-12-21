@@ -9,6 +9,7 @@ export const SERVICES_STATUS_ENDPOINT = "https://mcp.chenmilin.xyz/status";
 export const fetchServicesStatus = async (signal?: AbortSignal): Promise<ServicesStatusResponse> => {
   const response = await fetch(SERVICES_STATUS_ENDPOINT, {
     signal,
+    cache: "no-store",
     headers: { Accept: "application/json" }
   });
   if (!response.ok) {

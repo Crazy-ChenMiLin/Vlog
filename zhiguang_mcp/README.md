@@ -12,7 +12,7 @@ https://mcp.chenmilin.xyz/status     （GET 聚合状态：知光 / PMM / Magpie
 ```
 
 `/status` 在 Worker 端并行探测，浏览器不接触任何密钥；响应只含状态、工具数、HTTP 状态码与耗时。
-Cloudflare Cache API 缓存 15 秒，避免页面刷新放大成十几次外部请求。
+Cloudflare Cache API 缓存 15 秒，避免页面刷新放大成十几次外部请求；返回给浏览器时使用 `Cache-Control: no-store`，避免站点的 Browser Cache TTL 把状态页长期缓存。
 
 - MCP：知光报自身在线与工具数；PMM 校验 `/health` 的 `ok`、`service=pmm-mcp`、`tools=20`；Magpie Memory 向 MCP 端点发 `tools/list`。
 - Magpie：未配置 Worker secret `MAGPIE_STATUS_TOKEN` 时，以网关对匿名请求返回的 401 身份错误判定“在线”（只证明网关可达）；配置后校验并返回实际工具数。探测地址可用 `MAGPIE_STATUS_URL` 覆盖。`MAGPIE_STATUS_TOKEN` 在 Cloudflare Worker 的 Secret 中设置，不要写进仓库。

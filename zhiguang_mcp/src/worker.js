@@ -264,6 +264,8 @@ async function executeGeneric(spec, args, apiBase, authorization) {
 const STATUS_TIMEOUT_MS = 8000;
 const SITE_CATALOG_TIMEOUT_MS = 5000;
 const STATUS_CACHE_SECONDS = 15;
+const STATUS_CACHE_CONTROL = "public, max-age=" + STATUS_CACHE_SECONDS;
+const STATUS_CLIENT_CACHE_CONTROL = "no-store";
 const PMM_HEALTH_URL = "https://pmm-mcp.chenmilin.xyz/health";
 const PMM_SERVICE = "pmm-mcp";
 const PMM_TOOLS = 20;
@@ -396,18 +398,26 @@ async function buildStatusPayload(env, apiBase) {
 async function statusResponse(request, apiBase, env) {
   // Cloudflare Cache API 缓存 15 秒，避免页面每次刷新都放大成十几次外部探测；
   // 本地/测试环境没有 caches 时直接实时探测。
+  // 返回给客户端时强制 no-store：Cache API 命中时 Cloudflare 可能按站点
+  // Browser Cache TTL（当前 4h）改写 Cache-Control，浏览器若缓存状态页会长期看不到新结果。
   const cache = typeof caches !== "undefined" && caches && caches.default ? caches.default : null;
   const cacheKey = new Request(new URL("/status", request.url).toString(), { method: "GET" });
   if (cache) {
     const cached = await cache.match(cacheKey);
-    if (cached) return cached;
+    if (cached) {
+      const headers = new Headers(cached.headers);
+      headers.set("Cache-Control", STATUS_CLIENT_CACHE_CONTROL);
+      return new Response(cached.body, { status: cached.status, headers });
+    }
   }
-  const response = json(await buildStatusPayload(env, apiBase));
-  response.headers.set("Cache-Control", "public, max-age=" + STATUS_CACHE_SECONDS);
+  const cacheable = json(await buildStatusPayload(env, apiBase));
+  cacheable.headers.set("Cache-Control", STATUS_CACHE_CONTROL);
   if (cache) {
-    try { await cache.put(cacheKey, response.clone()); } catch { /* cache is best-effort */ }
+    try { await cache.put(cacheKey, cacheable.clone()); } catch { /* cache is best-effort */ }
   }
-  return response;
+  const headers = new Headers(cacheable.headers);
+  headers.set("Cache-Control", STATUS_CLIENT_CACHE_CONTROL);
+  return new Response(cacheable.body, { status: cacheable.status, headers });
 }
 
 export default {
