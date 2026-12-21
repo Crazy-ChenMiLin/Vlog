@@ -21,8 +21,12 @@ vi.mock("@/services/marketService", () => ({
 }));
 
 const siteListMock = vi.hoisted(() => vi.fn());
+const statusMock = vi.hoisted(() => vi.fn());
 vi.mock("@/services/siteService", () => ({
   siteService: { list: siteListMock }
+}));
+vi.mock("@/services/statusService", () => ({
+  fetchServicesStatus: statusMock
 }));
 
 const { default: SitesPage } = await import("@/pages/SitesPage");
@@ -94,6 +98,12 @@ const matches = (site: MockSite, keyword: string) =>
   );
 
 beforeEach(() => {
+  statusMock.mockReset();
+  statusMock.mockResolvedValue({
+    ok: true,
+    mcp: [],
+    sites: SITES.map((site) => ({ id: site.id, status: "online" }))
+  });
   siteListMock.mockReset();
   siteListMock.mockImplementation(
     async ({ q = "", category = "all" }: { q?: string; category?: string } = {}) => {
@@ -136,6 +146,34 @@ describe("SitesPage 站点导航", () => {
 
     const links = screen.getAllByRole("link", { name: /访问站点/ });
     expect(links.some((link) => link.getAttribute("href") === "https://job.chenmilin.xyz")).toBe(true);
+    expect(await screen.findAllByText("在线运行")).toHaveLength(3);
+  });
+
+  it("按状态接口区分在线、超时与无法访问", async () => {
+    statusMock.mockResolvedValue({
+      ok: true,
+      mcp: [],
+      sites: [
+        { id: "job", status: "online" },
+        { id: "ai", status: "timeout" },
+        { id: "openlist", status: "offline" }
+      ]
+    });
+
+    renderPage();
+
+    expect(await screen.findByText("在线运行")).toBeInTheDocument();
+    expect(screen.getByText("检测超时")).toBeInTheDocument();
+    expect(screen.getByText("无法访问")).toBeInTheDocument();
+  });
+
+  it("状态接口失败时非当前站点显示状态未知", async () => {
+    statusMock.mockRejectedValue(new Error("status unavailable"));
+
+    renderPage();
+
+    expect(await screen.findByText("job.chenmilin.xyz")).toBeInTheDocument();
+    expect(await screen.findAllByText("状态未知")).toHaveLength(3);
   });
 
   it("点击分类卡片会按分类重新查询", async () => {

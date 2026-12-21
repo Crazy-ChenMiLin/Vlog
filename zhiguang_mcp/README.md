@@ -8,7 +8,15 @@
 ```text
 https://mcp.chenmilin.xyz/mcp        （POST JSON-RPC；也接受 /）
 https://mcp.chenmilin.xyz/health     （GET 健康检查，返回 {"ok":true,"service":"zhiguang-mcp","version":"1.0.0","tools":81}）
+https://mcp.chenmilin.xyz/status     （GET 聚合状态：知光 / PMM / Magpie Memory + 站点矩阵，网站 /mcp 与 /sites 共用）
 ```
+
+`/status` 在 Worker 端并行探测，浏览器不接触任何密钥；响应只含状态、工具数、HTTP 状态码与耗时。
+Cloudflare Cache API 缓存 15 秒，避免页面刷新放大成十几次外部请求。
+
+- MCP：知光报自身在线与工具数；PMM 校验 `/health` 的 `ok`、`service=pmm-mcp`、`tools=20`；Magpie Memory 向 MCP 端点发 `tools/list`。
+- Magpie：未配置 Worker secret `MAGPIE_STATUS_TOKEN` 时，以网关对匿名请求返回的 401 身份错误判定“在线”（只证明网关可达）；配置后校验并返回实际工具数。探测地址可用 `MAGPIE_STATUS_URL` 覆盖。`MAGPIE_STATUS_TOKEN` 在 Cloudflare Worker 的 Secret 中设置，不要写进仓库。
+- 站点：Worker 读取 `${ZG_API_BASE}/api/v1/sites` 的站点目录后逐个探测；当前站点不探测；2xx/3xx/4xx 记为在线、5xx 记为响应异常、超时/网络失败分别记 `timeout`/`offline`。
 
 客户端配置（Streamable HTTP）：
 
@@ -22,7 +30,7 @@ https://mcp.chenmilin.xyz/health     （GET 健康检查，返回 {"ok":true,"se
 
 需要登录态的接口：在连接头里加 `Authorization: Bearer <accessToken>`，或单次 `tools/call` 的 `arguments.accessToken` 传令牌。
 
-站点目录已登记在 `/mcp`（数据源 `zhiguang_fe/src/data/mcpServices.ts`），页面通过 `/health` 读取在线状态与工具数。
+站点目录已登记在 `/mcp`（数据源 `zhiguang_fe/src/data/mcpServices.ts`），页面通过 `/status` 读取三个 MCP 的在线状态、工具数与延迟；`/sites` 页面也复用同一份 MCP + 站点状态。
 
 ## 工具
 
@@ -34,10 +42,10 @@ https://mcp.chenmilin.xyz/health     （GET 健康检查，返回 {"ok":true,"se
 
 ## 文件
 
-- `src/worker.js`：Worker 入口（JSON-RPC 分发、精选工具、OpenAPI 代理、Authorization 透传）
+- `src/worker.js`：Worker 入口（JSON-RPC 分发、精选工具、OpenAPI 代理、Authorization 透传、`/status` 聚合探测）
 - `scripts/build.mjs`：读 OpenAPI 快照 → 生成工具目录 → 注入 `dist/worker.js`
 - `scripts/deploy-cf.mjs`：直连 Cloudflare API 上传 Worker 并绑定自定义域名 `mcp.chenmilin.xyz`
-- `test/worker.test.mjs`：Worker 单测（node:test + 本地假上游）
+- `test/worker.test.mjs`：Worker 单测（node:test + 本地假上游，含 `/status` 探测与缓存外逻辑）
 
 ## 构建 / 测试 / 部署
 
@@ -61,7 +69,7 @@ CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_EMAIL=... CLOUDFLARE_API_KEY=... \
 - push 到 main 且改动 `zhiguang_mcp/**`；
 - 在 Actions 页手动运行 `Deploy · MCP（MCP 自动部署）`。
 
-流程：消费者契约检查 → `npm test` → `node scripts/deploy-cf.mjs` → `https://mcp.chenmilin.xyz/health` 冒烟检查。
+流程：消费者契约检查 → `npm test` → `node scripts/deploy-cf.mjs` → `https://mcp.chenmilin.xyz/health` 与 `/status` 冒烟检查。
 
 需要 GitHub 仓库 Secrets：`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_API_TOKEN`；可选 Variables：`MCP_ZONE_ID`、`MCP_HOSTNAME`、`MCP_ZONE_NAME`。本地环境变量方式仍可用于手工部署。
 

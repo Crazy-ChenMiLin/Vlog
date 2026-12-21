@@ -40,6 +40,8 @@ const code = fs.readFileSync(DIST, "utf8");
 const metadata = {
   main_module: "worker.js",
   compatibility_date: "2026-01-01",
+  // Keep Worker secrets (e.g. MAGPIE_STATUS_TOKEN) when redeploying script text.
+  keep_bindings: ["secret_text"],
   bindings: [{ type: "plain_text", name: "ZG_API_BASE", text: API_BASE }],
 };
 const form = new FormData();

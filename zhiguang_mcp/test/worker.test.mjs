@@ -49,6 +49,120 @@ test("health endpoint reports tool count", async () => {
   assert.ok(data.tools > 70, `expected >70 tools, got ${data.tools}`);
 });
 
+const statusResponse = (body, status = 200) =>
+  new Response(typeof body === "string" ? body : JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+
+test("status endpoint probes MCP services and sites with per-service states", async () => {
+  const requests = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = typeof input === "string" ? input : input.url;
+    requests.push({ url, method: init.method || "GET", headers: init.headers || {} });
+    if (url === `${BASE}/api/v1/sites`) {
+      return statusResponse({
+        items: [
+          { id: "web", name: "知光社区", url: "https://web.chenmilin.xyz", status: "current" },
+          { id: "job", name: "Get Jobs", url: "https://job.chenmilin.xyz", status: "online" },
+          { id: "ai", name: "ChenMiLin AI", url: "https://ai.chenmilin.xyz", status: "online" },
+          { id: "openlist", name: "OpenList", url: "https://openlist.chenmilin.xyz", status: "online" },
+        ],
+        total: 4,
+      });
+    }
+    if (url === "https://pmm-mcp.chenmilin.xyz/health") {
+      return statusResponse({ ok: true, service: "pmm-mcp", tools: 20 });
+    }
+    if (url === "https://api.chenmilin.xyz/mcp/magpie/memory") {
+      return statusResponse({ error: { type: "authentication_error", message: "no API key was sent" } }, 401);
+    }
+    if (url === "https://job.chenmilin.xyz") return statusResponse("<html>ok</html>");
+    if (url === "https://ai.chenmilin.xyz") return statusResponse("bad gateway", 503);
+    if (url === "https://openlist.chenmilin.xyz") {
+      const aborted = new Error("aborted");
+      aborted.name = "AbortError";
+      throw aborted;
+    }
+    throw new Error(`unexpected status probe: ${url}`);
+  };
+
+  const res = await worker.fetch(new Request("https://mcp.chenmilin.xyz/status"), ENV);
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("access-control-allow-origin"), "*");
+  assert.equal(data.ok, true);
+  assert.ok(data.checkedAt);
+  assert.ok(!requests.some((r) => r.url === "https://web.chenmilin.xyz"), "current site is not probed");
+
+  const mcp = Object.fromEntries(data.mcp.map((item) => [item.id, item]));
+  assert.equal(mcp.zhiguang.status, "online");
+  assert.ok(mcp.zhiguang.tools > 70);
+  assert.equal(mcp.pmm.status, "online");
+  assert.equal(mcp.pmm.tools, 20);
+  assert.equal(mcp["magpie-memory"].status, "online");
+  assert.equal(mcp["magpie-memory"].httpStatus, 401);
+  assert.equal(mcp["magpie-memory"].authRequired, true);
+  assert.ok(!requests.some((r) => r.url === "https://api.chenmilin.xyz/mcp/magpie/memory" && r.headers.Authorization));
+
+  const sites = Object.fromEntries(data.sites.map((item) => [item.id, item]));
+  assert.equal(sites.web.status, "current");
+  assert.equal(sites.job.status, "online");
+  assert.equal(sites.ai.status, "invalid");
+  assert.equal(sites.openlist.status, "timeout");
+});
+
+test("status endpoint uses the optional Magpie token to count MCP tools", async () => {
+  let magpieAuth = null;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url === `${BASE}/api/v1/sites`) return statusResponse({ items: [], total: 0 });
+    if (url === "https://pmm-mcp.chenmilin.xyz/health") {
+      return statusResponse({ ok: true, service: "pmm-mcp", tools: 20 });
+    }
+    if (url === "https://api.chenmilin.xyz/mcp/magpie/memory") {
+      magpieAuth = (init.headers || {}).Authorization;
+      return statusResponse({
+        jsonrpc: "2.0",
+        id: 1,
+        result: { tools: [{ name: "a" }, { name: "b" }, { name: "c" }, { name: "d" }] },
+      });
+    }
+    throw new Error(`unexpected status probe: ${url}`);
+  };
+
+  const res = await worker.fetch(new Request("https://mcp.chenmilin.xyz/status"), {
+    ...ENV,
+    MAGPIE_STATUS_TOKEN: "status-token",
+  });
+  const data = await res.json();
+  const magpie = data.mcp.find((item) => item.id === "magpie-memory");
+  assert.equal(magpieAuth, "Bearer status-token");
+  assert.equal(magpie.status, "online");
+  assert.equal(magpie.tools, 4);
+  assert.equal(magpie.authRequired, undefined);
+});
+
+test("status endpoint marks PMM invalid when the health payload disagrees", async () => {
+  globalThis.fetch = async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url === `${BASE}/api/v1/sites`) return statusResponse({ items: [], total: 0 });
+    if (url === "https://pmm-mcp.chenmilin.xyz/health") {
+      return statusResponse({ ok: true, service: "pmm-mcp", tools: 19 });
+    }
+    if (url === "https://api.chenmilin.xyz/mcp/magpie/memory") {
+      return statusResponse({ error: { type: "authentication_error" } }, 401);
+    }
+    throw new Error(`unexpected status probe: ${url}`);
+  };
+
+  const res = await worker.fetch(new Request("https://mcp.chenmilin.xyz/status"), ENV);
+  const data = await res.json();
+  const pmm = data.mcp.find((item) => item.id === "pmm");
+  assert.equal(pmm.status, "invalid");
+  assert.equal(pmm.tools, 19);
+});
+
 test("initialize negotiates protocol and returns server info", async () => {
   const { json } = await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26" } });
   assert.equal(json.result.protocolVersion, "2025-03-26");

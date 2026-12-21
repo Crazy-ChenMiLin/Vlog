@@ -4,9 +4,21 @@ import MainHeader from "@/components/layout/MainHeader";
 import AuthStatus from "@/features/auth/AuthStatus";
 import { CloseIcon, ExternalLinkIcon, SearchIcon } from "@/components/icons/Icon";
 import { siteService, type SiteCategory, type SiteItem } from "@/services/siteService";
+import { fetchServicesStatus, type SiteServiceStatus } from "@/services/statusService";
 import styles from "./SitesPage.module.css";
 
 const SEARCH_DEBOUNCE_MS = 250;
+const STATUS_TIMEOUT_MS = 20000;
+const OFFLINE_STATUS_LABELS: Record<string, string> = {
+  offline: "无法访问",
+  timeout: "检测超时",
+  invalid: "响应异常"
+};
+
+type StatusState = {
+  state: "checking" | "ready" | "unavailable";
+  items: Record<string, SiteServiceStatus>;
+};
 
 const SitesPage = () => {
   const [categories, setCategories] = useState<SiteCategory[]>([]);
@@ -18,11 +30,39 @@ const SitesPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [status, setStatus] = useState<StatusState>({ state: "checking", items: {} });
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
   }, [query]);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), STATUS_TIMEOUT_MS);
+    setStatus({ state: "checking", items: {} });
+
+    fetchServicesStatus(controller.signal)
+      .then((data) => {
+        if (!active) return;
+        const items: Record<string, SiteServiceStatus> = {};
+        for (const item of data.sites ?? []) {
+          if (item?.id) items[item.id] = item;
+        }
+        setStatus({ state: "ready", items });
+      })
+      .catch(() => {
+        if (active) setStatus({ state: "unavailable", items: {} });
+      })
+      .finally(() => window.clearTimeout(timer));
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [reloadKey]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,6 +98,48 @@ const SitesPage = () => {
       </button>
     </div>
   );
+
+  const renderStatusBadge = (site: SiteItem) => {
+    if (site.status === "current") {
+      return (
+        <span className={styles.badgeCurrent}>
+          <span className={styles.statusDot} />
+          {site.statusText}
+        </span>
+      );
+    }
+    if (status.state === "checking") {
+      return (
+        <span className={styles.badgeChecking}>
+          <span className={styles.statusDot} />
+          检测中
+        </span>
+      );
+    }
+    const entry = status.state === "ready" && site.id ? status.items[site.id] : undefined;
+    if (!entry || entry.status === "current") {
+      return (
+        <span className={styles.badgeChecking}>
+          <span className={styles.statusDot} />
+          状态未知
+        </span>
+      );
+    }
+    if (entry.status === "online") {
+      return (
+        <span className={styles.badgeOnline}>
+          <span className={styles.statusDot} />
+          {site.statusText || "在线运行"}
+        </span>
+      );
+    }
+    return (
+      <span className={styles.badgeOffline}>
+        <span className={styles.statusDot} />
+        {OFFLINE_STATUS_LABELS[entry.status] ?? "状态未知"}
+      </span>
+    );
+  };
 
   return (
     <AppLayout
@@ -132,17 +214,7 @@ const SitesPage = () => {
                             <span className={styles.cardDomain}>{site.domain}</span>
                           </div>
                         </div>
-                        {site.status === "current" ? (
-                          <span className={styles.badgeCurrent}>
-                            <span className={styles.statusDot} />
-                            {site.statusText}
-                          </span>
-                        ) : (
-                          <span className={styles.badgeOnline}>
-                            <span className={styles.statusDot} />
-                            {site.statusText}
-                          </span>
-                        )}
+                        {renderStatusBadge(site)}
                       </div>
 
                       <p className={styles.cardText}>{site.description}</p>

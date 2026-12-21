@@ -29,31 +29,33 @@ const renderPage = () =>
     </MemoryRouter>
   );
 
+const mockStatus = (payload: unknown) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: unknown) => {
+      const url = String(input);
+      if (url === "https://mcp.chenmilin.xyz/status") {
+        return Promise.resolve({ ok: true, json: async () => payload });
+      }
+      return Promise.reject(new Error(`unexpected url ${url}`));
+    })
+  );
+};
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe("McpServicesPage MCP 服务", () => {
-  it("展示服务目录、接入地址，并用 /health 更新在线状态与工具数", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: unknown) => {
-        const url = String(input);
-        if (url === "https://mcp.chenmilin.xyz/health") {
-          return Promise.resolve({
-            ok: true,
-            json: async () => ({ ok: true, service: "zhiguang-mcp", tools: 81 })
-          });
-        }
-        if (url === "https://pmm-mcp.chenmilin.xyz/health") {
-          return Promise.resolve({
-            ok: true,
-            json: async () => ({ ok: true, service: "pmm-mcp", tools: 20 })
-          });
-        }
-        return Promise.reject(new Error(`unexpected url ${url}`));
-      })
-    );
+  it("展示服务目录、接入地址，并用状态接口更新三个服务的在线状态与工具数", async () => {
+    mockStatus({
+      ok: true,
+      mcp: [
+        { id: "zhiguang", status: "online", tools: 81 },
+        { id: "pmm", status: "online", tools: 20 },
+        { id: "magpie-memory", status: "online", tools: null, authRequired: true }
+      ]
+    });
 
     renderPage();
 
@@ -70,7 +72,7 @@ describe("McpServicesPage MCP 服务", () => {
 
     expect(await screen.findByText("81 个")).toBeInTheDocument();
     expect(await screen.findByText("20 个")).toBeInTheDocument();
-    expect(screen.getAllByText("在线")).toHaveLength(2);
+    expect(screen.getAllByText("在线")).toHaveLength(3);
     expect(screen.getByRole("link", { name: "接入文档" })).toHaveAttribute("href", "/developers");
     expect(screen.getByRole("link", { name: "文档" })).toHaveAttribute(
       "href",
@@ -78,87 +80,64 @@ describe("McpServicesPage MCP 服务", () => {
     );
   });
 
-  it("健康检查失败时展示状态未知", async () => {
+  it("状态接口失败时三个服务都展示状态未知", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("network error"))));
 
     renderPage();
 
-    expect(await screen.findAllByText("状态未知")).toHaveLength(2);
+    expect(await screen.findAllByText("状态未知")).toHaveLength(3);
   });
 
-  it("服务名或工具数与约定不符时该服务不显示在线", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: unknown) => {
-        const url = String(input);
-        if (url === "https://mcp.chenmilin.xyz/health") {
-          return Promise.resolve({
-            ok: true,
-            json: async () => ({ ok: true, service: "zhiguang-mcp", tools: 81 })
-          });
-        }
-        if (url === "https://pmm-mcp.chenmilin.xyz/health") {
-          return Promise.resolve({
-            ok: true,
-            json: async () => ({ ok: true, service: "pmm-mcp", tools: 19 })
-          });
-        }
-        return Promise.reject(new Error(`unexpected url ${url}`));
-      })
-    );
+  it("服务状态为响应异常时保留接入地址并展示响应异常", async () => {
+    mockStatus({
+      ok: true,
+      mcp: [
+        { id: "zhiguang", status: "online", tools: 81 },
+        { id: "pmm", status: "invalid", tools: 19 },
+        { id: "magpie-memory", status: "online", tools: null }
+      ]
+    });
 
     renderPage();
 
     expect(await screen.findByText("81 个")).toBeInTheDocument();
     expect(await screen.findByText("响应异常")).toBeInTheDocument();
     expect(screen.queryByText("20 个")).not.toBeInTheDocument();
-    expect(screen.getAllByText("在线")).toHaveLength(1);
+    expect(screen.getAllByText("在线")).toHaveLength(2);
   });
 
-  it("知光 /health 仅返回 ok 时仍显示在线，工具数留空", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: unknown) => {
-        const url = String(input);
-        if (url === "https://mcp.chenmilin.xyz/health") {
-          return Promise.resolve({ ok: true, json: async () => ({ ok: true }) });
-        }
-        if (url === "https://pmm-mcp.chenmilin.xyz/health") {
-          return Promise.resolve({
-            ok: true,
-            json: async () => ({ ok: true, service: "pmm-mcp", tools: 20 })
-          });
-        }
-        return Promise.reject(new Error(`unexpected url ${url}`));
-      })
-    );
+  it("在线但未返回工具数时工具数留空回退", async () => {
+    mockStatus({
+      ok: true,
+      mcp: [
+        { id: "zhiguang", status: "online", tools: null },
+        { id: "pmm", status: "online", tools: 20 },
+        { id: "magpie-memory", status: "online", tools: null }
+      ]
+    });
 
     renderPage();
 
     expect(await screen.findByText("20 个")).toBeInTheDocument();
-    expect(screen.getAllByText("在线")).toHaveLength(2);
+    expect(screen.getAllByText("在线")).toHaveLength(3);
     expect(screen.queryByText("响应异常")).not.toBeInTheDocument();
+    expect(screen.getAllByText("-").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("单个健康检查超时只影响该服务", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: unknown) => {
-        const url = String(input);
-        if (url === "https://mcp.chenmilin.xyz/health") {
-          return Promise.resolve({
-            ok: true,
-            json: async () => ({ ok: true, service: "zhiguang-mcp", tools: 81 })
-          });
-        }
-        return Promise.reject(new DOMException("aborted", "AbortError"));
-      })
-    );
+  it("单个服务超时只影响该服务", async () => {
+    mockStatus({
+      ok: true,
+      mcp: [
+        { id: "zhiguang", status: "online", tools: 81 },
+        { id: "pmm", status: "timeout", tools: null },
+        { id: "magpie-memory", status: "online", tools: null }
+      ]
+    });
 
     renderPage();
 
     expect(await screen.findByText("81 个")).toBeInTheDocument();
     expect(await screen.findByText("检测超时")).toBeInTheDocument();
-    expect(screen.getAllByText("在线")).toHaveLength(1);
+    expect(screen.getAllByText("在线")).toHaveLength(2);
   });
 });

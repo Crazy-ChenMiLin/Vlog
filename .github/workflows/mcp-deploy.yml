@@ -99,3 +99,12 @@ jobs:
           curl -fsS --retry 5 --retry-delay 2 "https://${MCP_HOSTNAME}/health" -o /tmp/mcp-health.json
           cat /tmp/mcp-health.json
           node -e 'const fs=require("fs");const j=JSON.parse(fs.readFileSync("/tmp/mcp-health.json","utf8"));if(!j.ok){console.error("MCP health not ok");process.exit(1);}console.log("MCP tools:", j.tools);'
+
+      - name: 状态接口冒烟
+        if: steps.detect.outputs.deploy == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 3 --retry-delay 2 --max-time 25 "https://${MCP_HOSTNAME}/status" -o /tmp/mcp-status.json
+          cat /tmp/mcp-status.json
+          node -e 'const fs=require("fs");const j=JSON.parse(fs.readFileSync("/tmp/mcp-status.json","utf8"));const ids=(j.mcp||[]).map(x=>x.id);for(const id of ["zhiguang","pmm","magpie-memory"]){if(!j.ok||!ids.includes(id)){console.error("MCP status missing:",id);process.exit(1);}}if(!Array.isArray(j.sites)){console.error("MCP status sites missing");process.exit(1);}console.log("MCP status ok:",ids.join(", "));'
