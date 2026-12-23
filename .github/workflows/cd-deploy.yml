@@ -2,7 +2,7 @@ name: CI/CD · 知光部署（Zhiguang Deploy）
 
 on:
   push:
-    branches: [main]
+    branches: [main, qa/sql-gate-pass, qa/sql-gate-reject]
     paths-ignore:
       - 'docs/**'
       # 注意：不能整目录忽略 zhiguang_be/docs/**，否则只改 openapi.json 时不会触发本流水线，
@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy-zhiguang-main
+  group: ${{ github.ref == 'refs/heads/main' && 'deploy-zhiguang-main' || format('deploy-sql-qa-{0}', github.ref) }}
   cancel-in-progress: false
 
 jobs:
@@ -30,6 +30,7 @@ jobs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
       e2e: ${{ steps.filter.outputs.e2e }}
+      sql: ${{ steps.filter.outputs.sql }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,21 +42,34 @@ jobs:
           backend=false
           frontend=false
           e2e=false
+          sql=false
+
+          # 验收分支复用部署工作流和 SQL 门禁，但不进入业务构建或发布。
+          if [[ "$GITHUB_REF" == refs/heads/qa/sql-gate-* ]]; then
+            printf 'backend=false\nfrontend=false\ne2e=false\nsql=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
 
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             backend=true
             frontend=true
             e2e=true
+            sql=true
           else
             BEFORE="${{ github.event.before }}"
             if [ -z "$BEFORE" ] || [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
               backend=true
               frontend=true
               e2e=true
+              sql=true
             else
               CHANGED="$(git diff --name-only "$BEFORE" "$GITHUB_SHA")"
               echo "Changed files:"
               printf '%s\n' "$CHANGED"
+
+              if printf '%s\n' "$CHANGED" | grep -Eq '^zhiguang_be/src/main/resources/mapper/|^zhiguang_be/docs/sql/|^zhiguang_be/src/main/java/'; then
+                sql=true
+              fi
 
               if printf '%s\n' "$CHANGED" | grep -Eq '^\.github/workflows/cd-deploy\.yml$|^zhiguang_be/scripts/(deploy|ci)/|^test/pipeline_test/'; then
                 backend=true
@@ -82,7 +96,8 @@ jobs:
           echo "backend=$backend" >> "$GITHUB_OUTPUT"
           echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
-          echo "Detected scopes: backend=$backend frontend=$frontend e2e=$e2e"
+          echo "sql=$sql" >> "$GITHUB_OUTPUT"
+          echo "Detected scopes: backend=$backend frontend=$frontend e2e=$e2e sql=$sql"
 
   ci-backend:
     name: CI / Backend · 单元测试
@@ -830,19 +845,33 @@ jobs:
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: node .github/scripts/ai/ai-gate.mjs
 
+  sql-review:
+    name: Gate / SQL 审查（AgentOS）
+    needs: [changes]
+    if: needs.changes.outputs.sql == 'true'
+    uses: ./.github/workflows/agentos-gateway.yml
+    with:
+      base_sha: ${{ startsWith(github.ref, 'refs/heads/qa/sql-gate-') && format('{0}^', github.sha) || github.event.before }}
+      head_sha: ${{ github.sha }}
+      label: ${{ github.event.head_commit.message }}
+    secrets:
+      AGENTOS_TOKEN: ${{ secrets.AGENTOS_TOKEN }}
+
   cd-release:
     name: CD / Release · 发布与线上巡检
-    needs: [changes, ci-backend, ci-frontend, contract-static, pipeline-backend, pipeline-e2e, ai-gate]
+    needs: [changes, ci-backend, ci-frontend, contract-static, pipeline-backend, pipeline-e2e, ai-gate, sql-review]
     if: >-
       always() &&
       !cancelled() &&
+      github.ref == 'refs/heads/main' &&
       (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true') &&
       (needs.ci-backend.result == 'success' || needs.ci-backend.result == 'skipped') &&
       (needs.ci-frontend.result == 'success' || needs.ci-frontend.result == 'skipped') &&
       (needs.contract-static.result == 'success' || needs.contract-static.result == 'skipped') &&
       (needs.pipeline-backend.result == 'success' || needs.pipeline-backend.result == 'skipped') &&
       (needs.pipeline-e2e.result == 'success' || needs.pipeline-e2e.result == 'skipped') &&
-      (needs.ai-gate.result == 'success' || needs.ai-gate.result == 'skipped')
+      (needs.ai-gate.result == 'success' || needs.ai-gate.result == 'skipped') &&
+      (needs.sql-review.result == 'success' || needs.sql-review.result == 'skipped')
     runs-on: self-hosted
     timeout-minutes: 25
 
