@@ -27,16 +27,18 @@ permissions:
 jobs:
   sql-review:
     name: SQL 审查
-    runs-on: self-hosted
-    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.head_sha }}
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Set up Node
-        run: bash zhiguang_be/scripts/deploy/setup-frontend-node.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
 
       - name: 取出 SQL 相关 diff
         env:

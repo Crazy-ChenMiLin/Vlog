@@ -851,7 +851,7 @@ jobs:
     if: needs.changes.outputs.sql == 'true'
     uses: ./.github/workflows/agentos-gateway.yml
     with:
-      base_sha: ${{ startsWith(github.ref, 'refs/heads/qa/sql-gate-') && format('{0}^', github.sha) || github.event.before }}
+      base_sha: ${{ startsWith(github.ref, 'refs/heads/qa/sql-gate-') && 'origin/main' || github.event.before }}
       head_sha: ${{ github.sha }}
       label: ${{ github.event.head_commit.message }}
     secrets:
