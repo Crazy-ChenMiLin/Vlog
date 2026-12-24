@@ -28,6 +28,10 @@ import styles from "./HomePage.module.css";
 const PAGE_SIZE = 20;
 const SHUFFLE_INTERVAL_MS = 30_000;
 const COMPACT_CHANNEL_LIMIT = 6;
+const ARTICLE_PRICE_FILTERS = [
+  { value: "free", label: "公开文章" },
+  { value: "paid", label: "付费文章" }
+] as const;
 
 const shuffleItems = (items: FeedItem[]) => {
   const shuffled = [...items];
@@ -313,10 +317,9 @@ const HomePage = () => {
     setSearchParams(next);
   }, [tab, searchParams, setSearchParams]);
 
-  const selectPriceType = useCallback((nextPriceType: FeedPriceType) => {
-    if (nextPriceType === priceType) return;
+  const togglePriceType = useCallback((nextPriceType: Exclude<FeedPriceType, "all">) => {
     const next = new URLSearchParams(searchParams);
-    if (nextPriceType === "all") {
+    if (nextPriceType === priceType) {
       next.delete("price");
     } else {
       next.set("price", nextPriceType);
@@ -630,45 +633,22 @@ const HomePage = () => {
                     </label>
                   ) : null}
                 </div>
-                {activeChannel ? (
-                  <button
-                    type="button"
-                    className={styles.resetFilterButton}
-                    onClick={() => selectNewsChannel("")}
-                  >
-                    恢复全部
-                  </button>
-                ) : null}
               </div>
             ) : (
               <div className={styles.newsFilterBar} aria-label="原创文章类型筛选">
                 <div className={styles.channelChips}>
-                  {(
-                    [
-                      { value: "all", label: "全部文章" },
-                      { value: "free", label: "公开文章" },
-                      { value: "paid", label: "付费文章" }
-                    ] as const
-                  ).map(option => (
+                  {ARTICLE_PRICE_FILTERS.map(option => (
                     <button
                       key={option.value}
                       type="button"
                       className={`${styles.channelChip} ${priceType === option.value ? styles.channelChipActive : ""}`}
-                      onClick={() => selectPriceType(option.value)}
+                      aria-pressed={priceType === option.value}
+                      onClick={() => togglePriceType(option.value)}
                     >
                       {option.label}
                     </button>
                   ))}
                 </div>
-                {priceType !== "all" ? (
-                  <button
-                    type="button"
-                    className={styles.resetFilterButton}
-                    onClick={() => selectPriceType("all")}
-                  >
-                    恢复全部
-                  </button>
-                ) : null}
               </div>
             )}
           </div>
@@ -692,32 +672,18 @@ const HomePage = () => {
             </header>
             <div className={styles.newsFilterBar} aria-label="搜索结果文章类型筛选">
               <div className={styles.channelChips}>
-                {(
-                  [
-                    { value: "all", label: "全部文章" },
-                    { value: "free", label: "公开文章" },
-                    { value: "paid", label: "付费文章" }
-                  ] as const
-                ).map(option => (
+                {ARTICLE_PRICE_FILTERS.map(option => (
                   <button
                     key={option.value}
                     type="button"
                     className={`${styles.channelChip} ${priceType === option.value ? styles.channelChipActive : ""}`}
-                    onClick={() => selectPriceType(option.value)}
+                    aria-pressed={priceType === option.value}
+                    onClick={() => togglePriceType(option.value)}
                   >
                     {option.label}
                   </button>
                 ))}
               </div>
-              {priceType !== "all" ? (
-                <button
-                  type="button"
-                  className={styles.resetFilterButton}
-                  onClick={() => selectPriceType("all")}
-                >
-                  恢复全部
-                </button>
-              ) : null}
             </div>
           </>
         ) : null}
@@ -791,20 +757,7 @@ const HomePage = () => {
           <div className={styles.feedState}>加载中...</div>
         ) : items.length === 0 ? (
           <div className={styles.feedState}>
-            {priceType !== "all" ? (
-              <div className={styles.emptyWithAction}>
-                <span>{priceType === "paid" ? "暂无付费文章" : "暂无公开文章"}</span>
-                <button
-                  type="button"
-                  className={styles.retryButton}
-                  onClick={() => selectPriceType("all")}
-                >
-                  查看全部文章
-                </button>
-              </div>
-            ) : (
-              "暂无内容"
-            )}
+            {priceType === "paid" ? "暂无付费文章" : priceType === "free" ? "暂无公开文章" : "暂无内容"}
           </div>
         ) : null}
 
