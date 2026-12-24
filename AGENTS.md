@@ -215,7 +215,14 @@ public class MarketController {
 
 新增后端包、`@Tag`、前端路由、workflow 或脚本目录后，跑一次 `node .github/scripts/docs/readme-agent.mjs --dry-run` 看 README 会怎么变；有变化就等流水线（每周一）或本地跑一次同步。
 
-## 六、CI/CD 红灯怎么查
+## 六、发布流程：PR 可见评审、自动合并与部署
+
+- **默认走 PR，不直接推 `main`**：从最新的 `origin/main` 建独立分支，只提交本次改动，推分支后创建指向 `main` 的同仓库、非草稿 PR。推分支不等于发布，直接推 `main` 也不会触发 PR 评审评论。
+- **先看 PR 评审，再合并**：[AI · PR 审查](.github/workflows/ai-pr-review.yml) 会在 PR 创建、推送新提交、重新打开或转为可审查时触发，把结论发在 PR 的 **Conversation** 中。合并前确认评论对应 PR 最新提交，并检查 [AI · PR 门禁](.github/workflows/ai-pr-gate.yml) 和其他应通过的 PR 检查。评审任务显示成功但没发评论，不算通过；遇到「建议修改」「不通过」或门禁失败，先处理并等新提交复审。
+- **符合条件时用仓库的自动合并**：[AI · 自动合并](.github/workflows/ai-auto-merge.yml) 默认每 5 分钟扫描一次，也可手动触发。对符合文件白名单且明确授权的 PR，可加 `ai-auto-merge` 标签；从关联 Issue 继承授权时还必须匹配该 Issue 的 AI 分支。自动合并要求最新提交的检查通过，且 Bot 评论结论为「✅ 通过」或「💬 有建议」，之后才 squash merge。`ai-stop` / `do-not-merge` 会阻止自动合并；白名单外文件（如根目录项目规范、CI 配置和 SQL）走人工审核。不要用 GitHub 原生自动合并代替这个流程：它按分支保护规则执行，不保证等待 Bot 评论。
+- **合并与上线分开确认**：合并后核实远端 `main` 包含修复，再看 [CI/CD · 知光部署](.github/workflows/cd-deploy.yml) 是否成功。Deploy 的 AI 审批是上线门禁，不替代 PR 内可见的 AI 评审。
+
+### CI/CD 红灯怎么查
 
 流水线红了，**先读 [`docs/ci-cd-runbook.md`](zhiguang_be/docs/CICD/ci-cd-runbook.md)**，不要从零翻日志。
 
