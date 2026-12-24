@@ -109,7 +109,7 @@ describe("HomePage 原创文章筛选与付费标价", () => {
     });
   });
 
-  it("展示全部/公开/付费筛选项与卡片价格标牌，并按所选类型请求后端", async () => {
+  it("仅展示公开/付费筛选项与卡片价格标牌，且再次点击已选项可取消筛选", async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter initialEntries={["/"]}>
@@ -122,15 +122,26 @@ describe("HomePage 原创文章筛选与付费标价", () => {
     expect(screen.getByText("已购 · ¥9")).toBeInTheDocument();
 
     expect(mockedKnowpost.feed).toHaveBeenCalledWith(1, 20, "all");
+    expect(screen.queryByRole("button", { name: "全部文章" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "公开文章", pressed: false })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "付费文章", pressed: false })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "付费文章" }));
     await waitFor(() => {
       expect(mockedKnowpost.feed).toHaveBeenCalledWith(1, 20, "paid");
     });
 
+    expect(screen.getByRole("button", { name: "付费文章", pressed: true })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "恢复全部" })).not.toBeInTheDocument();
+
     await user.click(screen.getByRole("button", { name: "公开文章" }));
     await waitFor(() => {
-      expect(mockedKnowpost.feed).toHaveBeenCalledWith(1, 20, "free");
+      expect(mockedKnowpost.feed).toHaveBeenLastCalledWith(1, 20, "free");
+    });
+
+    await user.click(screen.getByRole("button", { name: "公开文章", pressed: true }));
+    await waitFor(() => {
+      expect(mockedKnowpost.feed).toHaveBeenLastCalledWith(1, 20, "all");
     });
   });
 
@@ -156,6 +167,17 @@ describe("HomePage 原创文章筛选与付费标价", () => {
         q: "Redis",
         size: 20,
         priceType: "paid"
+      });
+    });
+    expect(screen.queryByRole("button", { name: "全部文章" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "恢复全部" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "付费文章", pressed: true }));
+    await waitFor(() => {
+      expect(mockedSearch.query).toHaveBeenLastCalledWith({
+        q: "Redis",
+        size: 20,
+        priceType: "all"
       });
     });
   });
