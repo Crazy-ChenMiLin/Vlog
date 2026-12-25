@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { buildDiffBatches, combineReviews, parseReview, prioritizeFindings } from "./pr-review-batches.mjs";
+
+const file = (filename, size = 7_000) => ({ filename, status: "modified", additions: 1, deletions: 0, patch: "a".repeat(size) });
+
+test("limits each file and starts a fresh batch when a frontend file needs more context", () => {
+  const files = [file("first.java", 9_000), file("second.java"), file("zhiguang_fe/src/pages/Home.tsx"), file("fourth.java")];
+  const batches = buildDiffBatches(files);
+  assert.deepEqual(batches.flatMap(batch => batch.files), files.map(entry => entry.filename));
+  assert.match(batches[0].diff, /\[此文件 diff 已截断\]/);
+  assert.deepEqual(batches[1].files, ["zhiguang_fe/src/pages/Home.tsx"]);
+  assert.deepEqual(buildDiffBatches([]), []);
+});
+
+test("validates the review shape and preserves the most restrictive result", () => {
+  const approved = parseReview('{"verdict":"APPROVE","findings":[]}');
+  const changes = parseReview('{"verdict":"REQUEST_CHANGES","findings":[{"severity":"high"}]}');
+  assert.equal(parseReview('{"verdict":"UNKNOWN","findings":[]}'), null);
+  assert.equal(parseReview('{"verdict":"APPROVE"}'), null);
+  assert.equal(parseReview('{"verdict":'), null);
+  assert.equal(combineReviews([approved, changes]).verdict, "REQUEST_CHANGES");
+  assert.throws(() => combineReviews([]), /没有可汇总/);
+});
+
+test("unknown severity cannot displace a high finding from the comment", () => {
+  const high = { severity: "high", issue: "requires attention" };
+  const unknown = Array.from({ length: 12 }, () => ({}));
+  const result = prioritizeFindings([undefined, ...unknown, high]);
+  assert.equal(result.length, 12);
+  assert.equal(result[0], high);
+});
