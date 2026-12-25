@@ -207,18 +207,16 @@ const buildComment = (review, checks, failedBatches) => {
 
 const main = async () => {
   console.log(`reviewing PR #${pr.number} ${pr.title}`);
-  let fileList;
-  try {
-    fileList = await getAllChangedFiles(
-      (page, size) => api(`/repos/${repo}/pulls/${pr.number}/files?per_page=${size}&page=${page}`),
-      pr.changed_files
-    );
-  } catch (error) {
-    console.warn(`::warning::PR 文件清单读取失败：${sanitize(error.message, 200)}`);
-    fileList = { complete: false, files: [] };
+  const { files, complete: fileListComplete } = await getAllChangedFiles(
+    (page, size) => api(`/repos/${repo}/pulls/${pr.number}/files?per_page=${size}&page=${page}`),
+    pr.changed_files
+  );
+  if (!fileListComplete) {
+    const current = await api(`/repos/${repo}/pulls/${pr.number}`);
+    if (current.head.sha !== pr.head.sha) return;
+    throw new Error("PR 文件清单不完整，已终止审查");
   }
-  const { files } = fileList;
-  if (!files.length && fileList.complete) {
+  if (!files.length) {
     console.log("PR 没有可审查的变更文件");
     return;
   }
@@ -257,7 +255,6 @@ const main = async () => {
   }) : [];
   const reviews = [];
   const failedBatches = [];
-  if (!fileList.complete) failedBatches.push("PR 文件清单不完整");
   if (!aiConfig) failedBatches.push("AI 审查配置不可用");
   for (let start = 0; start < batches.length; start += REVIEW_CONCURRENCY) {
     const results = await Promise.all(batches.slice(start, start + REVIEW_CONCURRENCY).map(async (batch, index) => {
