@@ -105,11 +105,6 @@ const REVIEW_CONCURRENCY = 3;
 const REVIEW_OUTPUT_TOKENS = 4096;
 const RETRY_OUTPUT_TOKENS = 8192;
 
-const readDiffBudget = (value) => {
-  const size = Number(value);
-  return Number.isInteger(size) && size >= 9_000 && size <= 60_000 ? size : undefined;
-};
-
 const reviewWithAi = async (aiConfig, prompt, outputTokens = REVIEW_OUTPUT_TOKENS) => {
   try {
     const response = await fetch(`${aiConfig.baseUrl}/chat/completions`, {
@@ -246,8 +241,8 @@ const main = async () => {
   }
   // 代理会在长请求上返回 502。分批覆盖所有文件，并保留原有的单文件补丁上限。
   const batches = buildDiffBatches(files, {
-    diffBudget: readDiffBudget(process.env.PR_REVIEW_DIFF_BATCH_CHARS),
-    frontendBudget: readDiffBudget(process.env.PR_REVIEW_FRONTEND_DIFF_BATCH_CHARS)
+    diffBudget: process.env.PR_REVIEW_DIFF_BATCH_CHARS,
+    frontendBudget: process.env.PR_REVIEW_FRONTEND_DIFF_BATCH_CHARS
   });
   const reviews = [];
   const failedBatches = [];

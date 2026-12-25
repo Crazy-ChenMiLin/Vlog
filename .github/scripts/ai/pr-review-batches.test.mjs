@@ -11,7 +11,15 @@ test("limits each file and starts a fresh batch when a frontend file needs more 
   assert.match(batches[0].diff, /\[此文件 diff 已截断\]/);
   assert.deepEqual(batches[1].files, ["zhiguang_fe/src/pages/Home.tsx"]);
   assert.deepEqual(buildDiffBatches([]), []);
-  assert.equal(buildDiffBatches(files, { frontendBudget: 60_000 }).length, 1);
+  assert.equal(buildDiffBatches(files, { diffBudget: 68_000, frontendBudget: 68_000 }).length, 1);
+});
+
+test("the configured diff budget also limits a first file with a long header", () => {
+  const filename = "long-" + "b".repeat(2_000) + ".java";
+  const [batch] = buildDiffBatches([file(filename, 10_000)], { diffBudget: "9000" });
+  assert.equal(batch.diff.length, 9_000);
+  assert.match(batch.diff, /\[此文件 diff 已截断\]/);
+  assert.deepEqual(batch.files, [filename]);
 });
 
 test("validates the review shape and preserves the most restrictive result", () => {

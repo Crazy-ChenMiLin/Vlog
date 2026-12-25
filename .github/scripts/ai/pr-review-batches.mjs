@@ -4,18 +4,26 @@ const FILE_PATCH_SIZE = 8_000;
 const VERDICT_PRIORITY = new Map([["APPROVE", 0], ["COMMENT", 1], ["REQUEST_CHANGES", 2]]);
 const SEVERITY_RANK = new Map([["high", 0], ["medium", 1], ["low", 2]]);
 
+const readDiffBudget = (value, fallback) => {
+  const size = Number(value);
+  // 旧脚本在累积 60,000 字符后才检查，并可能先附上最多 8,000 字符的单文件补丁。
+  return Number.isInteger(size) && size >= 9_000 && size <= 68_000 ? size : fallback;
+};
+
 export const buildDiffBatches = (files, options = {}) => {
-  const diffBudget = options.diffBudget ?? DIFF_BATCH_SIZE;
-  const frontendBudget = options.frontendBudget ?? FRONTEND_DIFF_BATCH_SIZE;
+  const diffBudget = readDiffBudget(options.diffBudget, DIFF_BATCH_SIZE);
+  const frontendBudget = readDiffBudget(options.frontendBudget, FRONTEND_DIFF_BATCH_SIZE);
   const batches = [];
   for (const file of files) {
-    const patch = file.patch ?? "";
-    const excerpt = patch.slice(0, FILE_PATCH_SIZE) + (patch.length > FILE_PATCH_SIZE ? "\n...[此文件 diff 已截断]" : "");
-    const header = `### ${file.filename} (${file.status}, +${file.additions}/-${file.deletions})`;
-    const section = `${header}\n${excerpt || "[无文本 patch：二进制或过大文件]"}\n`;
     let batch = batches.at(-1);
     const frontend = file.filename.startsWith("zhiguang_fe/src/") || batch?.files.some(path => path.startsWith("zhiguang_fe/src/"));
-    const budget = frontend ? frontendBudget : diffBudget;
+    const budget = frontend ? Math.min(diffBudget, frontendBudget) : diffBudget;
+    // 预算包含文件头、换行和截断提示，首个文件也受约束。
+    const truncation = "\n...[此文件 diff 已截断]";
+    const patch = file.patch || "[无文本 patch：二进制或过大文件]";
+    const header = `### ${file.filename} (${file.status}, +${file.additions}/-${file.deletions})`.slice(0, budget - truncation.length - 2);
+    const patchLimit = Math.min(FILE_PATCH_SIZE, budget - header.length - truncation.length - 2);
+    const section = `${header}\n${patch.slice(0, patchLimit)}${patch.length > patchLimit ? truncation : ""}\n`;
     if (!batch || batch.diff.length + section.length > budget) {
       batch = { files: [], diff: "" };
       batches.push(batch);
