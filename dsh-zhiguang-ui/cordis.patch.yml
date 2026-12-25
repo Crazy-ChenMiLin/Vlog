@@ -1,0 +1,43 @@
+# Presentation only. Do not apply to the administrator profile.
+- id: ui-brand-official
+  disabled: true
+- id: ui-sidebar-terminal
+  disabled: true
+- id: ui-sidebar-browser
+  disabled: true
+- id: ui-sidebar-files
+  disabled: true
+- id: ui-settings-models
+  disabled: true
+- id: ui-settings-account
+  disabled: true
+- id: ui-settings-shell
+  disabled: true
+- id: ui-settings-plugins
+  disabled: true
+# Keep ui-plugin-manager available so anyone can disable or uninstall this bundle.
+- id: ui-settings-plugin-inventory
+  disabled: true
+- id: entry-customization
+  disabled: true
+- id: ui-schedule
+  disabled: true
+- id: ui-model-selection
+  disabled: true
+- id: ui-permission
+  disabled: true
+- id: ui-agent-preset
+  disabled: true
+- id: ui-trajectory
+  disabled: true
+- id: ui-settings-session-log
+  disabled: true
+- id: ui-settings-agent-loop
+  disabled: true
+- id: ui-settings-subagent
+  disabled: true
+- id: ui-settings-web-search
+  disabled: true
+- insert:
+    - id: zhiguang-user-ui
+      name: '@local/zhiguang-user-ui'
