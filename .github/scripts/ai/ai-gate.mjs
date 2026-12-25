@@ -1,7 +1,9 @@
 // AI 部署审批 gate：从 Nacos 读配置 → diff 本次提交 → 调大模型 → REJECT 时退出 1（阻止部署）。
 // 依赖 Node 20+ 内置 fetch，无需 npm install。
-import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const summaryPath = process.env.GITHUB_STEP_SUMMARY;
 let summaryWritten = false;
@@ -136,12 +138,43 @@ try {
     fail(`拉取基准提交 ${before} 失败：${String(error?.message ?? error).slice(0, 300)}`);
   }
 }
+const gitOptions = { encoding: "utf8", maxBuffer: 20 * 1024 * 1024 };
+const openApiSnapshots = ["zhiguang_be/docs/API interface/openapi.json", "zhiguang_fe/public/openapi.json"];
+const readFormattedSnapshot = (ref, path) => {
+  if (!execFileSync("git", ["ls-tree", ref, "--", path], gitOptions).trim()) return "";
+  const source = execFileSync("git", ["show", `${ref}:${path}`], gitOptions);
+  return JSON.stringify(JSON.parse(source.replace(/^\uFEFF/, "")), null, 2) + "\n";
+};
+const getOpenApiDiff = (path, directory) => {
+  const previousFile = join(directory, "before.json");
+  const nextFile = join(directory, "after.json");
+  writeFileSync(previousFile, readFormattedSnapshot(before, path));
+  writeFileSync(nextFile, readFormattedSnapshot(head, path));
+  const result = spawnSync("git", ["diff", "--no-index", "--no-color", "--", previousFile, nextFile], gitOptions);
+  if (result.error) throw result.error;
+  if (result.status === 0) return `### ${path}\n仅格式变化，OpenAPI 内容一致。\n`;
+  if (result.status !== 1) throw new Error(`OpenAPI diff 失败：${path}\n${result.stderr}`);
+  const firstHunk = result.stdout.indexOf("\n@@");
+  if (firstHunk < 0) throw new Error(`OpenAPI diff 缺少变更内容：${path}`);
+  return `### ${path}（格式化后的 OpenAPI 差异）${result.stdout.slice(firstHunk)}`;
+};
+
 let diff;
 try {
-  diff = execFileSync("git", ["diff", `${before}..${head}`], {
-    encoding: "utf8",
-    maxBuffer: 20 * 1024 * 1024
-  });
+  const range = `${before}..${head}`;
+  const changedSnapshots = execFileSync("git", ["diff", "--name-only", "--no-renames", "-z", range, "--", ...openApiSnapshots], gitOptions)
+    .split("\0").filter(Boolean);
+  diff = execFileSync("git", ["diff", range, "--", ".", ...openApiSnapshots.map(path => `:(exclude)${path}`)], gitOptions);
+  if (changedSnapshots.length > 0) {
+    const directory = mkdtempSync(join(tmpdir(), "zhiguang-ai-gate-"));
+    try {
+      diff += "\n" + changedSnapshots.map(path => getOpenApiDiff(path, directory)).join("\n");
+    } finally {
+      rmSync(join(directory, "before.json"), { force: true });
+      rmSync(join(directory, "after.json"), { force: true });
+      rmdirSync(directory);
+    }
+  }
 } catch (e) {
   fail(`git diff 失败：${String(e.message).slice(0, 300)}`);
 }
@@ -151,8 +184,12 @@ if (!diff.trim()) {
   process.exit(0);
 }
 
-const MAX_DIFF = 40000;
-if (diff.length > MAX_DIFF) diff = diff.slice(0, MAX_DIFF) + "\n...[diff 过长已截断]";
+const MAX_DIFF = 160_000;
+if (diff.length > MAX_DIFF) {
+  const manifest = execFileSync("git", ["diff", "--stat=160", `${before}..${head}`], gitOptions);
+  const prefix = `变更文件清单（以下 diff 已截断）：\n${manifest}\n`;
+  diff = prefix + diff.slice(0, Math.max(0, MAX_DIFF - prefix.length)) + "\n...[diff 过长已截断]";
+}
 
 // ---------- 3. 调大模型 ----------
 const startedAt = Date.now();
@@ -177,6 +214,7 @@ try {
         content:
           "你是资深代码审批员。审查下面的 git diff，只关注真正的 bug、安全漏洞、性能问题、" +
           "破坏性改动和数据丢失风险。第一行必须单独输出 APPROVE 或 REJECT，随后用中文简述理由，" +
+          "若输入标记 diff 已截断，不要仅凭未显示的片段判定实现未提交。" +
           "不要复述 diff。即使模型习惯用其他语言，第一行也必须是 APPROVE 或 REJECT。"
       },
       { role: "user", content: `请审批以下改动：\n\n${diff}` }
