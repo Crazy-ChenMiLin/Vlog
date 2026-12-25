@@ -35,13 +35,31 @@ export const buildDiffBatches = (files, options = {}) => {
 };
 
 export const parseReview = (text) => {
-  const fenced = text.match(/^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i);
-  try {
-    const result = JSON.parse(fenced?.[1] ?? text);
-    return VERDICT_PRIORITY.has(result?.verdict) && Array.isArray(result.findings) ? result : null;
-  } catch {
-    return null;
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  for (const candidate of [text, fenced?.[1]].filter(Boolean)) {
+    try {
+      const result = JSON.parse(candidate);
+      if (VERDICT_PRIORITY.has(result?.verdict) && Array.isArray(result.findings)) return result;
+    } catch {
+      // 模型有时会在 JSON 代码块前输出一句说明。
+    }
   }
+  return null;
+};
+
+export const getAllChangedFiles = async (getPage, expectedCount) => {
+  const files = [];
+  const pageSize = 100;
+  for (let page = 1, pending = true; pending; page++) {
+    const results = await getPage(page, pageSize);
+    if (!Array.isArray(results)) throw new Error("PR 文件接口返回的数据不是列表");
+    files.push(...results);
+    pending = results.length === pageSize && !(expectedCount != null && files.length >= expectedCount);
+  }
+  if (expectedCount != null && files.length !== expectedCount) {
+    throw new Error(`PR 文件清单不完整（已获取 ${files.length}/${expectedCount} 个文件）`);
+  }
+  return files;
 };
 
 export const combineReviews = (reviews) => {

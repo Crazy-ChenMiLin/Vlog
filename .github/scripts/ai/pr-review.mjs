@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { loadProductDesignContext } from "./product-design.mjs";
-import { buildDiffBatches, combineReviews, parseReview, prioritizeFindings } from "./pr-review-batches.mjs";
+import { buildDiffBatches, combineReviews, getAllChangedFiles, parseReview, prioritizeFindings } from "./pr-review-batches.mjs";
 
 const token = process.env.GITHUB_TOKEN;
 const repo = process.env.GITHUB_REPOSITORY;
@@ -204,7 +204,10 @@ const buildComment = (review, checks) => {
 
 const main = async () => {
   console.log(`reviewing PR #${pr.number} ${pr.title}`);
-  const files = await api(`/repos/${repo}/pulls/${pr.number}/files?per_page=100`);
+  const files = await getAllChangedFiles(
+    (page, size) => api(`/repos/${repo}/pulls/${pr.number}/files?per_page=${size}&page=${page}`),
+    pr.changed_files
+  );
   if (!files.length) {
     console.log("PR 没有可审查的变更文件");
     return;
@@ -215,7 +218,7 @@ const main = async () => {
   const testFiles = files.filter(
     (file) =>
       /(^|\/)(test|tests|__tests__)\//.test(file.filename) ||
-      /\.(spec|test)\.(ts|tsx|js|jsx)$/.test(file.filename)
+      /\.(spec|test)\.(ts|tsx|js|jsx|mjs|cjs)$/.test(file.filename)
   );
   const prefix = [
     `仓库：${repo}`,

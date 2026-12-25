@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildDiffBatches, combineReviews, parseReview, prioritizeFindings } from "./pr-review-batches.mjs";
+import { buildDiffBatches, combineReviews, getAllChangedFiles, parseReview, prioritizeFindings } from "./pr-review-batches.mjs";
 
 const file = (filename, size = 7_000) => ({ filename, status: "modified", additions: 1, deletions: 0, patch: "a".repeat(size) });
 
@@ -29,8 +29,21 @@ test("validates the review shape and preserves the most restrictive result", () 
   assert.equal(parseReview('{"verdict":"APPROVE"}'), null);
   assert.equal(parseReview('{"verdict":'), null);
   assert.deepEqual(parseReview('```json\n{"verdict":"APPROVE","findings":[]}\n```'), approved);
+  assert.deepEqual(parseReview('评审结果如下\n```json\n{"verdict":"APPROVE","findings":[]}\n```'), approved);
   assert.equal(combineReviews([approved, changes]).verdict, "REQUEST_CHANGES");
   assert.throws(() => combineReviews([]), /没有可汇总/);
+});
+
+test("includes all pages of changed files and refuses an incomplete listing", async () => {
+  const files = Array.from({ length: 101 }, (_, index) => file(`${index}.java`));
+  const requested = [];
+  const result = await getAllChangedFiles(async (page, size) => {
+    requested.push(page);
+    return files.slice((page - 1) * size, page * size);
+  }, files.length);
+  assert.deepEqual(requested, [1, 2]);
+  assert.deepEqual(result, files);
+  await assert.rejects(() => getAllChangedFiles(async () => [], files.length), /清单不完整/);
 });
 
 test("unknown severity cannot displace a high finding from the comment", () => {
