@@ -16,7 +16,7 @@ export const buildDiffBatches = (files, options = {}) => {
   const batches = [];
   for (const file of files) {
     let batch = batches.at(-1);
-    const frontend = file.filename.startsWith("zhiguang_fe/src/") || batch?.files.some(path => path.startsWith("zhiguang_fe/src/"));
+    const frontend = file.filename.startsWith("zhiguang_fe/src/");
     const budget = frontend ? Math.min(diffBudget, frontendBudget) : diffBudget;
     // 预算包含文件头、换行和截断提示，首个文件也受约束。
     const truncation = "\n...[此文件 diff 已截断]";
@@ -24,8 +24,8 @@ export const buildDiffBatches = (files, options = {}) => {
     const header = `### ${file.filename} (${file.status}, +${file.additions}/-${file.deletions})`.slice(0, budget - truncation.length - 2);
     const patchLimit = Math.min(FILE_PATCH_SIZE, budget - header.length - truncation.length - 2);
     const section = `${header}\n${patch.slice(0, patchLimit)}${patch.length > patchLimit ? truncation : ""}\n`;
-    if (!batch || batch.diff.length + section.length > budget) {
-      batch = { files: [], diff: "" };
+    if (!batch || batch.frontend !== frontend || batch.diff.length + section.length > budget) {
+      batch = { frontend, files: [], diff: "" };
       batches.push(batch);
     }
     batch.diff += section;
@@ -35,8 +35,8 @@ export const buildDiffBatches = (files, options = {}) => {
 };
 
 export const parseReview = (text) => {
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-  for (const candidate of [text, fenced?.[1]].filter(Boolean)) {
+  const fenced = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)\s*```/gi)].map(match => match[1]);
+  for (const candidate of [text, ...fenced]) {
     try {
       const result = JSON.parse(candidate);
       if (VERDICT_PRIORITY.has(result?.verdict) && Array.isArray(result.findings)) return result;
@@ -79,7 +79,7 @@ export const prioritizeFindings = (findings) => {
   const ordered = findings.filter(item => item && typeof item === "object")
     .sort((a, b) => (SEVERITY_RANK.get(a.severity) ?? 2) - (SEVERITY_RANK.get(b.severity) ?? 2));
   for (const item of ordered) {
-    const key = JSON.stringify([item.file, item.issue]);
+    const key = item.file && item.issue ? JSON.stringify([item.file, item.issue]) : Symbol();
     if (!distinct.has(key)) distinct.set(key, item);
     if (distinct.size === 12) break;
   }

@@ -161,10 +161,12 @@ const reviewWithAi = async (aiConfig, prompt, outputTokens = REVIEW_OUTPUT_TOKEN
 
 const cell = (value) => sanitize(value, 800).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 
-const buildComment = (review, checks) => {
+const buildComment = (review, checks, failedBatches) => {
   const verdict = review.verdict;
-  const verdictLabel =
-    verdict === "APPROVE" ? "✅ 通过" : verdict === "REQUEST_CHANGES" ? "⚠️ 建议修改" : "💬 有建议";
+  const complete = failedBatches.length === 0;
+  const verdictLabel = complete
+    ? (verdict === "APPROVE" ? "✅ 通过" : verdict === "REQUEST_CHANGES" ? "⚠️ 建议修改" : "💬 有建议")
+    : "⚠️ 评审未完成";
 
   const findings = prioritizeFindings(review.findings);
   const findingLines = findings.length
@@ -176,17 +178,18 @@ const buildComment = (review, checks) => {
             `| ${cell(item.severity ?? "low")} | ${cell(item.file ?? "")} | ${cell(item.issue ?? "")} | ${cell(item.suggestion ?? "")} |`
         )
       ].join("\n")
-    : "未发现明确问题。";
+    : complete ? "未发现明确问题。" : "无可展示的审查发现。";
 
   const checkLine = checks.length
     ? checks.map((check) => `${check.name}: ${check.status}/${check.conclusion ?? "pending"}`).join("；")
     : "未获取到 check runs。";
 
   return [
-    `<!-- pr-ai-review:${pr.head.sha} -->`,
+    complete ? `<!-- pr-ai-review:${pr.head.sha} -->` : `<!-- pr-ai-review-incomplete:${pr.head.sha} -->`,
     "## 🤖 PR AI 审查",
     "",
     `**结论**：${verdictLabel}`,
+    complete ? "" : `未完成批次：${failedBatches.join("、")}。以下仅展示已完成批次的发现。`,
     `**摘要**：${sanitize(review.summary, 2000) || "AI 未给出摘要"}`,
     "",
     "### 发现",
@@ -198,16 +201,23 @@ const buildComment = (review, checks) => {
     "### CI 状态",
     checkLine,
     "",
-    "> 自动审查，不阻塞合并；请结合 CI 结果和人工判断。"
+    complete ? "> 自动审查，不阻塞合并；请结合 CI 结果和人工判断。" : "> 含未完成批次，须复审后再合并。"
   ].join("\n");
 };
 
 const main = async () => {
   console.log(`reviewing PR #${pr.number} ${pr.title}`);
-  const files = await getAllChangedFiles(
-    (page, size) => api(`/repos/${repo}/pulls/${pr.number}/files?per_page=${size}&page=${page}`),
-    pr.changed_files
-  );
+  let files;
+  try {
+    files = await getAllChangedFiles(
+      (page, size) => api(`/repos/${repo}/pulls/${pr.number}/files?per_page=${size}&page=${page}`),
+      pr.changed_files
+    );
+  } catch (error) {
+    const current = await api(`/repos/${repo}/pulls/${pr.number}`);
+    if (current.head.sha !== pr.head.sha) return;
+    throw error;
+  }
   if (!files.length) {
     console.log("PR 没有可审查的变更文件");
     return;
@@ -272,20 +282,24 @@ const main = async () => {
     }
   }
   if (failedBatches.length) {
-    console.warn(`::warning::${failedBatches.join("、")}失败，已完成 ${reviews.length}/${batches.length} 批评审，未生成评论`);
-    return;
+    console.warn(`::warning::${failedBatches.join("、")}失败，已完成 ${reviews.length}/${batches.length} 批评审`);
   }
-  const review = combineReviews(reviews);
+  const review = reviews.length ? combineReviews(reviews) : { findings: [] };
 
-  const body = buildComment(review, checks);
+  const body = buildComment(review, checks, failedBatches);
   if (process.env.PR_REVIEW_DRY_RUN === "1") {
     console.log(body);
     return;
   }
 
+  const current = await api(`/repos/${repo}/pulls/${pr.number}`);
+  if (current.head.sha !== pr.head.sha) return;
   const comments = await api(`/repos/${repo}/issues/${pr.number}/comments?per_page=100`);
   const marker = `<!-- pr-ai-review:${pr.head.sha} -->`;
-  const existing = (comments ?? []).find((comment) => typeof comment.body === "string" && comment.body.includes(marker));
+  const incompleteMarker = `<!-- pr-ai-review-incomplete:${pr.head.sha} -->`;
+  const completed = comments.find(comment => comment.body?.includes(marker));
+  if (completed && failedBatches.length) return;
+  const existing = completed ?? comments.find(comment => comment.body?.includes(incompleteMarker));
 
   if (existing) {
     await api(`/repos/${repo}/issues/comments/${existing.id}`, {
