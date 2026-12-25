@@ -1,7 +1,7 @@
 {
-  "name": "@local/zhiguang-user-ui",
+  "name": "dsh-zhiguang-ui",
   "version": "0.1.0",
-  "private": true,
+  "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
   "type": "module",
   "description": "Zhiguang branding and streamlined DSH conversation UI",
   "repository": {
@@ -10,12 +10,15 @@
     "directory": "dsh-zhiguang-ui"
   },
   "exports": {
-    ".": "./index.js",
-    "./client": "./client.js",
+    ".": "./dist/index.js",
+    "./client": "./dist/client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
-  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "README.md"],
+  "files": ["dist/*.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "README.md"],
+  "keywords": ["dsh-plugin", "deepseek-harness", "zhiguang", "知光", "ui"],
+  "scripts": { "build": "tsc -p tsconfig.json", "prepack": "npm run build" },
+  "devDependencies": { "typescript": "5.9.3" },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {

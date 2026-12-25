@@ -40,4 +40,4 @@
   disabled: true
 - insert:
     - id: zhiguang-user-ui
-      name: '@local/zhiguang-user-ui'
+      name: dsh-zhiguang-ui

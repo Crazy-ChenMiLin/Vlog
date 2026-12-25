@@ -1,5 +1,27 @@
+type Dispose = () => void;
+type BrandProps = { t(key: 'brand'): string };
+type MarkProps = { owner?: { size?: number; className?: string }; size?: number; className?: string };
+type Element = unknown;
+type ReactRuntime = { createElement(tag: string, props: Record<string, unknown>, ...children: Element[]): Element };
+type BrandSlot = 'sidebar.brand.mark' | 'sidebar.brand.name' | 'conversation.hero.brand.mark';
+type ClientContext = {
+  effect(register: () => Dispose, label: string): void;
+  locale: { register(namespace: string, dictionaries: Record<string, { brand: string }>): Dispose };
+  slots: {
+    inject(slot: BrandSlot, register: () => Dispose): void;
+    register<Props>(options: { name: BrandSlot; locale?: string }, component: (props: Props) => Element): Dispose;
+  };
+};
+declare const window: {
+  __ModuleLoader__: {
+    load(entry: { id: string; factory(require: (name: 'react') => ReactRuntime): {
+      inject: string[]; apply(ctx: ClientContext): void;
+    } }): void;
+  };
+};
+
 window.__ModuleLoader__.load({
-  id: '@local/zhiguang-user-ui',
+  id: 'dsh-zhiguang-ui',
   factory(require) {
     const { createElement: h } = require('react');
     const locale = 'zhiguangUserUi';
@@ -8,7 +30,7 @@ window.__ModuleLoader__.load({
       en: { brand: 'Zhiguang · My Agent' },
     };
 
-    function Mark({ owner, size, className }) {
+    function Mark({ owner, size, className }: MarkProps) {
       const edge = owner?.size ?? size ?? 24;
       return h('svg', {
         width: edge, height: edge, viewBox: '0 0 36 36',
@@ -19,7 +41,7 @@ window.__ModuleLoader__.load({
       h('circle', { fill: '#fff5df', cx: 18, cy: 18, r: 3.1 }));
     }
 
-    function Brand({ t }) {
+    function Brand({ t }: BrandProps) {
       const label = t('brand');
       return h('span', {
         title: label,
