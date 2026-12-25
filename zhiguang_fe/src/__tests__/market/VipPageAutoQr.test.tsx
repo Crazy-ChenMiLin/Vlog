@@ -1,5 +1,5 @@
 import { StrictMode, type ReactNode } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import VipPage from "@/pages/VipPage";
@@ -8,8 +8,9 @@ import { apiFetch } from "@/services/apiClient";
 vi.mock("@/components/layout/AppLayout", () => ({
   default: ({ children }: { children: ReactNode }) => <>{children}</>
 }));
+let accessToken = "test";
 vi.mock("@/context/AuthContext", () => ({
-  useAuth: () => ({ user: { id: "1" }, tokens: { accessToken: "test" }, isLoading: false })
+  useAuth: () => ({ user: { id: "1" }, tokens: { accessToken }, isLoading: false })
 }));
 vi.mock("@/services/apiClient", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/apiClient")>()),
@@ -28,6 +29,7 @@ function renderVip() {
 }
 
 beforeEach(() => {
+  accessToken = "test";
   vi.mocked(apiFetch).mockReset();
 });
 
@@ -44,6 +46,40 @@ describe("VIP 页内付款二维码", () => {
     expect(screen.getByRole("link", { name: "打开扫码入口" })).toHaveAttribute("href", qrUrl);
   });
 
+  it("手动核对后重新尝试同一个失败的二维码地址", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(pending);
+    renderVip();
+    fireEvent.error(await screen.findByRole("img", { name: "支付宝付款二维码" }));
+    expect(screen.getByRole("link", { name: "打开扫码入口" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "已完成支付，核对权益" }));
+    expect(await screen.findByRole("img", { name: "支付宝付款二维码" })).toHaveAttribute("src", qrUrl);
+    expect(screen.queryByRole("link", { name: "打开扫码入口" })).not.toBeInTheDocument();
+  });
+
+  it("令牌更换时取消旧查询，旧结果不能覆盖状态或解锁新查询", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(pending);
+    const { rerender } = renderVip();
+    const button = await screen.findByRole("button", { name: "已完成支付，核对权益" });
+    let resolveOld!: (value: typeof pending) => void;
+    let resolveNew!: (value: typeof pending) => void;
+    const oldRequest = new Promise<typeof pending>(resolve => { resolveOld = resolve; });
+    const newRequest = new Promise<typeof pending>(resolve => { resolveNew = resolve; });
+    const fetch = vi.mocked(apiFetch);
+    fetch.mockImplementationOnce(async () => oldRequest).mockImplementationOnce(async () => newRequest);
+    fireEvent.click(button);
+    const oldSignal = fetch.mock.lastCall?.[1]?.signal;
+
+    accessToken = "renewed";
+    rerender(<StrictMode><MemoryRouter><VipPage /></MemoryRouter></StrictMode>);
+    expect(oldSignal?.aborted).toBe(true);
+    expect(fetch.mock.lastCall?.[1]?.accessToken).toBe("renewed");
+    await act(async () => resolveOld({ ...pending, decision: "ALLOW" }));
+    expect(screen.queryByRole("heading", { name: "你已经是知光 VIP" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "核对中…" })).toBeDisabled();
+    await act(async () => resolveNew(pending));
+    expect(screen.getByRole("button", { name: "已完成支付，核对权益" })).toBeEnabled();
+  });
+
   it("已开通时不展示二维码", async () => {
     vi.mocked(apiFetch).mockResolvedValue({ ...pending, decision: "ALLOW" });
     renderVip();
@@ -54,7 +90,7 @@ describe("VIP 页内付款二维码", () => {
   it("首次查询失败时提供页内重试，重试成功后展示二维码", async () => {
     vi.mocked(apiFetch).mockRejectedValue(new Error("network"));
     renderVip();
-    expect(await screen.findByRole("alert")).toHaveTextContent("购买状态暂时无法查询，请稍后重试。");
+    expect(await screen.findByRole("alert")).toHaveTextContent("购买状态暂时无法查询。");
 
     vi.mocked(apiFetch).mockResolvedValue(pending);
     fireEvent.click(screen.getByRole("button", { name: "重新查询" }));
@@ -79,15 +115,15 @@ describe("VIP 页内付款二维码", () => {
     expect(await screen.findByRole("heading", { name: "你已经是知光 VIP" })).toBeInTheDocument();
   });
 
-  it("支持 data:image 二维码图片", async () => {
-    const dataUrl = "data:image/svg+xml;utf8,%3Csvg%20xmlns='http://www.w3.org/2000/svg'/%3E";
+  it("支持 base64 PNG 二维码图片", async () => {
+    const dataUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==";
     vi.mocked(apiFetch).mockResolvedValue({ ...pending, purchase_qr_code: dataUrl });
     renderVip();
     expect(await screen.findByRole("img", { name: "支付宝付款二维码" })).toHaveAttribute("src", dataUrl);
   });
 
-  it("忽略非安全二维码地址", async () => {
-    vi.mocked(apiFetch).mockResolvedValue({ ...pending, purchase_qr_code: "javascript:alert(1)" });
+  it.each(["javascript:alert(1)", "data:image/svg+xml;base64,PHN2Zy8+"])("忽略不支持的二维码地址 %s", async (url) => {
+    vi.mocked(apiFetch).mockResolvedValue({ ...pending, purchase_qr_code: url });
     renderVip();
     expect(await screen.findByText("暂时没有获取到购买入口，请稍后再试。")).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "支付宝付款二维码" })).not.toBeInTheDocument();

@@ -25,12 +25,21 @@ function safeLink(url?: string, protocols: string[] = ["https:", "alipays:"]) {
 
 function safeQrSource(url?: string) {
   if (!url) return undefined;
-  if (/^data:image\//i.test(url)) return url;
+  if (/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/]+={0,2}$/i.test(url)) return url;
   return safeLink(url, ["https:"]);
 }
 
 export default function VipPage() {
   const { user, isLoading, tokens } = useAuth();
+  if (isLoading) return <main className={styles.page}>正在加载登录状态…</main>;
+  if (!user || !tokens?.accessToken) return <Navigate to="/login" state={{ from: "/vip" }} replace />;
+  return <VipPurchase key={user.id} user={user} accessToken={tokens.accessToken} />;
+}
+
+function VipPurchase({ user, accessToken }: {
+  user: NonNullable<ReturnType<typeof useAuth>["user"]>;
+  accessToken: string;
+}) {
   const { state } = useLocation();
   const requestedReturn = (state as { returnTo?: string } | null)?.returnTo;
   const returnTo = typeof requestedReturn === "string" && /^\/(?![\/\\])/.test(requestedReturn)
@@ -39,31 +48,31 @@ export default function VipPage() {
   const [error, setError] = useState<PurchaseError | null>(null);
   const [checking, setChecking] = useState(false);
   const [failedQrUrl, setFailedQrUrl] = useState<string | null>(null);
-  const requestId = useRef(0);
-  const activeRequest = useRef<symbol | null>(null);
-  const accessToken = tokens?.accessToken;
+  const activeRequest = useRef<AbortController | null>(null);
   const purchasing = status?.decision === "PURCHASE_REQUIRED" && status.capability_status === "ENABLED";
 
-  const refresh = useCallback(async () => {
-    if (!accessToken || activeRequest.current) return;
-    const requestToken = Symbol("payment-consult");
-    const current = ++requestId.current;
-    activeRequest.current = requestToken;
+  const refresh = useCallback(async (manual = false) => {
+    if (activeRequest.current) return;
+    const request = new AbortController();
+    activeRequest.current = request;
     setChecking(true);
-    setError(null);
     try {
-      const next = await apiFetch<PurchaseStatus>("/api/v1/payment/consult", { accessToken });
-      if (current === requestId.current) setStatus(next);
+      const next = await apiFetch<PurchaseStatus>("/api/v1/payment/consult", { accessToken, signal: request.signal });
+      if (activeRequest.current !== request || request.signal.aborted) return;
+      setStatus(next);
+      setError(null);
+      // Retry an unchanged failed image on explicit recheck, without flickering on every poll.
+      setFailedQrUrl(failed => manual || failed !== safeQrSource(next.purchase_qr_code) ? null : failed);
     } catch (err) {
-      if (current !== requestId.current) return;
+      if (activeRequest.current !== request || request.signal.aborted) return;
       if (err instanceof ApiError && err.status === 401) {
         setStatus(null);
         setError({ message: "登录状态已过期，请重新登录。", retryable: false });
       } else {
-        setError({ message: "购买状态暂时无法查询，请稍后重试。", retryable: true });
+        setError({ message: "购买状态暂时无法查询。", retryable: true });
       }
     } finally {
-      if (activeRequest.current === requestToken) {
+      if (activeRequest.current === request && !request.signal.aborted) {
         activeRequest.current = null;
         setChecking(false);
       }
@@ -71,15 +80,15 @@ export default function VipPage() {
   }, [accessToken]);
 
   useEffect(() => {
-    if (user && accessToken) void refresh();
+    void refresh();
     return () => {
-      requestId.current++;
+      const request = activeRequest.current;
       activeRequest.current = null;
+      request?.abort();
     };
-  }, [user?.id, accessToken, refresh]);
+  }, [refresh]);
 
   useEffect(() => {
-    if (!user || !accessToken) return;
     const recheck = () => { if (document.visibilityState === "visible") void refresh(); };
     window.addEventListener("focus", recheck);
     document.addEventListener("visibilitychange", recheck);
@@ -87,18 +96,24 @@ export default function VipPage() {
       window.removeEventListener("focus", recheck);
       document.removeEventListener("visibilitychange", recheck);
     };
-  }, [user?.id, accessToken, refresh]);
+  }, [refresh]);
 
   useEffect(() => {
-    if (!purchasing || !accessToken) return;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [purchasing, accessToken, refresh]);
-
-  if (isLoading) return <main className={styles.page}>正在加载登录状态…</main>;
-  if (!user || !accessToken) return <Navigate to="/login" state={{ from: "/vip" }} replace />;
+    if (!purchasing) return;
+    let timer: number | undefined;
+    const syncPolling = () => {
+      window.clearInterval(timer);
+      if (document.visibilityState === "visible") {
+        timer = window.setInterval(() => void refresh(), 5000);
+      }
+    };
+    syncPolling();
+    document.addEventListener("visibilitychange", syncPolling);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", syncPolling);
+    };
+  }, [purchasing, refresh]);
 
   const payUrl = purchasing ? safeLink(status?.purchase_url) : undefined;
   const qrSource = purchasing ? safeQrSource(status?.purchase_qr_code) : undefined;
@@ -127,7 +142,7 @@ export default function VipPage() {
                 <p className={styles.error} role="alert">{error.message}</p>
                 {error.retryable && (
                   <div className={styles.actions}>
-                    <button className={styles.secondary} type="button" disabled={checking} onClick={() => void refresh()}>
+                    <button className={styles.secondary} type="button" disabled={checking} onClick={() => void refresh(true)}>
                       {checking ? "核对中…" : "重新查询"}
                     </button>
                   </div>
@@ -154,7 +169,7 @@ export default function VipPage() {
                 {(payUrl || qrSource) && (
                   <div className={styles.actions}>
                     {payUrl && <a className={styles.primary} href={payUrl}>打开支付宝购买</a>}
-                    <button className={styles.secondary} type="button" disabled={checking} onClick={() => void refresh()}>
+                    <button className={styles.secondary} type="button" disabled={checking} onClick={() => void refresh(true)}>
                       {checking ? "核对中…" : "已完成支付，核对权益"}
                     </button>
                   </div>
@@ -168,6 +183,7 @@ export default function VipPage() {
               <div className={styles.qrPanel}>
                 {!qrFailed ? (
                   <img
+                    key={qrSource}
                     className={styles.qr}
                     src={qrSource}
                     alt="支付宝付款二维码"
