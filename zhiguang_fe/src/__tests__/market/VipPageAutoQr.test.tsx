@@ -50,4 +50,46 @@ describe("VIP 页内付款二维码", () => {
     expect(await screen.findByRole("heading", { name: "你已经是知光 VIP" })).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "支付宝付款二维码" })).not.toBeInTheDocument();
   });
+
+  it("首次查询失败时提供页内重试，重试成功后展示二维码", async () => {
+    vi.mocked(apiFetch).mockRejectedValue(new Error("network"));
+    renderVip();
+    expect(await screen.findByRole("alert")).toHaveTextContent("购买状态暂时无法查询，请稍后重试。");
+
+    vi.mocked(apiFetch).mockResolvedValue(pending);
+    fireEvent.click(screen.getByRole("button", { name: "重新查询" }));
+    expect(await screen.findByRole("img", { name: "支付宝付款二维码" })).toHaveAttribute("src", qrUrl);
+  });
+
+  it("手动核对期间按钮禁用并显示核对中，完成后展示最新结果", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(pending);
+    renderVip();
+    const button = await screen.findByRole("button", { name: "已完成支付，核对权益" });
+    let resolveCheck!: (value: typeof pending) => void;
+    const nextCheck = new Promise<typeof pending>((resolve) => {
+      resolveCheck = resolve;
+    });
+    vi.mocked(apiFetch).mockImplementationOnce(async () => nextCheck);
+
+    fireEvent.click(button);
+    const checking = await screen.findByRole("button", { name: "核对中…" });
+    expect(checking).toBeDisabled();
+
+    resolveCheck({ ...pending, decision: "ALLOW" });
+    expect(await screen.findByRole("heading", { name: "你已经是知光 VIP" })).toBeInTheDocument();
+  });
+
+  it("支持 data:image 二维码图片", async () => {
+    const dataUrl = "data:image/svg+xml;utf8,%3Csvg%20xmlns='http://www.w3.org/2000/svg'/%3E";
+    vi.mocked(apiFetch).mockResolvedValue({ ...pending, purchase_qr_code: dataUrl });
+    renderVip();
+    expect(await screen.findByRole("img", { name: "支付宝付款二维码" })).toHaveAttribute("src", dataUrl);
+  });
+
+  it("忽略非安全二维码地址", async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ ...pending, purchase_qr_code: "javascript:alert(1)" });
+    renderVip();
+    expect(await screen.findByText("暂时没有获取到购买入口，请稍后再试。")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "支付宝付款二维码" })).not.toBeInTheDocument();
+  });
 });

@@ -15,10 +15,18 @@ type PurchaseStatus = {
   charging_options?: { sku_id: string; display_name: string; price: string }[];
 };
 
+type PurchaseError = { message: string; retryable: boolean };
+
 function safeLink(url?: string, protocols: string[] = ["https:", "alipays:"]) {
   if (!url) return undefined;
   try { return protocols.includes(new URL(url).protocol) ? url : undefined; }
   catch { return undefined; }
+}
+
+function safeQrSource(url?: string) {
+  if (!url) return undefined;
+  if (/^data:image\//i.test(url)) return url;
+  return safeLink(url, ["https:"]);
 }
 
 export default function VipPage() {
@@ -28,20 +36,21 @@ export default function VipPage() {
   const returnTo = typeof requestedReturn === "string" && /^\/(?![\/\\])/.test(requestedReturn)
     ? requestedReturn : undefined;
   const [status, setStatus] = useState<PurchaseStatus | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<PurchaseError | null>(null);
   const [checking, setChecking] = useState(false);
-  const [qrFailed, setQrFailed] = useState(false);
+  const [failedQrUrl, setFailedQrUrl] = useState<string | null>(null);
   const requestId = useRef(0);
-  const inFlightRef = useRef(false);
+  const activeRequest = useRef<symbol | null>(null);
   const accessToken = tokens?.accessToken;
   const purchasing = status?.decision === "PURCHASE_REQUIRED" && status.capability_status === "ENABLED";
 
-  const refresh = useCallback(async (manual = false) => {
-    if (!accessToken || inFlightRef.current) return;
+  const refresh = useCallback(async () => {
+    if (!accessToken || activeRequest.current) return;
+    const requestToken = Symbol("payment-consult");
     const current = ++requestId.current;
-    inFlightRef.current = true;
-    setChecking(manual);
-    setError("");
+    activeRequest.current = requestToken;
+    setChecking(true);
+    setError(null);
     try {
       const next = await apiFetch<PurchaseStatus>("/api/v1/payment/consult", { accessToken });
       if (current === requestId.current) setStatus(next);
@@ -49,13 +58,13 @@ export default function VipPage() {
       if (current !== requestId.current) return;
       if (err instanceof ApiError && err.status === 401) {
         setStatus(null);
-        setError("登录状态已过期，请重新登录。");
+        setError({ message: "登录状态已过期，请重新登录。", retryable: false });
       } else {
-        setError("购买状态暂时无法查询，请稍后重试。");
+        setError({ message: "购买状态暂时无法查询，请稍后重试。", retryable: true });
       }
     } finally {
-      if (current === requestId.current) {
-        inFlightRef.current = false;
+      if (activeRequest.current === requestToken) {
+        activeRequest.current = null;
         setChecking(false);
       }
     }
@@ -65,7 +74,7 @@ export default function VipPage() {
     if (user && accessToken) void refresh();
     return () => {
       requestId.current++;
-      inFlightRef.current = false;
+      activeRequest.current = null;
     };
   }, [user?.id, accessToken, refresh]);
 
@@ -88,14 +97,14 @@ export default function VipPage() {
     return () => window.clearInterval(timer);
   }, [purchasing, accessToken, refresh]);
 
-  useEffect(() => { setQrFailed(false); }, [status?.purchase_qr_code]);
-
   if (isLoading) return <main className={styles.page}>正在加载登录状态…</main>;
   if (!user || !accessToken) return <Navigate to="/login" state={{ from: "/vip" }} replace />;
 
   const payUrl = purchasing ? safeLink(status?.purchase_url) : undefined;
-  const qrUrl = purchasing ? safeLink(status?.purchase_qr_code, ["https:"]) : undefined;
-  const showQrPanel = purchasing && Boolean(qrUrl);
+  const qrSource = purchasing ? safeQrSource(status?.purchase_qr_code) : undefined;
+  const qrLink = purchasing ? safeLink(status?.purchase_qr_code, ["https:"]) : undefined;
+  const qrFailed = Boolean(qrSource) && failedQrUrl === qrSource;
+  const showQrPanel = Boolean(qrSource);
   return (
     <AppLayout variant="cardless">
       <main className={styles.page}>
@@ -114,7 +123,16 @@ export default function VipPage() {
             <p className={styles.account}>当前账号：<strong>{user.nickname || user.phone || user.email || "知光用户"}</strong></p>
             <div aria-live="polite" className={styles.status}>
               {!status && !error && <p>正在查询购买状态…</p>}
-              {error && <p className={styles.error} role="alert">{error}</p>}
+              {error && <>
+                <p className={styles.error} role="alert">{error.message}</p>
+                {error.retryable && (
+                  <div className={styles.actions}>
+                    <button className={styles.secondary} type="button" disabled={checking} onClick={() => void refresh()}>
+                      {checking ? "核对中…" : "重新查询"}
+                    </button>
+                  </div>
+                )}
+              </>}
               {!error && status?.decision === "ALLOW" && <>
                 <span className={styles.badge}>已开通</span>
                 <h2>你已经是知光 VIP</h2>
@@ -133,15 +151,15 @@ export default function VipPage() {
                   </div>
                 ))}
                 {!purchasing && <p>商品暂未开放购买，请稍后再试。</p>}
-                {(payUrl || qrUrl) && (
+                {(payUrl || qrSource) && (
                   <div className={styles.actions}>
                     {payUrl && <a className={styles.primary} href={payUrl}>打开支付宝购买</a>}
-                    <button className={styles.secondary} type="button" disabled={checking} onClick={() => void refresh(true)}>
-                      {checking ? "核对中…" : "确认支付"}
+                    <button className={styles.secondary} type="button" disabled={checking} onClick={() => void refresh()}>
+                      {checking ? "核对中…" : "已完成支付，核对权益"}
                     </button>
                   </div>
                 )}
-                {purchasing && !payUrl && !qrUrl && <p>暂时没有获取到购买入口，请稍后再试。</p>}
+                {purchasing && !payUrl && !qrSource && <p>暂时没有获取到购买入口，请稍后再试。</p>}
               </>}
             </div>
           </div>
@@ -151,13 +169,13 @@ export default function VipPage() {
                 {!qrFailed ? (
                   <img
                     className={styles.qr}
-                    src={qrUrl}
+                    src={qrSource}
                     alt="支付宝付款二维码"
-                    onError={() => setQrFailed(true)}
+                    onError={() => setFailedQrUrl(qrSource ?? null)}
                   />
-                ) : (
-                  <a className={styles.qrFallback} href={qrUrl} target="_blank" rel="noreferrer">打开扫码入口</a>
-                )}
+                ) : qrLink ? (
+                  <a className={styles.qrFallback} href={qrLink} target="_blank" rel="noreferrer">打开扫码入口</a>
+                ) : null}
                 <small>支付由支付宝安全处理</small>
               </div>
             ) : (
