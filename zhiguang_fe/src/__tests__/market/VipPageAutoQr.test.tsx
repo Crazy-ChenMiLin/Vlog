@@ -1,5 +1,5 @@
 import { StrictMode, type ReactNode } from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import VipPage from "@/pages/VipPage";
@@ -75,8 +75,35 @@ describe("VIP 页内付款二维码", () => {
     expect(fetch.mock.lastCall?.[1]?.accessToken).toBe("renewed");
     await act(async () => resolveOld({ ...pending, decision: "ALLOW" }));
     expect(screen.queryByRole("heading", { name: "你已经是知光 VIP" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "核对中…" })).toBeDisabled();
+    expect(screen.getByText("正在查询购买状态…")).toBeInTheDocument();
     await act(async () => resolveNew(pending));
+    expect(screen.getByRole("button", { name: "已完成支付，核对权益" })).toBeEnabled();
+  });
+
+  it("后台核对进行中时仍可手动核对并取代旧请求", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(pending);
+    renderVip();
+    const button = await screen.findByRole("button", { name: "已完成支付，核对权益" });
+    const fetch = vi.mocked(apiFetch);
+    let resolveBackground!: (value: typeof pending) => void;
+    let resolveManual!: (value: typeof pending) => void;
+    const background = new Promise<typeof pending>(resolve => { resolveBackground = resolve; });
+    const manual = new Promise<typeof pending>(resolve => { resolveManual = resolve; });
+    fetch.mockImplementationOnce(async () => background).mockImplementationOnce(async () => manual);
+    const callsBefore = fetch.mock.calls.length;
+
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(callsBefore));
+    const backgroundSignal = fetch.mock.lastCall?.[1]?.signal;
+    expect(button).toBeEnabled();
+
+    fireEvent.click(button);
+    expect(await screen.findByRole("button", { name: "核对中…" })).toBeDisabled();
+    expect(backgroundSignal?.aborted).toBe(true);
+
+    await act(async () => resolveBackground({ ...pending, decision: "ALLOW" }));
+    expect(screen.queryByRole("heading", { name: "你已经是知光 VIP" })).not.toBeInTheDocument();
+    await act(async () => resolveManual(pending));
     expect(screen.getByRole("button", { name: "已完成支付，核对权益" })).toBeEnabled();
   });
 

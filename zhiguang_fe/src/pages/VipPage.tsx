@@ -31,15 +31,6 @@ function safeQrSource(url?: string) {
 
 export default function VipPage() {
   const { user, isLoading, tokens } = useAuth();
-  if (isLoading) return <main className={styles.page}>正在加载登录状态…</main>;
-  if (!user || !tokens?.accessToken) return <Navigate to="/login" state={{ from: "/vip" }} replace />;
-  return <VipPurchase key={user.id} user={user} accessToken={tokens.accessToken} />;
-}
-
-function VipPurchase({ user, accessToken }: {
-  user: NonNullable<ReturnType<typeof useAuth>["user"]>;
-  accessToken: string;
-}) {
   const { state } = useLocation();
   const requestedReturn = (state as { returnTo?: string } | null)?.returnTo;
   const returnTo = typeof requestedReturn === "string" && /^\/(?![\/\\])/.test(requestedReturn)
@@ -49,20 +40,26 @@ function VipPurchase({ user, accessToken }: {
   const [checking, setChecking] = useState(false);
   const [failedQrUrl, setFailedQrUrl] = useState<string | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
+  const accessToken = tokens?.accessToken;
   const purchasing = status?.decision === "PURCHASE_REQUIRED" && status.capability_status === "ENABLED";
 
   const refresh = useCallback(async (manual = false) => {
-    if (activeRequest.current) return;
+    // Manual rechecks replace an in-flight poll; background poll ticks never overlap.
+    if (!accessToken || (activeRequest.current && !manual)) return;
+    activeRequest.current?.abort();
     const request = new AbortController();
     activeRequest.current = request;
-    setChecking(true);
+    setChecking(manual);
     try {
       const next = await apiFetch<PurchaseStatus>("/api/v1/payment/consult", { accessToken, signal: request.signal });
       if (activeRequest.current !== request || request.signal.aborted) return;
       setStatus(next);
       setError(null);
-      // Retry an unchanged failed image on explicit recheck, without flickering on every poll.
-      setFailedQrUrl(failed => manual || failed !== safeQrSource(next.purchase_qr_code) ? null : failed);
+      setFailedQrUrl(failed => {
+        const nextQr = safeQrSource(next.purchase_qr_code);
+        // Manual recheck retries the same image; polling resets only when the URL changes.
+        return manual || !failed || failed !== nextQr ? null : failed;
+      });
     } catch (err) {
       if (activeRequest.current !== request || request.signal.aborted) return;
       if (err instanceof ApiError && err.status === 401) {
@@ -80,15 +77,20 @@ function VipPurchase({ user, accessToken }: {
   }, [accessToken]);
 
   useEffect(() => {
-    void refresh();
+    if (user && accessToken) void refresh();
     return () => {
       const request = activeRequest.current;
       activeRequest.current = null;
       request?.abort();
+      setChecking(false);
+      setStatus(null);
+      setError(null);
+      setFailedQrUrl(null);
     };
-  }, [refresh]);
+  }, [user?.id, accessToken, refresh]);
 
   useEffect(() => {
+    if (!user || !accessToken) return;
     const recheck = () => { if (document.visibilityState === "visible") void refresh(); };
     window.addEventListener("focus", recheck);
     document.addEventListener("visibilitychange", recheck);
@@ -96,10 +98,10 @@ function VipPurchase({ user, accessToken }: {
       window.removeEventListener("focus", recheck);
       document.removeEventListener("visibilitychange", recheck);
     };
-  }, [refresh]);
+  }, [user?.id, accessToken, refresh]);
 
   useEffect(() => {
-    if (!purchasing) return;
+    if (!purchasing || !accessToken) return;
     let timer: number | undefined;
     const syncPolling = () => {
       window.clearInterval(timer);
@@ -113,7 +115,10 @@ function VipPurchase({ user, accessToken }: {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", syncPolling);
     };
-  }, [purchasing, refresh]);
+  }, [purchasing, accessToken, refresh]);
+
+  if (isLoading) return <main className={styles.page}>正在加载登录状态…</main>;
+  if (!user || !accessToken) return <Navigate to="/login" state={{ from: "/vip" }} replace />;
 
   const payUrl = purchasing ? safeLink(status?.purchase_url) : undefined;
   const qrSource = purchasing ? safeQrSource(status?.purchase_qr_code) : undefined;
@@ -183,7 +188,6 @@ function VipPurchase({ user, accessToken }: {
               <div className={styles.qrPanel}>
                 {!qrFailed ? (
                   <img
-                    key={qrSource}
                     className={styles.qr}
                     src={qrSource}
                     alt="支付宝付款二维码"
