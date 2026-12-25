@@ -295,7 +295,10 @@ const main = async () => {
   const marker = `<!-- pr-ai-review:${pr.head.sha} -->`;
   const incompleteMarker = `<!-- pr-ai-review-incomplete:${pr.head.sha} -->`;
   const completed = comments.find(comment => comment.body?.includes(marker));
-  if (completed && failedBatches.length) return;
+  if (completed && failedBatches.length) {
+    console.warn(`::warning::本次复审未完成（${failedBatches.join("、")}），保留同一提交已有的完整评审评论`);
+    return;
+  }
   const existing = completed ?? comments.find(comment => comment.body?.includes(incompleteMarker));
 
   if (existing) {
