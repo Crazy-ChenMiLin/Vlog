@@ -5,9 +5,9 @@
 - 版本：`v1`
 - 说明：知光知识社区（zhiguang）后端 HTTP 接口契约，由 springdoc 从 Controller 自动生成。  - 鉴权：除登录、公开 Feed 等少数接口外，均需在请求头携带 `Authorization: Bearer <accessToken>`；   点击右上角 Authorize 填入令牌后，Try it out 会自动附带。 - 错误响应：统一为 `{"code": "<错误
 - 服务地址：http://127.0.0.1:18080
-- 生成时间：2026-12-24 23:52:27 UTC
+- 生成时间：2026-12-25 13:40:35 UTC
 
-共 **79** 个路径，**77** 个数据模型。
+共 **80** 个路径，**78** 个数据模型。
 
 ## GEO · 内容输出
 
@@ -539,6 +539,33 @@ MCP JSON-RPC 入口
 | 状态码 | 说明 | 类型 |
 | --- | --- | --- |
 | 200 | OK | — |
+
+## 推荐 · 知文发现
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/v1/knowposts/feed/recommended` | 查询推荐知文流 |
+
+### GET /api/v1/knowposts/feed/recommended
+
+查询推荐知文流
+
+需登录；结合关注关系、收藏标签、热度和发布时间排序，游标仅适用于同一账号和筛选条件。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `size` | query | 否 |  |
+| `priceType` | query | 否 |  |
+| `cursor` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | 推荐知文页 | — |
+| 410 | 游标已失效，请从第一页重新加载 | — |
 
 ## 搜索 · 全文检索
 
@@ -2221,6 +2248,13 @@ MCP JSON-RPC 入口
 | `candidates` | array | 否 |  |
 | `goldHit` | boolean | 否 |  |
 | `goldRanks` | array | 否 |  |
+
+### RecommendedFeedResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `items` | array | 否 |  |
+| `nextCursor` | string | 否 | 下一页游标，列表结束时为空 |
 
 ### RegisterRequest
 

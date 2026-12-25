@@ -24,7 +24,7 @@ public interface KnowPostMapper {
 
     int publish(@Param("id") Long id, @Param("creatorId") Long creatorId);
 
-    // 首页 Feed 列表（已发布、公开可见），置顶优先，其次按发布时间倒序；支持按是否付费筛选（all/free/paid）。
+    // 首页最新知文（已发布、公开可见），按发布时间和 ID 倒序。
     default List<KnowPostFeedRow> listFeedPublic(int limit, int offset) {
         return listFeedPublic(limit, offset, "all");
     }
@@ -32,6 +32,15 @@ public interface KnowPostMapper {
     List<KnowPostFeedRow> listFeedPublic(@Param("limit") int limit,
                                          @Param("offset") int offset,
                                          @Param("priceType") String priceType);
+
+    List<KnowPostFeedRow> listPublicFeedCandidates(@Param("limit") int limit,
+                                                    @Param("priceType") String priceType,
+                                                    @Param("creatorIds") List<Long> creatorIds);
+
+    List<KnowPostFeedRow> listPublicFeedTagsByIds(@Param("ids") List<Long> ids);
+
+    List<KnowPostFeedRow> listPublicFeedByIds(@Param("ids") List<Long> ids,
+                                            @Param("priceType") String priceType);
 
     // 我的知文列表（当前用户已发布内容），置顶优先，其次按发布时间倒序。
     List<KnowPostFeedRow> listMyPublished(@Param("creatorId") long creatorId,

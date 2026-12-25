@@ -35,6 +35,7 @@
 | `mcp` | MCP（模型上下文协议）服务：公开只读工具（搜索、详情/Markdown、Feed、资讯、站点目录），入口 `POST /api/v1/mcp` |
 | `payment` | 支付宝 Vibe 会员：商品信息与当前用户购买权益查询 |
 | `profile` | 用户资料与头像 |
+| `recommendation` | 首页知文推荐：关注与近期内容召回、收藏标签加权和推荐游标 |
 | `relation` | 关注、取关、粉丝与关注列表，Outbox + Canal + Kafka 异步同步 |
 | `search` | Elasticsearch 索引、全文检索与输入联想，索引由 canal-outbox 事件驱动 |
 | `sites` | 站长生态站点目录：内置目录、分类数量与关键词搜索，公开只读 |
@@ -50,6 +51,7 @@
 | 想改的东西 | 去哪找 |
 | --- | --- |
 | 发布状态机、草稿与直传确认 | `knowpost/service/impl/` |
+| 首页知文推荐排序、候选批次与游标 | `recommendation/service/impl/` |
 | RAG 检索链路（改写 / 召回 / 融合 / 重排） | `llm/searchService/`、`llm/enhanceService/` |
 | RAG 编排与证据校验 | `llm/agent/RagMainAgent.java`、`llm/agent/node/`、`llm/agent/EvidenceCheckService.java` |
 | 计数写入与 SDS 汇总 | `counter/`（`CounterWriteController` → `BitmapShard` → `CounterEventProducer` → `CounterAggregationConsumer`） |

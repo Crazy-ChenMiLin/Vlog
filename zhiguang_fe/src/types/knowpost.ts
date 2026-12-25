@@ -70,6 +70,11 @@ export type FeedResponse = {
   hasMore: boolean;
 };
 
+export type RecommendedFeedResponse = {
+  items: FeedItem[];
+  nextCursor?: string | null;
+};
+
 // 知文详情数据结构
 export type KnowpostDetailResponse = {
   id: string;

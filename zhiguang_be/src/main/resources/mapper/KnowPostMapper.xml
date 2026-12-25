@@ -103,9 +103,7 @@
         WHERE id = #{id} AND creator_id = #{creatorId}
     </update>
 
-    <!-- 首页 Feed 列表查询（公开可见 + 已发布），支持按是否付费筛选（all/free/paid），按发布时间倒序 -->
-    <select id="listFeedPublic" resultType="com.tongji.knowpost.pojo.dto.KnowPostFeedRow">
-        SELECT
+    <sql id="publicFeedColumns">
             p.id,
             p.title,
             p.description,
@@ -118,18 +116,56 @@
             p.is_top AS isTop,
             CASE WHEN l.id IS NOT NULL THEN TRUE ELSE FALSE END AS isPaid,
             l.price_fen AS priceFen
+    </sql>
+
+    <sql id="publicFeedEligibility">
+        p.status = 'published' AND p.visible = 'public'
+    </sql>
+
+    <sql id="publicFeedFrom">
         FROM know_posts p
         JOIN users u ON p.creator_id = u.id
         LEFT JOIN market_listing l ON l.post_id = p.id AND l.status IN ('ON_SALE', 'OFF_SALE')
-        WHERE p.status = 'published' AND p.visible = 'public'
+        WHERE <include refid="publicFeedEligibility"/>
         <if test="priceType == 'free'">
             AND l.id IS NULL
         </if>
         <if test="priceType == 'paid'">
             AND l.id IS NOT NULL
         </if>
-        ORDER BY p.publish_time DESC
+    </sql>
+
+    <select id="listFeedPublic" resultType="com.tongji.knowpost.pojo.dto.KnowPostFeedRow">
+        SELECT <include refid="publicFeedColumns"/>
+        <include refid="publicFeedFrom"/>
+        ORDER BY p.publish_time DESC, p.id DESC
         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="listPublicFeedCandidates" resultType="com.tongji.knowpost.pojo.dto.KnowPostFeedRow">
+        SELECT p.id, p.creator_id AS creatorId, p.publish_time AS publishTime, p.tags
+        <include refid="publicFeedFrom"/>
+        <if test="!creatorIds.isEmpty()">
+            AND p.creator_id IN
+            <foreach collection="creatorIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        </if>
+        ORDER BY p.publish_time DESC, p.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="listPublicFeedTagsByIds" resultType="com.tongji.knowpost.pojo.dto.KnowPostFeedRow">
+        SELECT p.id, p.tags
+        FROM know_posts p
+        WHERE <include refid="publicFeedEligibility"/>
+        AND p.id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <select id="listPublicFeedByIds" resultType="com.tongji.knowpost.pojo.dto.KnowPostFeedRow">
+        SELECT <include refid="publicFeedColumns"/>
+        <include refid="publicFeedFrom"/>
+        AND p.id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </select>
 
     <!-- 我的知文列表查询（当前用户的已发布内容），置顶优先，其次按发布时间倒序 -->
