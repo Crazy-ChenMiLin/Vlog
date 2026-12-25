@@ -32,7 +32,7 @@ test("validates the review shape and preserves the most restrictive result", () 
   assert.deepEqual(parseReview('评审结果如下\n```json\n{"verdict":"APPROVE","findings":[]}\n```'), approved);
   assert.deepEqual(parseReview('```text\n说明\n```\n```json\n{"verdict":"APPROVE","findings":[]}\n```'), approved);
   assert.equal(combineReviews([approved, changes]).verdict, "REQUEST_CHANGES");
-  assert.throws(() => combineReviews([]), /没有可汇总/);
+  assert.deepEqual(combineReviews([]), { verdict: null, summary: "", findings: [], test_coverage: "" });
 });
 
 test("includes all pages of changed files and refuses an incomplete listing", async () => {
@@ -43,8 +43,10 @@ test("includes all pages of changed files and refuses an incomplete listing", as
     return files.slice((page - 1) * size, page * size);
   }, files.length);
   assert.deepEqual(requested, [1, 2]);
-  assert.deepEqual(result, files);
-  await assert.rejects(() => getAllChangedFiles(async () => [], files.length), /清单不完整/);
+  assert.deepEqual(result, { files, complete: true });
+  assert.deepEqual(await getAllChangedFiles(async () => [], files.length), { files: [], complete: false });
+  const duplicatePage = files.slice(0, 100);
+  assert.deepEqual(await getAllChangedFiles(async () => duplicatePage), { files: duplicatePage, complete: false });
 });
 
 test("unknown severity cannot displace a high finding from the comment", () => {

@@ -22,7 +22,7 @@ export const buildDiffBatches = (files, options = {}) => {
     const truncation = "\n...[此文件 diff 已截断]";
     const patch = file.patch || "[无文本 patch：二进制或过大文件]";
     const header = `### ${file.filename} (${file.status}, +${file.additions}/-${file.deletions})`.slice(0, budget - truncation.length - 2);
-    const patchLimit = Math.min(FILE_PATCH_SIZE, budget - header.length - truncation.length - 2);
+    const patchLimit = Math.max(0, Math.min(FILE_PATCH_SIZE, budget - header.length - truncation.length - 2));
     const section = `${header}\n${patch.slice(0, patchLimit)}${patch.length > patchLimit ? truncation : ""}\n`;
     if (!batch || batch.frontend !== frontend || batch.diff.length + section.length > budget) {
       batch = { frontend, files: [], diff: "" };
@@ -48,24 +48,24 @@ export const parseReview = (text) => {
 };
 
 export const getAllChangedFiles = async (getPage, expectedCount) => {
-  const files = [];
   const pageSize = 100;
-  for (let page = 1, pending = true; pending; page++) {
+  const pageLimit = 30;
+  const files = new Map();
+  for (let page = 1; page <= pageLimit; page++) {
     const results = await getPage(page, pageSize);
     if (!Array.isArray(results)) throw new Error("PR 文件接口返回的数据不是列表");
-    files.push(...results);
-    pending = results.length === pageSize && !(expectedCount != null && files.length >= expectedCount);
+    const previousSize = files.size;
+    for (const file of results) files.set(file.filename, file);
+    if (files.size - previousSize !== results.length) return { files: [...files.values()], complete: false };
+    if (results.length < pageSize || (expectedCount != null && files.size === expectedCount)) break;
   }
-  if (expectedCount != null && files.length !== expectedCount) {
-    throw new Error(`PR 文件清单不完整（已获取 ${files.length}/${expectedCount} 个文件）`);
-  }
-  return files;
+  const complete = expectedCount != null ? files.size === expectedCount : files.size < pageSize * pageLimit;
+  return { files: [...files.values()], complete };
 };
 
 export const combineReviews = (reviews) => {
   const verdict = reviews.reduce((strictest, { verdict }) =>
-    (VERDICT_PRIORITY.get(verdict) ?? -1) > (VERDICT_PRIORITY.get(strictest) ?? -1) ? verdict : strictest, undefined);
-  if (!verdict) throw new Error("没有可汇总的 AI 评审结论");
+    (VERDICT_PRIORITY.get(verdict) ?? -1) > (VERDICT_PRIORITY.get(strictest) ?? -1) ? verdict : strictest, null);
   return {
     verdict,
     summary: reviews.map(review => review.summary).filter(Boolean).join("\n"),

@@ -163,7 +163,7 @@ const cell = (value) => sanitize(value, 800).replace(/\|/g, "\\|").replace(/\r?\
 
 const buildComment = (review, checks, failedBatches) => {
   const verdict = review.verdict;
-  const complete = failedBatches.length === 0;
+  const complete = verdict !== null && failedBatches.length === 0;
   const verdictLabel = complete
     ? (verdict === "APPROVE" ? "✅ 通过" : verdict === "REQUEST_CHANGES" ? "⚠️ 建议修改" : "💬 有建议")
     : "⚠️ 评审未完成";
@@ -207,18 +207,18 @@ const buildComment = (review, checks, failedBatches) => {
 
 const main = async () => {
   console.log(`reviewing PR #${pr.number} ${pr.title}`);
-  let files;
+  let fileList;
   try {
-    files = await getAllChangedFiles(
+    fileList = await getAllChangedFiles(
       (page, size) => api(`/repos/${repo}/pulls/${pr.number}/files?per_page=${size}&page=${page}`),
       pr.changed_files
     );
   } catch (error) {
-    const current = await api(`/repos/${repo}/pulls/${pr.number}`);
-    if (current.head.sha !== pr.head.sha) return;
-    throw error;
+    console.warn(`::warning::PR 文件清单读取失败：${sanitize(error.message, 200)}`);
+    fileList = { complete: false, files: [] };
   }
-  if (!files.length) {
+  const { files } = fileList;
+  if (!files.length && fileList.complete) {
     console.log("PR 没有可审查的变更文件");
     return;
   }
@@ -230,13 +230,15 @@ const main = async () => {
       /(^|\/)(test|tests|__tests__)\//.test(file.filename) ||
       /\.(spec|test)\.(ts|tsx|js|jsx|mjs|cjs)$/.test(file.filename)
   );
+  const shownFiles = files.slice(0, 50).map(file => file.filename);
+  const shownTests = testFiles.slice(0, 30).map(file => file.filename);
   const prefix = [
     `仓库：${repo}`,
     `PR #${pr.number}: ${pr.title}`,
     `作者：${pr.user?.login ?? "unknown"}`,
     `变更文件：${files.length} 个；测试文件：${testFiles.length} 个`,
-    `变更文件列表：${files.map((file) => file.filename).join(", ")}`,
-    `测试文件列表：${testFiles.map((file) => file.filename).join(", ") || "(无)"}`,
+    `变更文件列表：${shownFiles.join(", ")}${files.length > shownFiles.length ? `，另有 ${files.length - shownFiles.length} 个文件` : ""}`,
+    `测试文件列表：${shownTests.join(", ") || "(无)"}${testFiles.length > shownTests.length ? `，另有 ${testFiles.length - shownTests.length} 个测试文件` : ""}`,
     "",
     "CI checks：",
     checks.length
@@ -248,17 +250,15 @@ const main = async () => {
   ].join("\n");
 
   const aiConfig = await loadAiConfig();
-  if (!aiConfig) {
-    console.warn("::warning::AI 审查配置不可用，评审未完成");
-    return;
-  }
   // 代理会在长请求上返回 502。分批覆盖所有文件，并保留原有的单文件补丁上限。
-  const batches = buildDiffBatches(files, {
+  const batches = aiConfig ? buildDiffBatches(files, {
     diffBudget: process.env.PR_REVIEW_DIFF_BATCH_CHARS,
     frontendBudget: process.env.PR_REVIEW_FRONTEND_DIFF_BATCH_CHARS
-  });
+  }) : [];
   const reviews = [];
   const failedBatches = [];
+  if (!fileList.complete) failedBatches.push("PR 文件清单不完整");
+  if (!aiConfig) failedBatches.push("AI 审查配置不可用");
   for (let start = 0; start < batches.length; start += REVIEW_CONCURRENCY) {
     const results = await Promise.all(batches.slice(start, start + REVIEW_CONCURRENCY).map(async (batch, index) => {
       const batchLabel = `审查批次 ${start + index + 1}/${batches.length}`;
@@ -281,11 +281,11 @@ const main = async () => {
       else failedBatches.push(batchLabel);
     }
   }
+  const review = combineReviews(reviews);
+  if (review.verdict === null && failedBatches.length === 0) failedBatches.push("缺少有效评审结论");
   if (failedBatches.length) {
     console.warn(`::warning::${failedBatches.join("、")}失败，已完成 ${reviews.length}/${batches.length} 批评审`);
   }
-  const review = reviews.length ? combineReviews(reviews) : { findings: [] };
-
   const body = buildComment(review, checks, failedBatches);
   if (process.env.PR_REVIEW_DRY_RUN === "1") {
     console.log(body);
