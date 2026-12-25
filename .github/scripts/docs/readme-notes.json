@@ -6,6 +6,7 @@
     ".githooks": "本地 git 钩子（pre-push 门禁）",
     "news_collect": "资讯采集：Cloudflare Worker + D1 拉取脚本",
     "test": "E2E / 契约 / 集成测试，按业务域分子目录",
+    "zhiguang_android": "知光 Android 体验版：现有站点的原生容器，独立 Actions 打包",
     "zhiguang_be": "Spring Boot 后端",
     "zhiguang_fe": "React 前端"
   },

@@ -1,0 +1,61 @@
+name: 知光 Android · 构建 APK
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'zhiguang_android/**'
+      - '.github/workflows/android-apk.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'zhiguang_android/**'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zhiguang-android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: zhiguang_android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK 34
+        run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test, lint and assemble debug APK
+        run: bash ./gradlew --no-daemon --console=plain testDebugUnitTest lintDebug assembleDebug
+      - name: Verify and stage APK
+        run: |
+          set -euo pipefail
+          source_apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "$source_apk"
+          mkdir -p build/artifacts
+          cp "$source_apk" build/artifacts/zhiguang-android-debug.apk
+          cd build/artifacts
+          sha256sum zhiguang-android-debug.apk > SHA256SUMS.txt
+      - name: Upload APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhiguang-android-debug-${{ github.run_number }}
+          path: |
+            zhiguang_android/build/artifacts/zhiguang-android-debug.apk
+            zhiguang_android/build/artifacts/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
