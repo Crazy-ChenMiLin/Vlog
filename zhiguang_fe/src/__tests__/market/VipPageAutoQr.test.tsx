@@ -107,6 +107,23 @@ describe("VIP 页内付款二维码", () => {
     expect(screen.getByRole("button", { name: "已完成支付，核对权益" })).toBeEnabled();
   });
 
+  it("从后台回到页面时立即刷新购买状态", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(pending);
+    renderVip();
+    await screen.findByRole("img", { name: "支付宝付款二维码" });
+    const fetch = vi.mocked(apiFetch);
+    const before = fetch.mock.calls.length;
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(fetch.mock.calls.length).toBe(before);
+
+    visibility.mockReturnValue("visible");
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(before));
+    visibility.mockRestore();
+  });
+
   it("已开通时不展示二维码", async () => {
     vi.mocked(apiFetch).mockResolvedValue({ ...pending, decision: "ALLOW" });
     renderVip();

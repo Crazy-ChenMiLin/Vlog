@@ -39,20 +39,25 @@ export default function VipPage() {
   const [error, setError] = useState<PurchaseError | null>(null);
   const [checking, setChecking] = useState(false);
   const [failedQrUrl, setFailedQrUrl] = useState<string | null>(null);
-  const activeRequest = useRef<AbortController | null>(null);
+  const activeRequest = useRef<{ controller: AbortController; manual: boolean } | null>(null);
   const accessToken = tokens?.accessToken;
   const purchasing = status?.decision === "PURCHASE_REQUIRED" && status.capability_status === "ENABLED";
 
   const refresh = useCallback(async (manual = false) => {
-    // Manual rechecks replace an in-flight poll; background poll ticks never overlap.
-    if (!accessToken || (activeRequest.current && !manual)) return;
-    activeRequest.current?.abort();
-    const request = new AbortController();
+    // A manual recheck may replace a poll, but never another manual check or a poll over a manual check.
+    const currentRequest = activeRequest.current;
+    if (!accessToken || (currentRequest && (!manual || currentRequest.manual))) return;
+    currentRequest?.controller.abort();
+    const request = { controller: new AbortController(), manual };
     activeRequest.current = request;
     setChecking(manual);
     try {
-      const next = await apiFetch<PurchaseStatus>("/api/v1/payment/consult", { accessToken, signal: request.signal });
-      if (activeRequest.current !== request || request.signal.aborted) return;
+      // apiFetch forwards AbortSignal to fetch, so aborting a replaced request cancels it.
+      const next = await apiFetch<PurchaseStatus>("/api/v1/payment/consult", {
+        accessToken,
+        signal: request.controller.signal
+      });
+      if (activeRequest.current !== request || request.controller.signal.aborted) return;
       setStatus(next);
       setError(null);
       setFailedQrUrl(failed => {
@@ -61,7 +66,7 @@ export default function VipPage() {
         return manual || !failed || failed !== nextQr ? null : failed;
       });
     } catch (err) {
-      if (activeRequest.current !== request || request.signal.aborted) return;
+      if (activeRequest.current !== request || request.controller.signal.aborted) return;
       if (err instanceof ApiError && err.status === 401) {
         setStatus(null);
         setError({ message: "登录状态已过期，请重新登录。", retryable: false });
@@ -69,7 +74,7 @@ export default function VipPage() {
         setError({ message: "购买状态暂时无法查询。", retryable: true });
       }
     } finally {
-      if (activeRequest.current === request && !request.signal.aborted) {
+      if (activeRequest.current === request) {
         activeRequest.current = null;
         setChecking(false);
       }
@@ -77,20 +82,21 @@ export default function VipPage() {
   }, [accessToken]);
 
   useEffect(() => {
+    setStatus(null);
+    setError(null);
+    setFailedQrUrl(null);
+    setChecking(false);
     if (user && accessToken) void refresh();
     return () => {
       const request = activeRequest.current;
       activeRequest.current = null;
-      request?.abort();
-      setChecking(false);
-      setStatus(null);
-      setError(null);
-      setFailedQrUrl(null);
+      request?.controller.abort();
     };
   }, [user?.id, accessToken, refresh]);
 
   useEffect(() => {
     if (!user || !accessToken) return;
+    // Focus and tab visibility both check immediately; the interval below is only a fallback.
     const recheck = () => { if (document.visibilityState === "visible") void refresh(); };
     window.addEventListener("focus", recheck);
     document.addEventListener("visibilitychange", recheck);
@@ -102,19 +108,10 @@ export default function VipPage() {
 
   useEffect(() => {
     if (!purchasing || !accessToken) return;
-    let timer: number | undefined;
-    const syncPolling = () => {
-      window.clearInterval(timer);
-      if (document.visibilityState === "visible") {
-        timer = window.setInterval(() => void refresh(), 5000);
-      }
-    };
-    syncPolling();
-    document.addEventListener("visibilitychange", syncPolling);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", syncPolling);
-    };
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 5000);
+    return () => window.clearInterval(timer);
   }, [purchasing, accessToken, refresh]);
 
   if (isLoading) return <main className={styles.page}>正在加载登录状态…</main>;
