@@ -11,6 +11,7 @@ test("limits each file and starts a fresh batch when a frontend file needs more 
   assert.match(batches[0].diff, /\[此文件 diff 已截断\]/);
   assert.deepEqual(batches[1].files, ["zhiguang_fe/src/pages/Home.tsx"]);
   assert.deepEqual(buildDiffBatches([]), []);
+  assert.equal(buildDiffBatches(files, { frontendBudget: 60_000 }).length, 1);
 });
 
 test("validates the review shape and preserves the most restrictive result", () => {
@@ -19,14 +20,16 @@ test("validates the review shape and preserves the most restrictive result", () 
   assert.equal(parseReview('{"verdict":"UNKNOWN","findings":[]}'), null);
   assert.equal(parseReview('{"verdict":"APPROVE"}'), null);
   assert.equal(parseReview('{"verdict":'), null);
+  assert.deepEqual(parseReview('```json\n{"verdict":"APPROVE","findings":[]}\n```'), approved);
   assert.equal(combineReviews([approved, changes]).verdict, "REQUEST_CHANGES");
   assert.throws(() => combineReviews([]), /没有可汇总/);
 });
 
 test("unknown severity cannot displace a high finding from the comment", () => {
   const high = { severity: "high", issue: "requires attention" };
-  const unknown = Array.from({ length: 12 }, () => ({}));
-  const result = prioritizeFindings([undefined, ...unknown, high]);
+  const unknown = Array.from({ length: 12 }, (_, index) => ({ file: `file-${index}`, issue: "unspecified severity" }));
+  const result = prioritizeFindings([undefined, ...unknown, high, { ...high, severity: "medium" }]);
   assert.equal(result.length, 12);
   assert.equal(result[0], high);
+  assert.equal(result.filter(item => item.issue === high.issue).length, 1);
 });

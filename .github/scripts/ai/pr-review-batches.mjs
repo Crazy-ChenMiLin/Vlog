@@ -1,10 +1,12 @@
 const DIFF_BATCH_SIZE = 24_000;
 const FRONTEND_DIFF_BATCH_SIZE = 12_000;
 const FILE_PATCH_SIZE = 8_000;
-const VERDICTS = ["APPROVE", "COMMENT", "REQUEST_CHANGES"];
+const VERDICT_PRIORITY = new Map([["APPROVE", 0], ["COMMENT", 1], ["REQUEST_CHANGES", 2]]);
 const SEVERITY_RANK = new Map([["high", 0], ["medium", 1], ["low", 2]]);
 
-export const buildDiffBatches = (files) => {
+export const buildDiffBatches = (files, options = {}) => {
+  const diffBudget = options.diffBudget ?? DIFF_BATCH_SIZE;
+  const frontendBudget = options.frontendBudget ?? FRONTEND_DIFF_BATCH_SIZE;
   const batches = [];
   for (const file of files) {
     const patch = file.patch ?? "";
@@ -13,7 +15,7 @@ export const buildDiffBatches = (files) => {
     const section = `${header}\n${excerpt || "[无文本 patch：二进制或过大文件]"}\n`;
     let batch = batches.at(-1);
     const frontend = file.filename.startsWith("zhiguang_fe/src/") || batch?.files.some(path => path.startsWith("zhiguang_fe/src/"));
-    const budget = frontend ? FRONTEND_DIFF_BATCH_SIZE : DIFF_BATCH_SIZE;
+    const budget = frontend ? frontendBudget : diffBudget;
     if (!batch || batch.diff.length + section.length > budget) {
       batch = { files: [], diff: "" };
       batches.push(batch);
@@ -25,18 +27,18 @@ export const buildDiffBatches = (files) => {
 };
 
 export const parseReview = (text) => {
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) return null;
+  const fenced = text.match(/^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i);
   try {
-    const result = JSON.parse(match[0]);
-    return VERDICTS.includes(result.verdict) && Array.isArray(result.findings) ? result : null;
+    const result = JSON.parse(fenced?.[1] ?? text);
+    return VERDICT_PRIORITY.has(result?.verdict) && Array.isArray(result.findings) ? result : null;
   } catch {
     return null;
   }
 };
 
 export const combineReviews = (reviews) => {
-  const verdict = VERDICTS.findLast(value => reviews.some(review => review.verdict === value));
+  const verdict = reviews.reduce((strictest, { verdict }) =>
+    (VERDICT_PRIORITY.get(verdict) ?? -1) > (VERDICT_PRIORITY.get(strictest) ?? -1) ? verdict : strictest, undefined);
   if (!verdict) throw new Error("没有可汇总的 AI 评审结论");
   return {
     verdict,
@@ -46,7 +48,14 @@ export const combineReviews = (reviews) => {
   };
 };
 
-export const prioritizeFindings = (findings) => findings
-  .filter(item => item && typeof item === "object")
-  .sort((a, b) => (SEVERITY_RANK.get(a.severity) ?? 2) - (SEVERITY_RANK.get(b.severity) ?? 2))
-  .slice(0, 12);
+export const prioritizeFindings = (findings) => {
+  const distinct = new Map();
+  const ordered = findings.filter(item => item && typeof item === "object")
+    .sort((a, b) => (SEVERITY_RANK.get(a.severity) ?? 2) - (SEVERITY_RANK.get(b.severity) ?? 2));
+  for (const item of ordered) {
+    const key = JSON.stringify([item.file, item.issue]);
+    if (!distinct.has(key)) distinct.set(key, item);
+    if (distinct.size === 12) break;
+  }
+  return [...distinct.values()];
+};

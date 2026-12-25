@@ -105,6 +105,11 @@ const REVIEW_CONCURRENCY = 3;
 const REVIEW_OUTPUT_TOKENS = 4096;
 const RETRY_OUTPUT_TOKENS = 8192;
 
+const readDiffBudget = (value) => {
+  const size = Number(value);
+  return Number.isInteger(size) && size >= 9_000 && size <= 60_000 ? size : undefined;
+};
+
 const reviewWithAi = async (aiConfig, prompt, outputTokens = REVIEW_OUTPUT_TOKENS) => {
   try {
     const response = await fetch(`${aiConfig.baseUrl}/chat/completions`, {
@@ -205,7 +210,10 @@ const buildComment = (review, checks) => {
 const main = async () => {
   console.log(`reviewing PR #${pr.number} ${pr.title}`);
   const files = await api(`/repos/${repo}/pulls/${pr.number}/files?per_page=100`);
-  if (!files.length) throw new Error("PR 没有可审查的变更文件");
+  if (!files.length) {
+    console.log("PR 没有可审查的变更文件");
+    return;
+  }
   const checksData = await api(`/repos/${repo}/commits/${pr.head.sha}/check-runs?per_page=100`);
   const checks = checksData.check_runs ?? [];
 
@@ -232,8 +240,15 @@ const main = async () => {
   ].join("\n");
 
   const aiConfig = await loadAiConfig();
-  if (!aiConfig) throw new Error("AI review configuration unavailable");
-  const batches = buildDiffBatches(files);
+  if (!aiConfig) {
+    console.warn("::warning::AI 审查配置不可用，评审未完成");
+    return;
+  }
+  // 代理会在长请求上返回 502。分批覆盖所有文件，并保留原有的单文件补丁上限。
+  const batches = buildDiffBatches(files, {
+    diffBudget: readDiffBudget(process.env.PR_REVIEW_DIFF_BATCH_CHARS),
+    frontendBudget: readDiffBudget(process.env.PR_REVIEW_FRONTEND_DIFF_BATCH_CHARS)
+  });
   const reviews = [];
   const failedBatches = [];
   for (let start = 0; start < batches.length; start += REVIEW_CONCURRENCY) {
@@ -258,7 +273,10 @@ const main = async () => {
       else failedBatches.push(batchLabel);
     }
   }
-  if (failedBatches.length) throw new Error(`${failedBatches.join("、")}失败，已完成 ${reviews.length}/${batches.length} 批评审`);
+  if (failedBatches.length) {
+    console.warn(`::warning::${failedBatches.join("、")}失败，已完成 ${reviews.length}/${batches.length} 批评审，未生成评论`);
+    return;
+  }
   const review = combineReviews(reviews);
 
   const body = buildComment(review, checks);
