@@ -67,21 +67,16 @@ export function ProjectContents({ detail, fileId, selectFile }: {
   </>;
 }
 
-// Keep names short in UTF-8, strip platform-invalid / directional characters, and avoid executable suffixes.
-export function artifactDownloadName(name: string) {
-  const cleaned = name.replace(/[<>:"/\\|?*\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "_")
-    .replace(/^[.\s]+|[.\s]+$/gu, "");
-  const safeExtension = cleaned.match(/\.(?:md|txt|json)$/i)?.[0];
-  const stem = (safeExtension ? cleaned.slice(0, -safeExtension.length) : cleaned).replace(/[.\s]+$/gu, "") || "artifact";
-  const reserved = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(stem);
-  return [...(reserved ? `_${stem}` : stem)].slice(0, 58).join("").replace(/[.\s]+$/gu, "") + (safeExtension ?? ".txt");
+// Project artifacts are plain text. Never use the display name as a download filename.
+export function artifactDownloadName(id: string) {
+  return /^[1-9][0-9]{0,19}$/.test(id) ? `task-${id}.txt` : "artifact.txt";
 }
 
 function downloadArtifact(file: AgentProjectFile) {
   const url = URL.createObjectURL(new Blob([file.content], { type: "text/plain;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = artifactDownloadName(file.name);
+  link.download = artifactDownloadName(file.id);
   document.body.append(link);
   try {
     link.click();

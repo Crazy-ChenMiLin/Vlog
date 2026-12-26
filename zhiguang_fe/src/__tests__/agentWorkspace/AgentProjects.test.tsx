@@ -120,7 +120,7 @@ describe("Agent 项目工作台", () => {
     const toUrl = vi.fn((_blob: Blob) => "blob:agent-artifact-test");
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
       expect(this.href).toBe("blob:agent-artifact-test");
-      expect(this.download).toBe(artifactDownloadName(first.name));
+      expect(this.download).toBe(`task-${first.id}.txt`);
     });
     Object.defineProperty(URL, "createObjectURL", { configurable: true, value: toUrl });
     Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
@@ -248,14 +248,11 @@ describe("Agent 项目工作台", () => {
     expect(screen.queryByRole("button", { name: "下载文件" })).not.toBeInTheDocument();
   });
 
-  it("bounds download names and keeps non-text and reserved extensions inert", () => {
-    expect(artifactDownloadName("../../a\u202e.exe")).not.toMatch(/[/\\\u202e]/);
-    expect(artifactDownloadName("attack.html")).toBe("attack.html.txt");
-    expect(artifactDownloadName("CON.txt")).toBe("_CON.txt");
-    expect(artifactDownloadName(".. ")).toBe("artifact.txt");
-    const bounded = artifactDownloadName(`${"🌲".repeat(200)}.md`);
-    expect(bounded).toMatch(/\.md$/);
-    expect(new TextEncoder().encode(bounded)).toHaveLength(58 * 4 + 3);
+  it("uses only a bounded numeric task id and a fixed text extension for downloads", () => {
+    expect(artifactDownloadName("90071992547409931234")).toBe("task-90071992547409931234.txt");
+    for (const invalid of ["../../a\u202e.exe", "CON.txt", "0", "123.md", "1".repeat(21)]) {
+      expect(artifactDownloadName(invalid)).toBe("artifact.txt");
+    }
   });
 });
 

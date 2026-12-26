@@ -30,7 +30,9 @@ test('auth, message schema and response are enforced', async t => {
   assert.equal((await request({ ...payload, messages: [{ role: 'system', content: 'no' }] })).status, 400);
   assert.equal((await request({ ...payload, conversationId: '../secrets' })).status, 400);
   assert.deepEqual(await (await request(payload)).json(), { content: 'world' });
-  assert.equal(calls, 1);
+  assert.deepEqual(await (await request({ ...payload, mode: 'conversation' })).json(), { content: 'world' });
+  assert.equal((await request({ ...payload, mode: 'unknown' })).status, 400);
+  assert.equal(calls, 2);
 });
 
 test('project tasks reject paths and history before dispatch', async t => {
