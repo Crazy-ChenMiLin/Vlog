@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { Link } from "react-router-dom";
 import AppLayout from "@/components/layout/AppLayout";
 import { ConversationPanel, WorkspaceReadError, WorkspaceTime } from "@/features/agentWorkspace/ConversationPanel";
 import { useAgentRead, useAgentWorkspaceSession } from "@/features/agentWorkspace/workspaceState";
@@ -108,7 +109,7 @@ export default function AdminAgentWorkspacePage() {
   return (
     <AppLayout variant="cardless">
       <main className={styles.page}>
-        <h1>Agent 会话</h1>
+        <div className={styles.actions}><Link to="/admin/agent-workspace">返回 Agent 项目</Link><h1>Agent 会话</h1></div>
         {session ? <AdminWorkspace key={session.key} accessToken={session.accessToken} /> : <p role="alert">登录状态不可用，请重新登录</p>}
       </main>
     </AppLayout>

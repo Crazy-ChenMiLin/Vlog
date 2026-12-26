@@ -33,6 +33,22 @@ test('auth, message schema and response are enforced', async t => {
   assert.equal(calls, 1);
 });
 
+test('project tasks reject paths and history before dispatch', async t => {
+  let calls = 0;
+  const request = await endpoint(t, async (input, mode) => {
+    calls++;
+    assert.equal(mode, 'project-text');
+    assert.deepEqual(input, [{ role: 'user', content: '整理清单' }]);
+    return '清单正文';
+  });
+  const task = { mode: 'project-text', ownerId, projectId: conversationId, instruction: '整理清单' };
+  assert.equal((await request({ ...task, path: '/workspace/other' })).status, 400);
+  assert.equal((await request({ ...task, messages })).status, 400);
+  assert.equal((await request({ ...task, projectId: '../other' })).status, 400);
+  assert.deepEqual(await (await request(task)).json(), { content: '清单正文' });
+  assert.equal(calls, 1);
+});
+
 test('bounded concurrency and redacted errors', async t => {
   let started, finish;
   const first = new Promise(r => { started = r });
