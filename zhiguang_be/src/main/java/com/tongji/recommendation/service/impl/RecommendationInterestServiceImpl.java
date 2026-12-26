@@ -12,6 +12,7 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -53,13 +54,23 @@ public class RecommendationInterestServiceImpl implements RecommendationInterest
     public Map<String, Integer> getFavoriteTagWeights(long userId) {
         try {
             long cutoff = Instant.now().minus(FAVORITE_LOOKBACK).toEpochMilli();
-            Set<String> indexedIds = redis.opsForZSet().reverseRangeByScore(FAVORITE_INDEX_KEY_PREFIX + userId,
-                    cutoff, Double.POSITIVE_INFINITY, 0, FAVORITE_INDEX_LIMIT);
-            if (indexedIds == null || indexedIds.isEmpty()) return Map.of();
-
-            // 事件只标记近期操作，收藏位图决定当前状态，避免乱序事件覆盖更新的收藏状态。
-            List<Long> favoriteIds = counterReadService.listFavedEntityIds("knowpost", List.copyOf(indexedIds), userId)
-                    .stream().map(Long::valueOf).toList();
+            List<Long> favoriteIds = new ArrayList<>();
+            int offset = 0;
+            while (favoriteIds.size() < FAVORITE_INDEX_LIMIT) {
+                Set<String> indexedIds = redis.opsForZSet().reverseRangeByScore(FAVORITE_INDEX_KEY_PREFIX + userId,
+                        cutoff, Double.POSITIVE_INFINITY, offset, FAVORITE_INDEX_LIMIT);
+                if (indexedIds == null || indexedIds.isEmpty()) break;
+                offset += indexedIds.size();
+                // 事件只标记近期操作，收藏位图决定当前状态；失效条目被过滤后继续往后补，避免有效标签被压缩。
+                List<Long> batchFavoriteIds = counterReadService
+                        .listFavedEntityIds("knowpost", List.copyOf(indexedIds), userId)
+                        .stream().map(Long::valueOf).toList();
+                for (Long id : batchFavoriteIds) {
+                    if (favoriteIds.size() >= FAVORITE_INDEX_LIMIT) break;
+                    favoriteIds.add(id);
+                }
+                if (indexedIds.size() < FAVORITE_INDEX_LIMIT) break;
+            }
             if (favoriteIds.isEmpty()) return Map.of();
             return RecommendationTagEvaluator.getTagWeights(knowPostFeedService.getPublicFeedTagsByIds(favoriteIds).values());
         } catch (DataAccessException e) {
