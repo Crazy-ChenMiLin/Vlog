@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
+import { setTimeout as wait } from "node:timers/promises";
 import { loadProductDesignContext } from "./product-design.mjs";
+import { buildDiffBatches, combineReviews, getAllChangedFiles, parseReview, prioritizeFindings } from "./pr-review-batches.mjs";
 
 const token = process.env.GITHUB_TOKEN;
 const repo = process.env.GITHUB_REPOSITORY;
@@ -99,33 +101,11 @@ const loadAiConfig = async () => {
   return null;
 };
 
-const parseJsonObject = (text) => {
-  if (!text) return null;
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) return null;
-  try {
-    return JSON.parse(match[0]);
-  } catch {
-    return null;
-  }
-};
+const REVIEW_CONCURRENCY = 3;
+const REVIEW_OUTPUT_TOKENS = 4096;
+const RETRY_OUTPUT_TOKENS = 8192;
 
-const buildDiff = (files) => {
-  let diff = "";
-  for (const file of files) {
-    if (diff.length > 60_000) {
-      diff += "\n...[diff 过长已截断]";
-      break;
-    }
-    const patch = (file.patch ?? "").slice(0, 8_000);
-    diff += `### ${file.filename} (${file.status}, +${file.additions}/-${file.deletions})\n`;
-    diff += patch ? `${patch}\n` : "[无文本 patch：二进制或过大文件]\n";
-  }
-  return diff;
-};
-
-const reviewWithAi = async (aiConfig, prompt) => {
-  if (!aiConfig) return null;
+const reviewWithAi = async (aiConfig, prompt, outputTokens = REVIEW_OUTPUT_TOKENS) => {
   try {
     const response = await fetch(`${aiConfig.baseUrl}/chat/completions`, {
       method: "POST",
@@ -136,7 +116,7 @@ const reviewWithAi = async (aiConfig, prompt) => {
       body: JSON.stringify({
         model: aiConfig.model,
         temperature: 0.1,
-        max_tokens: 8192,
+        max_tokens: outputTokens,
         messages: [
           {
             role: "system",
@@ -149,6 +129,7 @@ const reviewWithAi = async (aiConfig, prompt) => {
               "作为冗余文案 finding 提出（severity 用 low 或 medium），指出应保留的唯一一处；不要只提抽象偏好。" +
               "只输出一个 JSON 对象，字段：verdict（APPROVE/COMMENT/REQUEST_CHANGES）、summary（中文摘要）、" +
               "findings（数组，每项含 severity=high/medium/low、file、issue、suggestion）、test_coverage（中文说明）。" +
+              "优先给出最重要的发现，每批至多 6 条。文件清单是跨批上下文，请只评价本批展示的 diff。" +
               "不要输出 Markdown。"
           },
           { role: "user", content: prompt }
@@ -161,8 +142,17 @@ const reviewWithAi = async (aiConfig, prompt) => {
       return null;
     }
     const data = await response.json();
-    const content = data.choices?.[0]?.message?.content?.trim() ?? "";
-    return parseJsonObject(content) ?? { verdict: "COMMENT", summary: sanitize(content), findings: [], test_coverage: "" };
+    const choice = data.choices?.[0];
+    if (choice?.finish_reason === "length") {
+      console.warn(`AI review response exceeded ${outputTokens} output tokens`);
+      return { truncated: true };
+    }
+    const review = parseReview(choice?.message?.content?.trim() ?? "");
+    if (!review) {
+      console.warn("AI review returned an invalid verdict or findings list");
+      return null;
+    }
+    return review;
   } catch (error) {
     console.warn(`AI review failed: ${String(error?.message ?? error).slice(0, 200)}`);
     return null;
@@ -171,14 +161,14 @@ const reviewWithAi = async (aiConfig, prompt) => {
 
 const cell = (value) => sanitize(value, 800).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 
-const buildComment = (review, checks) => {
-  const verdict = ["APPROVE", "COMMENT", "REQUEST_CHANGES"].includes(review.verdict)
-    ? review.verdict
-    : "COMMENT";
-  const verdictLabel =
-    verdict === "APPROVE" ? "✅ 通过" : verdict === "REQUEST_CHANGES" ? "⚠️ 建议修改" : "💬 有建议";
+const buildComment = (review, checks, failedBatches) => {
+  const verdict = review.verdict;
+  const complete = verdict !== null && failedBatches.length === 0;
+  const verdictLabel = complete
+    ? (verdict === "APPROVE" ? "✅ 通过" : verdict === "REQUEST_CHANGES" ? "⚠️ 建议修改" : "💬 有建议")
+    : "⚠️ 评审未完成";
 
-  const findings = Array.isArray(review.findings) ? review.findings.slice(0, 12) : [];
+  const findings = prioritizeFindings(review.findings);
   const findingLines = findings.length
     ? [
         "| 严重度 | 文件 | 问题 | 建议 |",
@@ -188,17 +178,18 @@ const buildComment = (review, checks) => {
             `| ${cell(item.severity ?? "low")} | ${cell(item.file ?? "")} | ${cell(item.issue ?? "")} | ${cell(item.suggestion ?? "")} |`
         )
       ].join("\n")
-    : "未发现明确问题。";
+    : complete ? "未发现明确问题。" : "无可展示的审查发现。";
 
   const checkLine = checks.length
     ? checks.map((check) => `${check.name}: ${check.status}/${check.conclusion ?? "pending"}`).join("；")
     : "未获取到 check runs。";
 
   return [
-    `<!-- pr-ai-review:${pr.head.sha} -->`,
+    complete ? `<!-- pr-ai-review:${pr.head.sha} -->` : `<!-- pr-ai-review-incomplete:${pr.head.sha} -->`,
     "## 🤖 PR AI 审查",
     "",
     `**结论**：${verdictLabel}`,
+    complete ? "" : `未完成批次：${failedBatches.join("、")}。以下仅展示已完成批次的发现。`,
     `**摘要**：${sanitize(review.summary, 2000) || "AI 未给出摘要"}`,
     "",
     "### 发现",
@@ -210,28 +201,42 @@ const buildComment = (review, checks) => {
     "### CI 状态",
     checkLine,
     "",
-    "> 自动审查，不阻塞合并；请结合 CI 结果和人工判断。"
+    complete ? "> 自动审查，不阻塞合并；请结合 CI 结果和人工判断。" : "> 含未完成批次，须复审后再合并。"
   ].join("\n");
 };
 
 const main = async () => {
   console.log(`reviewing PR #${pr.number} ${pr.title}`);
-  const files = await api(`/repos/${repo}/pulls/${pr.number}/files?per_page=100`);
+  const { files, complete: fileListComplete } = await getAllChangedFiles(
+    (page, size) => api(`/repos/${repo}/pulls/${pr.number}/files?per_page=${size}&page=${page}`),
+    pr.changed_files
+  );
+  if (!fileListComplete) {
+    const current = await api(`/repos/${repo}/pulls/${pr.number}`);
+    if (current.head.sha !== pr.head.sha) return;
+    throw new Error("PR 文件清单不完整，已终止审查");
+  }
+  if (!files.length) {
+    console.log("PR 没有可审查的变更文件");
+    return;
+  }
   const checksData = await api(`/repos/${repo}/commits/${pr.head.sha}/check-runs?per_page=100`);
   const checks = checksData.check_runs ?? [];
 
   const testFiles = files.filter(
     (file) =>
       /(^|\/)(test|tests|__tests__)\//.test(file.filename) ||
-      /\.(spec|test)\.(ts|tsx|js|jsx)$/.test(file.filename)
+      /\.(spec|test)\.(ts|tsx|js|jsx|mjs|cjs)$/.test(file.filename)
   );
-  const designContext = loadProductDesignContext(files.map((file) => file.filename));
-  const prompt = [
+  const shownFiles = files.slice(0, 50).map(file => file.filename);
+  const shownTests = testFiles.slice(0, 30).map(file => file.filename);
+  const prefix = [
     `仓库：${repo}`,
     `PR #${pr.number}: ${pr.title}`,
     `作者：${pr.user?.login ?? "unknown"}`,
     `变更文件：${files.length} 个；测试文件：${testFiles.length} 个`,
-    `测试文件列表：${testFiles.map((file) => file.filename).join(", ") || "(无)"}`,
+    `变更文件列表：${shownFiles.join(", ")}${files.length > shownFiles.length ? `，另有 ${files.length - shownFiles.length} 个文件` : ""}`,
+    `测试文件列表：${shownTests.join(", ") || "(无)"}${testFiles.length > shownTests.length ? `，另有 ${testFiles.length - shownTests.length} 个测试文件` : ""}`,
     "",
     "CI checks：",
     checks.length
@@ -239,32 +244,62 @@ const main = async () => {
       : "- (none)",
     "",
     "PR 描述：",
-    (pr.body ?? "").slice(0, 4000) || "(空)",
-    "",
-    designContext ? `产品设计规范（前端改动必须遵守，规范优先于个人习惯）：\n${designContext}\n` : "",
-    designContext
-      ? "前端文案检查：页头副标题、hero/卡片标题与说明、按钮或链接是否换句话重复同一信息；若有，只保留信息量最大的一处并作为 finding 提出。\n"
-      : "",
-    "Diff：",
-    buildDiff(files)
+    (pr.body ?? "").slice(0, 4000) || "(空)"
   ].join("\n");
 
   const aiConfig = await loadAiConfig();
-  const review = await reviewWithAi(aiConfig, prompt);
-  if (!review) {
-    console.log("AI review unavailable; skip comment");
-    return;
+  // 代理会在长请求上返回 502。分批覆盖所有文件，并保留原有的单文件补丁上限。
+  const batches = aiConfig ? buildDiffBatches(files, {
+    diffBudget: process.env.PR_REVIEW_DIFF_BATCH_CHARS,
+    frontendBudget: process.env.PR_REVIEW_FRONTEND_DIFF_BATCH_CHARS
+  }) : [];
+  const reviews = [];
+  const failedBatches = [];
+  if (!aiConfig) failedBatches.push("AI 审查配置不可用");
+  for (let start = 0; start < batches.length; start += REVIEW_CONCURRENCY) {
+    const results = await Promise.all(batches.slice(start, start + REVIEW_CONCURRENCY).map(async (batch, index) => {
+      const batchLabel = `审查批次 ${start + index + 1}/${batches.length}`;
+      const designContext = loadProductDesignContext(batch.files);
+      const designPrompt = designContext
+        ? `产品设计规范（前端改动必须遵守，规范优先于个人习惯）：\n${designContext}\n前端文案检查：页头副标题、hero/卡片标题与说明、按钮或链接之间是否换句话重复同一信息。`
+        : "";
+      const prompt = [prefix, batchLabel, designPrompt, "Diff：", batch.diff].filter(Boolean).join("\n\n");
+      console.log(`${batchLabel}: ${prompt.length} 字符`);
+      let review = await reviewWithAi(aiConfig, prompt);
+      if (!review?.verdict) {
+        console.warn(`${batchLabel}未返回有效评审结果，重试一次`);
+        await wait(2000);
+        review = await reviewWithAi(aiConfig, prompt, review?.truncated ? RETRY_OUTPUT_TOKENS : REVIEW_OUTPUT_TOKENS);
+      }
+      return { batchLabel, review: review?.verdict ? review : null };
+    }));
+    for (const { batchLabel, review } of results) {
+      if (review) reviews.push(review);
+      else failedBatches.push(batchLabel);
+    }
   }
-
-  const body = buildComment(review, checks);
+  const review = combineReviews(reviews);
+  if (review.verdict === null && failedBatches.length === 0) failedBatches.push("缺少有效评审结论");
+  if (failedBatches.length) {
+    console.warn(`::warning::${failedBatches.join("、")}失败，已完成 ${reviews.length}/${batches.length} 批评审`);
+  }
+  const body = buildComment(review, checks, failedBatches);
   if (process.env.PR_REVIEW_DRY_RUN === "1") {
     console.log(body);
     return;
   }
 
+  const current = await api(`/repos/${repo}/pulls/${pr.number}`);
+  if (current.head.sha !== pr.head.sha) return;
   const comments = await api(`/repos/${repo}/issues/${pr.number}/comments?per_page=100`);
   const marker = `<!-- pr-ai-review:${pr.head.sha} -->`;
-  const existing = (comments ?? []).find((comment) => typeof comment.body === "string" && comment.body.includes(marker));
+  const incompleteMarker = `<!-- pr-ai-review-incomplete:${pr.head.sha} -->`;
+  const completed = comments.find(comment => comment.body?.includes(marker));
+  if (completed && failedBatches.length) {
+    console.warn(`::warning::本次复审未完成（${failedBatches.join("、")}），保留同一提交已有的完整评审评论`);
+    return;
+  }
+  const existing = completed ?? comments.find(comment => comment.body?.includes(incompleteMarker));
 
   if (existing) {
     await api(`/repos/${repo}/issues/comments/${existing.id}`, {
