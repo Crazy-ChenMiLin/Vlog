@@ -18,7 +18,7 @@ public final class RecommendationConstant {
     public static final double TAG_MATCH_WEIGHT = 2;
     public static final int TAG_MATCH_WEIGHT_LIMIT = 3;
     public static final String CURSOR_PATTERN =
-            "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[1-9][0-9]{0,2}$";
+            "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[1-9][0-9]{0,5}$";
 
     private RecommendationConstant() {}
 }
