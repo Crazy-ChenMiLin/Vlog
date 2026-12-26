@@ -43,6 +43,9 @@ export async function runDsh({ messages, cli, apiKey, model, baseUrl, timeoutMs 
         else reject(new Error('DSH run failed'));
       });
       child.stdout.setEncoding('utf8');
+      // Bound both each frame and the full run. Stderr is discarded at spawn;
+      // it is neither buffered by this process nor returned to the caller.
+      const maxFrameBytes = 256 * 1024;
       child.stdout.on('data', (chunk) => {
         if (failed) return;
         total += Buffer.byteLength(chunk);
@@ -50,6 +53,7 @@ export async function runDsh({ messages, cli, apiKey, model, baseUrl, timeoutMs 
         buffer += chunk;
         for (let end; (end = buffer.indexOf('\n')) !== -1;) {
           const line = buffer.slice(0, end); buffer = buffer.slice(end + 1);
+          if (Buffer.byteLength(line) > maxFrameBytes) return abort();
           if (!line.trim()) continue;
           try {
             const frame = JSON.parse(line);
@@ -84,6 +88,7 @@ export async function runDsh({ messages, cli, apiKey, model, baseUrl, timeoutMs 
             else return abort();
           } catch { return abort(); }
         }
+        if (Buffer.byteLength(buffer) > maxFrameBytes) return abort();
       });
       send(1, 'initialize', { cwd: work, provider: 'deepseek-official', model, maxTokens: 2048 });
     });

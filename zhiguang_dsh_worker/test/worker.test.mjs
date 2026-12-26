@@ -71,6 +71,15 @@ test('runner only accepts completed tool-less turns and removes private workspac
   assert.deepEqual(await readdir(dir), ['fixture.mjs']);
 });
 
+test('runner rejects oversized complete and unterminated frames before parsing', async t => {
+  for (const suffix of ['', '\n']) {
+    const { dir, cli } = await fixture(t, []);
+    await writeFile(cli, `process.stdout.write(' '.repeat(300 * 1024) + ${JSON.stringify(suffix)});`);
+    await assert.rejects(runDsh({ messages, cli, apiKey: 'not-a-real-key', model: 'mock', tempRoot: dir, timeoutMs: 4000 }), /DSH run failed/);
+    assert.deepEqual(await readdir(dir), ['fixture.mjs']);
+  }
+});
+
 test('runner rejects tool advertisement and incomplete turns', async t => {
   for (const [tools, terminal] of [[[{ name: 'shell' }], 'completed'], [[], 'cancelled']]) {
     const { dir, cli } = await fixture(t, tools, terminal);
