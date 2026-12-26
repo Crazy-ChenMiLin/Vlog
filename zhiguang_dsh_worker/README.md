@@ -8,6 +8,7 @@
 
 ## 部署边界
 
+- `docker build --platform linux/amd64 -t zhiguang-dsh-worker:<revision> .` 使用固定 Node 基础镜像和仓库锁文件；构建不执行 npm 依赖生命周期脚本。镜像已指定非 root UID。运行使用只读根文件系统与 `/tmp` 可写 tmpfs（`noexec,nosuid,nodev`）；运行器从镜像直接加载原生模块，不复制到临时目录执行。
 - 独立非 root Linux 服务或容器。禁止挂载宿主机工作区、管理 DSH_HOME、Docker socket、SSH 目录或个人文档；仅向受控模型地址放行必要出站网络。只读根文件系统，独立可写临时目录，配置资源限制。临时目录与关闭工具是补充措施，不能把 Node 子进程当 OS 沙箱。
 - `BIND_HOST` 缺省 `127.0.0.1`，`PORT` 缺省 `18740`。后端若跨主机调用，要使用受控私网及 TLS；不要公开 Worker 监听或暴露 DSH 管理页面。
 - 由部署的密钥管理注入 `AGENT_WORKSPACE_WORKER_TOKEN`（随机、至少 32 个可见 ASCII 字符）和 `DEEPSEEK_API_KEY`。令牌只供知光后端使用。可选 `DSH_MODEL` 和 HTTPS `DEEPSEEK_BASE_URL`，仅允许管理端设置。

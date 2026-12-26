@@ -24,6 +24,8 @@ export async function runDsh({ messages, mode = 'conversation', cli, apiKey, mod
     return await new Promise((resolve, reject) => {
       const env = { HOME: home, USERPROFILE: home, DSH_HOME: home, XDG_CONFIG_HOME: home,
         XDG_DATA_HOME: home, TMP: dir, TEMP: dir, TMPDIR: dir, DEEPSEEK_API_KEY: apiKey,
+        // Linux staging uses a noexec tmpfs; load pinned native addons from the image instead.
+        ...(process.platform === 'linux' ? { NARB_DISABLE_NATIVE_CACHE: '1' } : {}),
         ZG_DSH_MODE: mode === 'project-text' ? 'project-text' : 'conversation' };
       if (baseUrl) env.DEEPSEEK_BASE_URL = baseUrl;
       if (process.platform === 'win32' && process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
