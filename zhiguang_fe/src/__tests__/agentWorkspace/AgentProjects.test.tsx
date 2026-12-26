@@ -251,7 +251,7 @@ describe("Agent 项目工作台", () => {
   it("uses only a bounded numeric task id and a fixed text extension for downloads", () => {
     expect(artifactDownloadName("9223372036854775807")).toBe("task-9223372036854775807.txt");
     expect(artifactDownloadName("9007199254740993")).toBe("task-9007199254740993.txt");
-    for (const invalid of ["../../a\u202e.exe", "CON.txt", "0", "01", "123.md", "9223372036854775808", "1".repeat(20)]) {
+    for (const invalid of ["../../a\u202e.exe", "CON.txt", "0", "01", "123.md", "9223372036854775808", "1".repeat(20), 123, null, undefined]) {
       expect(artifactDownloadName(invalid)).toBeNull();
     }
   });

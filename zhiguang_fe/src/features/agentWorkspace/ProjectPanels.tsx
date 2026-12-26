@@ -69,8 +69,9 @@ export function ProjectContents({ detail, fileId, selectFile }: {
 
 // IDs come from positive Java long task IDs. Compare decimal strings without Number conversion.
 const MAX_TASK_ID = "9223372036854775807";
-export function artifactDownloadName(id: string) {
-  if (!/^[1-9][0-9]{0,18}$/.test(id) || (id.length === MAX_TASK_ID.length && id > MAX_TASK_ID)) return null;
+export function artifactDownloadName(id: unknown) {
+  if (typeof id !== "string" || !/^[1-9][0-9]{0,18}$/.test(id)) return null;
+  if (id.length === MAX_TASK_ID.length && id > MAX_TASK_ID) return null;
   return `task-${id}.txt`;
 }
 
