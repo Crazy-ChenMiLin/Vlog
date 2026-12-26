@@ -74,7 +74,8 @@ public class RecommendationServiceImpl implements RecommendationService {
 
         List<FeedItemResponse> items = new ArrayList<>(pageSize + 1);
         for (int start = offset; start < orderedIds.size();) {
-            int end = Math.min(start + pageSize + 1 - items.size(), orderedIds.size());
+            // 至少推进 1 个候选；size 计算在理论上不会 <=0（否则上一轮已返回），这里显式兜底，避免全被过滤时原地循环。
+            int end = Math.min(start + Math.max(1, pageSize + 1 - items.size()), orderedIds.size());
             List<Long> batch = orderedIds.subList(start, end);
             items.addAll(knowPostFeedService.listPublicFeedItemsByIds(batch, priceType, userId));
             if (items.size() > pageSize) {
