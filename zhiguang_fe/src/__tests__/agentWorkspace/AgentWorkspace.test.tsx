@@ -220,9 +220,9 @@ describe("Agent 工作台", () => {
     fireEvent.change(screen.getByRole("textbox", { name: /用户 ID/ }), { target: { value: ownerId } });
     fireEvent.click(screen.getByRole("button", { name: "查询" }));
     expect(screen.queryByText("read only")).not.toBeInTheDocument();
-    await screen.findByRole("button", { name: "Alpha" });
+    await screen.findByRole("button", { name: "查看 Alpha" });
     fireEvent.click(screen.getByRole("button", { name: "下一页" }));
-    expect(await screen.findByText("没有匹配的会话")).toBeInTheDocument();
+    expect(await screen.findByText(/没有符合条件的会话/)).toBeInTheDocument();
     expect(fetcher.mock.calls.map(call => call[0])).toEqual([
       `${admin}?page=1&size=20`, `${admin}/${alpha.id}`,
       `${admin}?page=1&size=20&ownerId=${ownerId}`, `${admin}?page=2&size=20&ownerId=${ownerId}`
