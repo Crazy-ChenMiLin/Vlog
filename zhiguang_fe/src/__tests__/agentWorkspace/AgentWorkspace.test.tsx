@@ -220,7 +220,7 @@ describe("Agent 工作台", () => {
     fireEvent.change(screen.getByRole("textbox", { name: /用户 ID/ }), { target: { value: ownerId } });
     fireEvent.click(screen.getByRole("button", { name: "查询" }));
     expect(screen.queryByText("read only")).not.toBeInTheDocument();
-    await screen.findByRole("button", { name: "查看 Alpha" });
+    await screen.findByRole("button", { name: "查看详情 Alpha" });
     fireEvent.click(screen.getByRole("button", { name: "下一页" }));
     expect(await screen.findByText(/没有符合条件的会话/)).toBeInTheDocument();
     expect(fetcher.mock.calls.map(call => call[0])).toEqual([
@@ -228,5 +228,18 @@ describe("Agent 工作台", () => {
       `${admin}?page=1&size=20&ownerId=${ownerId}`, `${admin}?page=2&size=20&ownerId=${ownerId}`
     ]);
     expect(screen.getByRole("combobox", { name: "每页条数" })).toBeInTheDocument();
+  });
+
+  it("renders the valid server page without retrying a stale requested page", async () => {
+    auth.user = { id: 1, nickname: "Admin", role: "ADMIN" };
+    const fetcher = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(json({ items: [{ ...alpha, ownerId: "101" }], total: 21, page: 1, size: 20 }))
+      .mockResolvedValueOnce(json({ items: [{ ...alpha, ownerId: "101" }], total: 1, page: 1, size: 20 }));
+    render(page("/admin/agent-workspace"));
+    await screen.findByRole("table", { name: "Agent 会话列表" });
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    expect(await screen.findByText("1 / 1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "下一页" })).toBeDisabled();
+    expect(fetcher.mock.calls.map(call => call[0])).toEqual([`${admin}?page=1&size=20`, `${admin}?page=2&size=20`]);
   });
 });

@@ -58,12 +58,14 @@ function AdminWorkspace({ accessToken }: { accessToken: string }) {
                   <tbody>
                     {list.state.data.items.map(item => (
                       <tr key={item.id}>
-                        <td><strong title={item.title}>{item.title}</strong></td>
+                        <td><button className={styles.titleButton} type="button" title={item.title}
+                          aria-expanded={selectedId === item.id}
+                          onClick={() => setSelectedId(item.id)}>{item.title}</button></td>
                         <td>{item.ownerId}</td>
                         <td><WorkspaceTime iso={item.updatedAt} /></td>
                         <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                           <button className={styles.titleButton} type="button" aria-expanded={selectedId === item.id}
-                            aria-label={`${selectedId === item.id ? "收起" : "查看"} ${item.title}`}
+                            aria-label={`${selectedId === item.id ? "收起" : "查看详情"} ${item.title}`}
                             onClick={() => setSelectedId(current => current === item.id ? undefined : item.id)}>
                             {selectedId === item.id ? "收起" : "查看详情"}
                           </button>
