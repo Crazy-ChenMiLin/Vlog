@@ -7,6 +7,7 @@ import type {
   ConfirmContentRequest,
   UpdateKnowPostRequest,
   FeedResponse,
+  RecommendedFeedResponse,
   KnowpostDetailResponse,
   LikeActionResponse,
   FavActionResponse,
@@ -63,7 +64,7 @@ export const knowpostService = {
   ,
 
   // 获取首页 Feed 列表（公开内容，支持按公开/付费筛选）
-  feed: (page = 1, size = 20, priceType: FeedPriceType = "all") => {
+  feed: (page = 1, size = 20, priceType: FeedPriceType = "all", signal?: AbortSignal) => {
     const usp = new URLSearchParams({
       page: String(page),
       size: String(size)
@@ -71,9 +72,15 @@ export const knowpostService = {
     if (priceType !== "all") {
       usp.set("priceType", priceType);
     }
-    return apiFetch<FeedResponse>(`${KNOWPOST_PREFIX}/feed?${usp.toString()}`);
+    return apiFetch<FeedResponse>(`${KNOWPOST_PREFIX}/feed?${usp.toString()}`, { signal });
   }
   ,
+
+  recommendedFeed: (size: number, priceType: FeedPriceType, cursor?: string, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ size: String(size), priceType });
+    if (cursor) params.set("cursor", cursor);
+    return apiFetch<RecommendedFeedResponse>(`${KNOWPOST_PREFIX}/feed/recommended?${params}`, { signal });
+  },
 
   // 获取我的知文（需鉴权）
   mine: (page = 1, size = 20, accessToken: string) =>

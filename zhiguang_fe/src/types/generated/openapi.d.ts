@@ -1172,6 +1172,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/knowposts/feed/recommended": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询推荐知文流
+         * @description 需登录；结合关注关系、收藏标签、热度和发布时间排序，游标仅适用于同一账号和筛选条件。
+         */
+        get: operations["getRecommendedFeed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/knowposts/detail/{id}": {
         parameters: {
             query?: never;
@@ -2117,6 +2137,11 @@ export interface components {
             /** Format: int32 */
             size?: number;
             hasMore?: boolean;
+        };
+        RecommendedFeedResponse: {
+            items?: components["schemas"]["FeedItemResponse"][];
+            /** @description 下一页游标，列表结束时为空 */
+            nextCursor?: string | null;
         };
         KnowPostDetailResponse: {
             id?: string;
@@ -3703,6 +3728,37 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["FeedPageResponse"];
                 };
+            };
+        };
+    };
+    getRecommendedFeed: {
+        parameters: {
+            query?: {
+                size?: number;
+                priceType?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 推荐知文页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RecommendedFeedResponse"];
+                };
+            };
+            /** @description 游标已失效，请从第一页重新加载 */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -9,6 +9,7 @@ import com.tongji.common.exception.BusinessException;
 import com.tongji.common.exception.ErrorCode;
 import com.tongji.knowpost.id.SnowflakeIdGenerator;
 import com.tongji.knowpost.mapper.KnowPostMapper;
+import com.tongji.knowpost.constant.KnowPostFeedConstant;
 import com.tongji.knowpost.pojo.entity.KnowPost;
 import com.tongji.knowpost.pojo.dto.KnowPostDetailRow;
 import com.tongji.knowpost.pojo.response.FeedPageResponse;
@@ -726,7 +727,7 @@ public class KnowPostServiceImpl implements KnowPostService {
                         continue;
                     }
                     feedPublicCache.invalidate(localPageKey);
-                    redis.delete(localPageKey);
+                    redis.delete(List.of(localPageKey, localPageKey + KnowPostFeedConstant.PUBLIC_FRAGMENT_SUFFIX));
                     redis.opsForSet().remove(indexKey, localPageKey);
                 }
             } catch (Exception e) {
