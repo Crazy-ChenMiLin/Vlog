@@ -46,7 +46,8 @@ public interface WorkspaceConversationMapper {
             """)
     List<WorkspaceMessage> listMessages(@Param("id") String id, @Param("ownerId") long ownerId);
 
-    // Probe for the threshold row via idx_aw_message_order; no message bodies or aggregate sort.
+    // The migration defines AUTO_INCREMENT id and idx_aw_message_order (conversation_id, id).
+    // Both probes use that same message order; only the recent window fetches content.
     @Select("SELECT EXISTS (SELECT 1 FROM agent_workspace_message m "
             + "JOIN agent_workspace_conversation c ON c.id = m.conversation_id "
             + "WHERE c.id = #{id} AND c.owner_id = #{ownerId} ORDER BY m.id LIMIT 1 OFFSET #{offset})")

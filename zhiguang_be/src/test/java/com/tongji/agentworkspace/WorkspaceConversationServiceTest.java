@@ -58,9 +58,10 @@ class WorkspaceConversationServiceTest {
         when(mapper.claimRun(eq(ID), eq(OWNER), anyString(), anyLong())).thenReturn(1);
         when(mapper.finishRun(eq(ID), eq(OWNER), anyString())).thenReturn(1);
         var prior = new WorkspaceMessage(1L, "user", "prior", 100);
-        when(mapper.listRecentMessages(ID, OWNER, 40)).thenReturn(List.of(prior));
-        when(mapper.listMessages(ID, OWNER)).thenReturn(List.of(prior,
-                new WorkspaceMessage(2L, "user", "question", 123), new WorkspaceMessage(3L, "assistant", "answer", 123)));
+        var priorReply = new WorkspaceMessage(2L, "assistant", "earlier answer", 100);
+        when(mapper.listRecentMessages(ID, OWNER, 40)).thenReturn(List.of(priorReply, prior));
+        when(mapper.listMessages(ID, OWNER)).thenReturn(List.of(prior, priorReply,
+                new WorkspaceMessage(3L, "user", "question", 123), new WorkspaceMessage(4L, "assistant", "answer", 123)));
         when(worker.run(any())).thenAnswer(invocation -> {
             verify(transactions).commit(any());
             return new RunResponse("answer");
@@ -68,12 +69,13 @@ class WorkspaceConversationServiceTest {
 
         var result = service.addMessage(OWNER, ID, "question");
         assertThat(result.running()).isFalse();
-        assertThat(result.messages()).extracting(item -> item.content()).containsExactly("prior", "question", "answer");
+        assertThat(result.messages()).extracting(item -> item.content()).containsExactly("prior", "earlier answer", "question", "answer");
         var token = ArgumentCaptor.forClass(String.class);
         var order = inOrder(mapper, worker);
         order.verify(mapper).claimRun(eq(ID), eq(OWNER), token.capture(), anyLong());
         order.verify(worker).run(new RunRequest("101", ID,
-                List.of(new RunMessage("user", "prior"), new RunMessage("user", "question"))));
+                List.of(new RunMessage("user", "prior"), new RunMessage("assistant", "earlier answer"),
+                         new RunMessage("user", "question"))));
         order.verify(mapper).finishRun(ID, OWNER, token.getValue());
         order.verify(mapper).insertTurn(ID, "question", "answer", 123);
         verify(mapper, never()).releaseRun(anyString(), anyLong(), anyString());
@@ -140,6 +142,14 @@ class WorkspaceConversationServiceTest {
         assertThat(stalePage.page()).isEqualTo(2);
         assertThat(stalePage.items()).extracting(item -> item.ownerId()).containsExactly("101");
         verify(admin, times(3)).requireAdmin(303L);
+    }
+
+    @Test
+    void rejectsInvalidAdminPagingBeforeQuerying() {
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.listForAdmin(303L, null, 1, 0));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.listForAdmin(303L, null, 0, 20));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.listForAdmin(303L, null, 1, 101));
+        verify(mapper, never()).countForAdmin(any());
     }
 
     private static void assertStatus(HttpStatus status, Runnable call) {

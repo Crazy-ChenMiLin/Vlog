@@ -213,7 +213,7 @@ describe("Agent 工作台", () => {
     });
     render(page("/admin/agent-workspace"));
     expect(screen.getByRole("link", { name: "Agent 会话" })).toHaveAttribute("href", "/admin/agent-workspace");
-    await select("Alpha");
+    fireEvent.click(await screen.findByRole("button", { name: "Alpha", exact: true }));
     expect(await screen.findByText("read only")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "会话详情" })).queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "发送" })).not.toBeInTheDocument();

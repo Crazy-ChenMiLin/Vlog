@@ -125,6 +125,9 @@ public class WorkspaceConversationServiceImpl implements WorkspaceConversationSe
     @Override
     public AdminConversationPageResponse listForAdmin(long actorId, Long ownerId, int page, int size) {
         adminAccess.requireAdmin(actorId);
+        if (page < 1 || size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "分页参数无效");
+        }
         AdminConversationPageResponse result = read.execute(status -> {
             long total = mapper.countForAdmin(ownerId);
             long lastPage = total == 0 ? 1 : (total - 1) / size + 1;
