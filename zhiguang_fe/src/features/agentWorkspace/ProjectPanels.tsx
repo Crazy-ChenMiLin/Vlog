@@ -67,16 +67,18 @@ export function ProjectContents({ detail, fileId, selectFile }: {
   </>;
 }
 
-// Project artifacts are plain text. Never use the display name as a download filename.
+// IDs come from positive Java long task IDs. Compare decimal strings without Number conversion.
+const MAX_TASK_ID = "9223372036854775807";
 export function artifactDownloadName(id: string) {
-  return /^[1-9][0-9]{0,19}$/.test(id) ? `task-${id}.txt` : "artifact.txt";
+  if (!/^[1-9][0-9]{0,18}$/.test(id) || (id.length === MAX_TASK_ID.length && id > MAX_TASK_ID)) return null;
+  return `task-${id}.txt`;
 }
 
-function downloadArtifact(file: AgentProjectFile) {
+function downloadArtifact(file: AgentProjectFile, filename: string) {
   const url = URL.createObjectURL(new Blob([file.content], { type: "text/plain;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = artifactDownloadName(file.id);
+  link.download = filename;
   document.body.append(link);
   try {
     link.click();
@@ -96,10 +98,12 @@ function FilePreviewContent({ projectId, fileId, accessToken, admin }: {
   if (file.state.status === "loading") return <p className={styles.previewState} role="status">文件加载中…</p>;
   if (file.state.status === "error") return <div className={styles.previewState}><WorkspaceReadError message={file.state.message} retry={file.retry} /></div>;
   const artifact = file.state.data;
+  const filename = artifactDownloadName(artifact.id);
   return <>
     <div className={styles.previewToolbar}>
       <strong>{displayFileName(artifact.name)}</strong>
-      <button type="button" onClick={() => downloadArtifact(artifact)}>下载文件</button>
+      {filename ? <button type="button" onClick={() => downloadArtifact(artifact, filename)}>下载文件</button>
+        : <span role="status">文件编号无效，无法下载</span>}
     </div>
     {artifact.content.length > 0 ? <pre className={styles.previewText}>{artifact.content}</pre> : <p className={styles.previewState}>空文件</p>}
   </>;
