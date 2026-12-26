@@ -64,7 +64,9 @@ const navGroups: NavGroup[] = [
     items: [
       { to: "/profile", label: "我的账户", Icon: ProfileIcon },
       { to: "/messages", label: "我的消息", Icon: ChatBubbleIcon },
-      { to: "/admin/products", label: "商品管理", Icon: ProposalIcon, adminOnly: true }
+      { to: "/my-agent", label: "我的 Agent", Icon: SparkIcon },
+      { to: "/admin/products", label: "商品管理", Icon: ProposalIcon, adminOnly: true },
+      { to: "/admin/agent-workspace", label: "Agent 会话", Icon: ChatBubbleIcon, adminOnly: true }
     ]
   }
 ];
