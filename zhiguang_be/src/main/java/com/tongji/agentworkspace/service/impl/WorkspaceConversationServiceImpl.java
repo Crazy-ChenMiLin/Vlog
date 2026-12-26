@@ -80,14 +80,13 @@ public class WorkspaceConversationServiceImpl implements WorkspaceConversationSe
                 requireOwned(ownerId, id);
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "该会话正在处理上一条消息");
             }
-            var history = mapper.listMessages(owned.id(), owned.ownerId());
-            if (history.size() >= MAX_TURNS * 2) {
+            if (mapper.countMessagesUpTo(owned.id(), owned.ownerId(), MAX_TURNS * 2) >= MAX_TURNS * 2) {
                 // Rolling back also clears this request's lease claim.
                 throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "会话已达消息上限，请新建会话");
             }
-            var recent = history.subList(Math.max(0, history.size() - MAX_WORKER_HISTORY_TURNS * 2), history.size());
+            var recent = mapper.listRecentMessages(owned.id(), owned.ownerId(), MAX_WORKER_HISTORY_TURNS * 2);
             List<RunMessage> messages = new ArrayList<>(recent.size() + 1);
-            recent.forEach(message -> messages.add(new RunMessage(message.role(), message.content())));
+            recent.reversed().forEach(message -> messages.add(new RunMessage(message.role(), message.content())));
             messages.add(new RunMessage("user", content));
             return new RunRequest(Long.toString(owned.ownerId()), owned.id(), List.copyOf(messages));
         });
@@ -141,16 +140,17 @@ public class WorkspaceConversationServiceImpl implements WorkspaceConversationSe
     @Override
     public ConversationDetailResponse getForAdmin(long actorId, String id) {
         adminAccess.requireAdmin(actorId);
-        return read.execute(status -> {
+        record AuditedDetail(long ownerId, ConversationDetailResponse detail) {}
+        AuditedDetail result = read.execute(status -> {
             var conversation = mapper.getByIdForAdmin(id);
             if (conversation == null) {
                 throw notFound();
             }
-            var detail = toDetail(conversation);
-            log.info("agent_workspace_admin_detail actor_id={} owner_id={} conversation_id={}", actorId,
-                    conversation.ownerId(), conversation.id());
-            return detail;
+            return new AuditedDetail(conversation.ownerId(), toDetail(conversation));
         });
+        log.info("agent_workspace_admin_detail actor_id={} owner_id={} conversation_id={}", actorId,
+                result.ownerId(), result.detail().id());
+        return result.detail();
     }
 
     private WorkspaceConversation requireOwned(long ownerId, String id) {

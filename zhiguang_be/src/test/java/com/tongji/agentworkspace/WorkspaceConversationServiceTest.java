@@ -58,7 +58,8 @@ class WorkspaceConversationServiceTest {
         when(mapper.claimRun(eq(ID), eq(OWNER), anyString(), anyLong())).thenReturn(1);
         when(mapper.finishRun(eq(ID), eq(OWNER), anyString())).thenReturn(1);
         var prior = new WorkspaceMessage(1L, "user", "prior", 100);
-        when(mapper.listMessages(ID, OWNER)).thenReturn(List.of(prior), List.of(prior,
+        when(mapper.listRecentMessages(ID, OWNER, 40)).thenReturn(List.of(prior));
+        when(mapper.listMessages(ID, OWNER)).thenReturn(List.of(prior,
                 new WorkspaceMessage(2L, "user", "question", 123), new WorkspaceMessage(3L, "assistant", "answer", 123)));
         when(worker.run(any())).thenAnswer(invocation -> {
             verify(transactions).commit(any());

@@ -46,6 +46,17 @@ public interface WorkspaceConversationMapper {
             """)
     List<WorkspaceMessage> listMessages(@Param("id") String id, @Param("ownerId") long ownerId);
 
+    @Select("SELECT COUNT(*) FROM (SELECT m.id FROM agent_workspace_message m "
+            + "JOIN agent_workspace_conversation c ON c.id = m.conversation_id "
+            + "WHERE c.id = #{id} AND c.owner_id = #{ownerId} ORDER BY m.id LIMIT #{limit}) bounded")
+    int countMessagesUpTo(@Param("id") String id, @Param("ownerId") long ownerId, @Param("limit") int limit);
+
+    @Select("SELECT m.id, m.role, m.content, m.created_at_ms FROM agent_workspace_message m "
+            + "JOIN agent_workspace_conversation c ON c.id = m.conversation_id "
+            + "WHERE c.id = #{id} AND c.owner_id = #{ownerId} ORDER BY m.id DESC LIMIT #{limit}")
+    List<WorkspaceMessage> listRecentMessages(@Param("id") String id, @Param("ownerId") long ownerId,
+                                              @Param("limit") int limit);
+
     @Update("UPDATE agent_workspace_conversation SET run_token = #{token}, run_expires_at_ms = " + NOW_MS
             + " + #{leaseMs} WHERE id = #{id} AND owner_id = #{ownerId} "
             + "AND (run_expires_at_ms IS NULL OR run_expires_at_ms <= " + NOW_MS + ")")
