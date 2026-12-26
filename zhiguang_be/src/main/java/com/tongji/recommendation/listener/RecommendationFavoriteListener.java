@@ -24,7 +24,13 @@ public class RecommendationFavoriteListener {
             return;
         }
         if (postId > 0 && Long.toString(postId).equals(event.getEntityId())) {
-            interestService.recordFavoriteChange(event.getUserId(), postId);
+            try {
+                interestService.recordFavoriteChange(event.getUserId(), postId);
+            } catch (RuntimeException e) {
+                // 兴趣索引失败不能反向阻断收藏/计数器主流程。
+                org.slf4j.LoggerFactory.getLogger(RecommendationFavoriteListener.class)
+                        .warn("推荐收藏事件处理失败，userId={}，postId={}", event.getUserId(), postId, e);
+            }
         }
     }
 }
