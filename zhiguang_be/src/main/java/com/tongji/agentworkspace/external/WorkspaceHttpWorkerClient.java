@@ -46,10 +46,33 @@ public class WorkspaceHttpWorkerClient implements WorkspaceWorkerClient {
 
     @Override
     public RunResponse run(RunRequest request) {
+        return execute(() -> encodeBoundedRequest(request));
+    }
+
+    @Override
+    public RunResponse runProjectText(ProjectTextRequest request) {
+        return execute(() -> {
+            byte[] body = json.writeValueAsBytes(new ProjectTextPayload("project-text", request.ownerId(),
+                    request.projectId(), request.instruction()));
+            if (body.length > MAX_WORKER_REQUEST_BYTES) {
+                throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "任务内容超过工作台处理上限");
+            }
+            return body;
+        });
+    }
+
+    private record ProjectTextPayload(String mode, String ownerId, String projectId, String instruction) {}
+
+    @FunctionalInterface
+    private interface RequestEncoder {
+        byte[] encode() throws IOException;
+    }
+
+    private RunResponse execute(RequestEncoder encoder) {
         URI uri = getWorkerEndpoint();
         CompletableFuture<HttpResponse<byte[]>> pending = null;
         try {
-            byte[] body = encodeBoundedRequest(request);
+            byte[] body = encoder.encode();
             HttpRequest httpRequest = HttpRequest.newBuilder(uri)
                     .timeout(WORKER_TIMEOUT)
                     .header("Authorization", "Bearer " + properties.getBearerToken())

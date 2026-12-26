@@ -1,0 +1,8 @@
+*
+!Dockerfile
+!package.json
+!package-lock.json
+!server.mjs
+!dsh-runner.mjs
+!deny-tools.mjs
+!no-tools.patch.yml

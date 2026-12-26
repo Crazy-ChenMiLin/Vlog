@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { Link } from "react-router-dom";
 import AppLayout from "@/components/layout/AppLayout";
 import { ConversationPanel, WorkspaceReadError, WorkspaceTime } from "@/features/agentWorkspace/ConversationPanel";
 import { useAgentRead, useAgentWorkspaceSession, useWorkspaceToasts, WorkspaceToasts } from "@/features/agentWorkspace/workspaceState";
@@ -182,7 +183,7 @@ export default function MyAgentPage() {
   return (
     <AppLayout variant="cardless">
       <main className={styles.page}>
-        <h1>我的 Agent</h1>
+        <div className={styles.actions}><Link to="/my-agent">返回工作台</Link><h1>历史会话</h1></div>
         {session ? <OwnerWorkspace key={session.key} accessToken={session.accessToken} /> : <p role="alert">登录状态不可用，请重新登录</p>}
       </main>
     </AppLayout>

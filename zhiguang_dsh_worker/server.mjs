@@ -15,13 +15,20 @@ function write(res, code, body) {
 }
 
 function parseInput(b) {
-  if (!b || typeof b.ownerId !== 'string' || !/^[1-9]\d{0,18}$/.test(b.ownerId)
-    || typeof b.conversationId !== 'string' || !uuid.test(b.conversationId)
+  if (!b || typeof b.ownerId !== 'string' || !/^[1-9]\d{0,18}$/.test(b.ownerId)) return null;
+  if (b.mode === 'project-text') {
+    if (typeof b.projectId !== 'string' || !uuid.test(b.projectId)
+      || typeof b.instruction !== 'string' || !b.instruction.trim() || b.instruction.length > 8000
+      || Object.keys(b).some(key => !['mode', 'ownerId', 'projectId', 'instruction'].includes(key))) return null;
+    // The backend has checked project ownership; IDs are never inserted into prompts or paths.
+    return { mode: 'project-text', messages: [{ role: 'user', content: b.instruction }] };
+  }
+  if (b.mode !== undefined || typeof b.conversationId !== 'string' || !uuid.test(b.conversationId)
     || !Array.isArray(b.messages) || b.messages.length < 1 || b.messages.length > maxHistory
     || b.messages.length % 2 !== 1) return null;
   if (!b.messages.every((m, i) => m?.role === (i % 2 === 0 ? 'user' : 'assistant')
     && typeof m.content === 'string' && m.content.trim() && m.content.length <= 12000)) return null;
-  return b.messages.map(({ role, content }) => ({ role, content }));
+  return { mode: 'conversation', messages: b.messages.map(({ role, content }) => ({ role, content })) };
 }
 
 export function workerServer({ token, run, limit = 4 }) {
@@ -50,7 +57,7 @@ export function workerServer({ token, run, limit = 4 }) {
       try { data = parseInput(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch { /* malformed JSON */ }
       if (!data) return write(res, 400, { code: 'invalid_request' });
       try {
-        const content = await run(data);
+        const content = await run(data.messages, data.mode);
         if (typeof content !== 'string' || !content.trim() || content.length > 12000) throw new Error('Invalid worker response');
         write(res, 200, { content });
       } catch { write(res, 503, { code: 'worker_unavailable' }); }
@@ -68,5 +75,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!apiKey?.trim() || !/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) throw new Error('Invalid worker configuration');
   if (baseUrl && (new URL(baseUrl).protocol !== 'https:' || new URL(baseUrl).username || new URL(baseUrl).password)) throw new Error('Invalid model endpoint');
   const cli = resolveCli();
-  workerServer({ token, run: messages => runDsh({ messages, cli, apiKey, model, baseUrl }) }).listen(Number(port), host);
+  workerServer({ token, run: (messages, mode) => runDsh({ messages, mode, cli, apiKey, model, baseUrl }) }).listen(Number(port), host);
 }

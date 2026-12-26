@@ -7,6 +7,11 @@ public interface WorkspaceWorkerClient {
 
     RunResponse run(RunRequest request);
 
+    RunResponse runProjectText(ProjectTextRequest request);
+
+    record ProjectTextRequest(String ownerId, String projectId, String instruction) {
+    }
+
     record RunRequest(String ownerId, String conversationId, List<RunMessage> messages) {
     }
 

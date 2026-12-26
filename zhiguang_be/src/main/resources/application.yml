@@ -160,6 +160,8 @@ logging:
   level:
     root: INFO
     '[com.tongji]': DEBUG
+    # MyBatis DEBUG logs bound SQL parameters, including private project title/instruction/artifact text.
+    '[com.tongji.agentworkspace.mapper.WorkspaceProjectMapper]': INFO
 
 # OpenAPI 接口文档：机器契约 /v3/api-docs，交互页面 /swagger-ui/index.html
 # 页面只对后端直连方可见（公网 Nginx 仅反代 /api/*），前端展示走 zhiguang_fe 内置的静态 Swagger UI。
