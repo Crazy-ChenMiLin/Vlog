@@ -18,7 +18,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -41,14 +40,37 @@ public class RecommendationServiceImpl implements RecommendationService {
 
     private record RankedFeedCandidateDTO(KnowPostFeedCandidateDTO candidate, double score) {}
 
+    private record ParsedCursorDTO(String batchId, int offset) {}
+
+    private ResponseStatusException invalidCursor() {
+        return new ResponseStatusException(HttpStatus.GONE, "推荐已过期，请重新加载");
+    }
+
     @Override
     public RecommendedFeedResponse getRecommendedFeed(long userId, int size, String priceType, String cursor) {
         int pageSize = Math.min(Math.max(size, 1), 50);
-        String[] cursorParts = cursor == null ? null : cursor.split(":", 2);
-        String batchId = cursorParts == null ? UUID.randomUUID().toString() : cursorParts[0];
-        int offset = cursorParts == null ? 0 : Integer.parseInt(cursorParts[1]);
+        ParsedCursorDTO parsedCursor = parseCursor(cursor);
+        String batchId = parsedCursor == null ? UUID.randomUUID().toString() : parsedCursor.batchId();
+        int offset = parsedCursor == null ? 0 : parsedCursor.offset();
         String key = SNAPSHOT_KEY_PREFIX + userId + ":" + priceType + ":" + pageSize + ":" + batchId;
-        List<Long> orderedIds = cursorParts == null ? rankCandidates(userId, priceType) : getSnapshotIds(key);
+
+        List<Long> orderedIds;
+        if (parsedCursor == null) {
+            orderedIds = rankCandidates(userId, priceType);
+            // 首屏就保存快照：无论后续返回是否需要游标，本批次都能被同一批游标稳定复用。
+            if (!orderedIds.isEmpty()) {
+                try {
+                    redis.opsForValue().set(key, snapshot(orderedIds), SNAPSHOT_TTL);
+                } catch (Exception e) {
+                    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "推荐暂不可用，请稍后重试");
+                }
+            }
+        } else {
+            orderedIds = getSnapshotIds(key);
+        }
+        if (offset > orderedIds.size()) {
+            throw invalidCursor();
+        }
 
         List<FeedItemResponse> items = new ArrayList<>(pageSize + 1);
         for (int start = offset; start < orderedIds.size();) {
@@ -57,10 +79,10 @@ public class RecommendationServiceImpl implements RecommendationService {
             items.addAll(knowPostFeedService.listPublicFeedItemsByIds(batch, priceType, userId));
             if (items.size() > pageSize) {
                 long nextId = Long.parseLong(items.removeLast().id());
-                int nextOffset = start + batch.indexOf(nextId);
-                if (cursorParts == null) {
-                    String snapshot = orderedIds.stream().map(String::valueOf).collect(Collectors.joining(","));
-                    redis.opsForValue().set(key, snapshot, SNAPSHOT_TTL);
+                // 按整个有序候选集定位，而不是当前 batch/可见条目坐标系，避免有过滤项时游标错位。
+                int nextOffset = orderedIds.indexOf(nextId);
+                if (nextOffset < 0) {
+                    throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "推荐游标计算失败");
                 }
                 return new RecommendedFeedResponse(items, batchId + ":" + nextOffset);
             }
@@ -69,12 +91,51 @@ public class RecommendationServiceImpl implements RecommendationService {
         return new RecommendedFeedResponse(items, null);
     }
 
+    private ParsedCursorDTO parseCursor(String cursor) {
+        if (cursor == null) {
+            return null;
+        }
+        String[] parts = cursor.split(":", -1);
+        if (parts.length != 2 || parts[0].isBlank()) {
+            throw invalidCursor();
+        }
+        int offset;
+        try {
+            offset = Integer.parseInt(parts[1]);
+        } catch (NumberFormatException e) {
+            throw invalidCursor();
+        }
+        if (offset < 0) {
+            throw invalidCursor();
+        }
+        return new ParsedCursorDTO(parts[0], offset);
+    }
+
+    private String snapshot(List<Long> orderedIds) {
+        return orderedIds.stream().map(String::valueOf).collect(Collectors.joining(","));
+    }
+
     private List<Long> getSnapshotIds(String key) {
         String snapshot = redis.opsForValue().get(key);
-        if (snapshot == null) {
-            throw new ResponseStatusException(HttpStatus.GONE, "推荐已过期，请重新加载");
+        if (snapshot == null || snapshot.isBlank()) {
+            throw invalidCursor();
         }
-        return Arrays.stream(snapshot.split(",")).map(Long::valueOf).toList();
+        String[] parts = snapshot.split(",", -1);
+        List<Long> ids = new ArrayList<>(parts.length);
+        for (String part : parts) {
+            if (part.isBlank()) {
+                throw invalidCursor();
+            }
+            try {
+                ids.add(Long.valueOf(part.trim()));
+            } catch (NumberFormatException e) {
+                throw invalidCursor();
+            }
+        }
+        if (ids.isEmpty()) {
+            throw invalidCursor();
+        }
+        return ids;
     }
 
     private List<Long> rankCandidates(long userId, String priceType) {
