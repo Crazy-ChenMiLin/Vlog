@@ -46,6 +46,19 @@ public interface WorkspaceConversationMapper {
             """)
     List<WorkspaceMessage> listMessages(@Param("id") String id, @Param("ownerId") long ownerId);
 
+    // The migration defines AUTO_INCREMENT id and idx_aw_message_order (conversation_id, id).
+    // Both probes use that same message order; only the recent window fetches content.
+    @Select("SELECT EXISTS (SELECT 1 FROM agent_workspace_message m "
+            + "JOIN agent_workspace_conversation c ON c.id = m.conversation_id "
+            + "WHERE c.id = #{id} AND c.owner_id = #{ownerId} ORDER BY m.id LIMIT 1 OFFSET #{offset})")
+    boolean hasMessageAtOffset(@Param("id") String id, @Param("ownerId") long ownerId, @Param("offset") int offset);
+
+    @Select("SELECT m.id, m.role, m.content, m.created_at_ms FROM agent_workspace_message m "
+            + "JOIN agent_workspace_conversation c ON c.id = m.conversation_id "
+            + "WHERE c.id = #{id} AND c.owner_id = #{ownerId} ORDER BY m.id DESC LIMIT #{limit}")
+    List<WorkspaceMessage> listRecentMessages(@Param("id") String id, @Param("ownerId") long ownerId,
+                                              @Param("limit") int limit);
+
     @Update("UPDATE agent_workspace_conversation SET run_token = #{token}, run_expires_at_ms = " + NOW_MS
             + " + #{leaseMs} WHERE id = #{id} AND owner_id = #{ownerId} "
             + "AND (run_expires_at_ms IS NULL OR run_expires_at_ms <= " + NOW_MS + ")")

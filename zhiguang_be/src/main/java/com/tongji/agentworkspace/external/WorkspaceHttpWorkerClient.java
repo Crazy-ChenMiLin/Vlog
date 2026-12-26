@@ -98,10 +98,11 @@ public class WorkspaceHttpWorkerClient implements WorkspaceWorkerClient {
     private URI getWorkerEndpoint() {
         URI endpoint = properties.getEndpoint();
         String token = properties.getBearerToken();
+        String path = endpoint == null ? null : endpoint.getRawPath();
         if (!properties.isEnabled() || endpoint == null || endpoint.getHost() == null
                 || !("http".equalsIgnoreCase(endpoint.getScheme()) || "https".equalsIgnoreCase(endpoint.getScheme()))
                 || endpoint.getRawUserInfo() != null || endpoint.getRawQuery() != null || endpoint.getRawFragment() != null
-                || !(endpoint.getRawPath().isEmpty() || "/".equals(endpoint.getRawPath()))
+                || path == null || !(path.isEmpty() || "/".equals(path))
                 || token == null || token.isEmpty() || !token.chars().allMatch(c -> c > 32 && c < 127)) {
             throw unavailable();
         }
