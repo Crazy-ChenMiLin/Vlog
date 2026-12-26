@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -54,6 +55,7 @@ class RecommendationServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new RecommendationServiceImpl(knowPostFeedService, relationService, counterReadService, redis, interestService);
+        lenient().when(redis.opsForValue()).thenReturn(values);
     }
 
     @Test
@@ -122,6 +124,33 @@ class RecommendationServiceImplTest {
                 .extracting(FeedItemResponse::id).containsExactly("1", "2");
         assertThat(service.getRecommendedFeed(88L, 20, "free", null).items())
                 .extracting(FeedItemResponse::id).containsExactly("2", "1");
+    }
+
+    @Test
+    void rejectsMalformedCursorAndEmptySnapshotAsGone() {
+        assertThatThrownBy(() -> service.getRecommendedFeed(88L, 1, "free", "bad-cursor"))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.GONE));
+        assertThatThrownBy(() -> service.getRecommendedFeed(88L, 1, "free", "batch-id:abc"))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.GONE));
+        when(values.get(anyString())).thenReturn("");
+        assertThatThrownBy(() -> service.getRecommendedFeed(88L, 1, "free", "batch-id:0"))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.GONE));
+    }
+
+    @Test
+    void writesSnapshotEvenWhenFirstPageHasNoNextCursor() {
+        when(knowPostFeedService.listPublicFeedCandidates(120, "paid", List.of()))
+                .thenReturn(List.of(candidate(2L, 9L)));
+        when(knowPostFeedService.listPublicFeedItemsByIds(List.of(2L), "paid", 88L))
+                .thenReturn(List.of(item(2L)));
+
+        RecommendedFeedResponse response = service.getRecommendedFeed(88L, 20, "paid", null);
+        assertThat(response.items()).extracting(FeedItemResponse::id).containsExactly("2");
+        assertThat(response.nextCursor()).isNull();
+        verify(values).set(anyString(), eq("2"), eq(Duration.ofMinutes(15)));
     }
 
     private void assertExpired(long userId, String priceType, String cursor) {
