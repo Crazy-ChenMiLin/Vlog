@@ -61,9 +61,15 @@ public class RecommendationInterestServiceImpl implements RecommendationInterest
                         cutoff, Double.POSITIVE_INFINITY, offset, FAVORITE_INDEX_LIMIT);
                 if (indexedIds == null || indexedIds.isEmpty()) break;
                 offset += indexedIds.size();
+                // ZSET 内容来自事件参数，读取侧只接受纯数字 ID，避免构造异常 bitmap key 或解析失败。
+                List<String> validIds = indexedIds.stream().filter(id -> id != null && id.matches("\\d+")).toList();
+                if (validIds.isEmpty()) {
+                    if (indexedIds.size() < FAVORITE_INDEX_LIMIT) break;
+                    continue;
+                }
                 // 事件只标记近期操作，收藏位图决定当前状态；失效条目被过滤后继续往后补，避免有效标签被压缩。
                 List<Long> batchFavoriteIds = counterReadService
-                        .listFavedEntityIds("knowpost", List.copyOf(indexedIds), userId)
+                        .listFavedEntityIds("knowpost", validIds, userId)
                         .stream().map(Long::valueOf).toList();
                 for (Long id : batchFavoriteIds) {
                     if (favoriteIds.size() >= FAVORITE_INDEX_LIMIT) break;
@@ -73,7 +79,8 @@ public class RecommendationInterestServiceImpl implements RecommendationInterest
             }
             if (favoriteIds.isEmpty()) return Map.of();
             return RecommendationTagEvaluator.getTagWeights(knowPostFeedService.getPublicFeedTagsByIds(favoriteIds).values());
-        } catch (DataAccessException e) {
+        } catch (RuntimeException e) {
+            // Redis/计数/解析异常都不能拖垮推荐首屏，降级为无标签权重。
             log.warn("推荐收藏标签读取失败，userId={}", userId, e);
             return Map.of();
         }
