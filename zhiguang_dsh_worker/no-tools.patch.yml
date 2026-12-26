@@ -16,6 +16,9 @@
   disabled: true
 - id: mcp-resources
   disabled: true
+- insert:
+    - id: zhiguang-deny-all-tools
+      name: './deny-tools.mjs'
 - id: sandbox-policy
   config:
     mode: read-only

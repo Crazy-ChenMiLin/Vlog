@@ -59,8 +59,10 @@ export async function runDsh({ messages, cli, apiKey, model, baseUrl, timeoutMs 
             const frame = JSON.parse(line);
             if (frame.jsonrpc !== '2.0' || frame.error || (frame.method && frame.id !== undefined)) return abort();
             if (frame.method === 'session.event') {
-              if (frame.params?.sessionId !== sessionId) return abort();
-              const { type, data } = frame.params.event;
+              const event = frame.params?.event;
+              if (frame.params?.sessionId !== sessionId || typeof event?.type !== 'string'
+                || event.data == null || typeof event.data !== 'object') return abort();
+              const { type, data } = event;
               if (type === 'request/header') {
                 const tools = data.header?.tools;
                 if (!data.header || (tools !== undefined && (!Array.isArray(tools) || tools.length))) return abort();

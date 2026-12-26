@@ -10,8 +10,9 @@ public final class WorkspaceConstant {
     public static final int MAX_WORKER_HISTORY_TURNS = 20;
     public static final int MAX_WORKER_REQUEST_BYTES = 262_144;
     public static final int MAX_WORKER_RESPONSE_BYTES = 262_144;
+    // Deliberately not deployment-configurable: retain a full minute for fenced commit.
     public static final Duration WORKER_TIMEOUT = Duration.ofSeconds(60);
-    public static final Duration RUN_LEASE = Duration.ofMinutes(2);
+    public static final Duration RUN_LEASE = WORKER_TIMEOUT.plusMinutes(1);
 
     private WorkspaceConstant() {
     }
