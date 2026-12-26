@@ -23,7 +23,9 @@ function parseInput(b) {
     // The backend has checked project ownership; IDs are never inserted into prompts or paths.
     return { mode: 'project-text', messages: [{ role: 'user', content: b.instruction }] };
   }
-  if (b.mode !== undefined || typeof b.conversationId !== 'string' || !uuid.test(b.conversationId)
+  // Legacy backends omit mode; new callers may spell out the same conversation contract.
+  if ((b.mode !== undefined && b.mode !== 'conversation')
+    || typeof b.conversationId !== 'string' || !uuid.test(b.conversationId)
     || !Array.isArray(b.messages) || b.messages.length < 1 || b.messages.length > maxHistory
     || b.messages.length % 2 !== 1) return null;
   if (!b.messages.every((m, i) => m?.role === (i % 2 === 0 ? 'user' : 'assistant')
