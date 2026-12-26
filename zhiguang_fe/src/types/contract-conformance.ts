@@ -12,7 +12,8 @@
  *
  * 新增保护：为每个「前端会构造请求体」的接口加一行断言即可。
  */
-import type { components } from "./generated/openapi";
+import type { components, paths } from "./generated/openapi";
+import type { AgentCreateRequest, AgentSendRequest } from "./agentWorkspace";
 import type { ProfileUpdateRequest } from "./profile";
 
 type Schemas = components["schemas"];
@@ -37,3 +38,16 @@ type Assignable<Frontend, Contract> = Frontend extends Contract ? true : false;
 // PATCH /api/v1/profile
 export type _ProfileKeys = Assert<ExactKeys<ProfileUpdateRequest, Schemas["ProfilePatchRequest"]>>;
 export type _ProfileAssignable = Assert<Assignable<ProfileUpdateRequest, Schemas["ProfilePatchRequest"]>>;
+
+// Agent Workspace: activate against the generated snapshot as soon as its new routes land.
+// No shadow schema in generated files; an absent path is tracked by the route contract check.
+type PostBody<P extends string> = P extends keyof paths
+  ? paths[P] extends { post: { requestBody: { content: { "application/json": infer Body } } } }
+    ? Body
+    : never
+  : never;
+type RequestMatches<P extends string, Request> = P extends keyof paths
+  ? ExactKeys<Request, PostBody<P>> extends true ? Assignable<Request, PostBody<P>> : false
+  : true;
+export type _AgentCreate = Assert<RequestMatches<"/api/v1/agent-workspace/conversations", AgentCreateRequest>>;
+export type _AgentSend = Assert<RequestMatches<"/api/v1/agent-workspace/conversations/{id}/messages", AgentSendRequest>>;

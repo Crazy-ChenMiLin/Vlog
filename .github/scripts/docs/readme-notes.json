@@ -12,6 +12,7 @@
   "backendModules": {
     "admin": "管理员后台接口：知文商品分页检索与软删除",
     "agent": "「@知光」评论触发的 Agent Run：调 AgentOS 取回答后以 AGENT 评论写回，另提供内部只读帖子接口",
+    "agentworkspace": "个人 Agent 会话与消息的账号隔离、受限 DSH 调用和管理员只读审计",
     "auth": "注册登录、JWT 签发与刷新、验证码、OAuth/OIDC 多渠道登录、登录审计",
     "benchmark": "RAG 评测内部接口，供评测脚本与 CI 调用固定 Gold 题",
     "botpost": "资讯机器帖：采集结果落库与公开 Feed 读取",
