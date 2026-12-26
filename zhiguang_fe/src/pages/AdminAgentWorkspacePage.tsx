@@ -27,7 +27,13 @@ function AdminWorkspace({ accessToken }: { accessToken: string }) {
   const result = list.state.status === "ready" ? list.state.data : undefined;
   const totalPages = result ? Math.max(1, Math.ceil(result.total / result.size)) : undefined;
 
+  // Navigation always uses the loaded server page, including when the request was clamped.
   const currentPage = result?.page ?? query.page;
+  const goToAdjacentPage = (delta: -1 | 1) => {
+    if (!result || totalPages === undefined) return;
+    const page = result.page + delta;
+    if (page >= 1 && page <= totalPages) changeQuery({ ...query, page });
+  };
 
   const toggleDetail = (id: string) => setSelectedId(current => current === id ? undefined : id);
 
@@ -50,7 +56,7 @@ function AdminWorkspace({ accessToken }: { accessToken: string }) {
           changeQuery({ ...query, ownerId: "", page: 1 });
         }}>清空</button>}
       </form>
-      <section className={styles.tableCard}>
+      <section className={styles.tableCard} aria-label="会话查询结果">
         {list.state.status === "loading" ? <p className={styles.state} role="status">会话列表加载中…</p> :
           list.state.status === "error" ? <WorkspaceReadError message={list.state.message} retry={list.retry} /> :
             list.state.data.items.length === 0 ? <p className={styles.state}>{query.ownerId ? "没有符合条件的会话" : "暂无 Agent 会话"}</p> : (
@@ -86,9 +92,9 @@ function AdminWorkspace({ accessToken }: { accessToken: string }) {
                 {[10, 20, 50].map(size => <option key={size} value={size}>{size}</option>)}
               </select> 条
             </label>
-            <button type="button" disabled={!result || currentPage <= 1} onClick={() => changeQuery({ ...query, page: currentPage - 1 })}>上一页</button>
+            <button type="button" disabled={!result || currentPage <= 1} onClick={() => goToAdjacentPage(-1)}>上一页</button>
             <span>{currentPage} / {totalPages ?? "—"}</span>
-            <button type="button" disabled={!totalPages || currentPage >= totalPages} onClick={() => changeQuery({ ...query, page: currentPage + 1 })}>下一页</button>
+            <button type="button" disabled={!totalPages || currentPage >= totalPages} onClick={() => goToAdjacentPage(1)}>下一页</button>
           </div>
         </div>
       </section>

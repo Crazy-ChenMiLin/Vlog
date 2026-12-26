@@ -86,7 +86,11 @@ public class WorkspaceConversationServiceImpl implements WorkspaceConversationSe
             }
             var recent = mapper.listRecentMessages(owned.id(), owned.ownerId(), MAX_WORKER_HISTORY_TURNS * 2);
             List<RunMessage> messages = new ArrayList<>(recent.size() + 1);
-            recent.reversed().forEach(message -> messages.add(new RunMessage(message.role(), message.content())));
+            // SQL returns descending ids; walk backward without mutating the mapper's list.
+            for (var cursor = recent.listIterator(recent.size()); cursor.hasPrevious();) {
+                var message = cursor.previous();
+                messages.add(new RunMessage(message.role(), message.content()));
+            }
             messages.add(new RunMessage("user", content));
             return new RunRequest(Long.toString(owned.ownerId()), owned.id(), List.copyOf(messages));
         });
