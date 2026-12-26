@@ -65,6 +65,16 @@ class RecommendationInterestServiceImplTest {
     }
 
     @Test
+    void ignoresNonNumericFavoriteIndexEntriesAndNeverFailsRecommendation() {
+        var service = new RecommendationInterestServiceImpl(redis, counterReadService, knowPostFeedService);
+        when(redis.opsForZSet()).thenReturn(index);
+        when(index.reverseRangeByScore(eq("feed:favorite-interest:88"), anyDouble(),
+                eq(Double.POSITIVE_INFINITY), eq(0L), eq(50L))).thenReturn(new LinkedHashSet<>(List.of("not-a-number")));
+        assertThat(service.getFavoriteTagWeights(88L)).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(counterReadService, knowPostFeedService);
+    }
+
+    @Test
     void keepsFavoriteWritesAndRecommendationAvailableWhenTheIndexFails() {
         var service = new RecommendationInterestServiceImpl(redis, counterReadService, knowPostFeedService);
         var outage = new RedisConnectionFailureException("Redis unavailable");
