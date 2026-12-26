@@ -133,7 +133,11 @@ timeout 60 git ls-remote "https://github.com/<owner>/<repo>.git" HEAD >/dev/null
 | 直连（20 秒窗口） | 误判不可用 |
 | ghfast.top 镜像 | 探测通过，git fetch 卡 129 秒 |
 
-**结论**：窗口给足（60 秒），并且**直连优先**。镜像加速器往往比直连更慢更不稳。
+**结论**：上述通用检出样本中，短探测窗口可能误判，且探测成功不等于能拉取目标提交。
+
+**部署 AI 门禁的检出策略**：优先命中当前 runner 工作副本里的精确目标 SHA 和审批基线；事件无基线时还须确认 `HEAD~1` 可解析。命中日志为 `AI checkout cache hit`，不发网络请求。冷启动直接拉缺失 SHA，不先探测 `HEAD`；直连和一个已有镜像每轮各尝试一次、最多两轮，各默认 12 秒（可用 runner 环境变量 `GIT_AI_GATE_DIRECT_TIMEOUT` / `GIT_AI_GATE_MIRROR_TIMEOUT` 调整）。工作副本只记最后一次成功的线路，不缓存凭据。缺对象或检出 SHA 不符时失败，绝不用旧代码替代审批。
+
+对照 [部署 #166](https://github.com/Crazy-ChenMiLin/Vlog/actions/runs/51907238743) 与 [#169](https://github.com/Crazy-ChenMiLin/Vlog/actions/runs/51920066267)：AI 门禁的 checkout 分别为 10 秒和 135 秒，模型审批为 4 秒和 6 秒。合并后在成功部署里对照同一个 job 的 checkout 耗时和 `cache hit` / `fetch` 日志，不把本地验证当作线上提速数据。其他 jobs 暂不改。
 
 ---
 
