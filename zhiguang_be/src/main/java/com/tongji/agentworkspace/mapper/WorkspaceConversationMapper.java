@@ -46,10 +46,11 @@ public interface WorkspaceConversationMapper {
             """)
     List<WorkspaceMessage> listMessages(@Param("id") String id, @Param("ownerId") long ownerId);
 
-    @Select("SELECT COUNT(*) FROM (SELECT m.id FROM agent_workspace_message m "
+    // Probe for the threshold row via idx_aw_message_order; no message bodies or aggregate sort.
+    @Select("SELECT EXISTS (SELECT 1 FROM agent_workspace_message m "
             + "JOIN agent_workspace_conversation c ON c.id = m.conversation_id "
-            + "WHERE c.id = #{id} AND c.owner_id = #{ownerId} ORDER BY m.id LIMIT #{limit}) bounded")
-    int countMessagesUpTo(@Param("id") String id, @Param("ownerId") long ownerId, @Param("limit") int limit);
+            + "WHERE c.id = #{id} AND c.owner_id = #{ownerId} ORDER BY m.id LIMIT 1 OFFSET #{offset})")
+    boolean hasMessageAtOffset(@Param("id") String id, @Param("ownerId") long ownerId, @Param("offset") int offset);
 
     @Select("SELECT m.id, m.role, m.content, m.created_at_ms FROM agent_workspace_message m "
             + "JOIN agent_workspace_conversation c ON c.id = m.conversation_id "

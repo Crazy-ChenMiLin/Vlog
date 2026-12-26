@@ -136,7 +136,10 @@ class WorkspaceConversationServiceTest {
         var page = service.listForAdmin(303L, OWNER, 2, 20);
         assertThat(page.total()).isEqualTo(24L);
         assertThat(page.items()).extracting(item -> item.ownerId()).containsExactly("101");
-        verify(admin, times(2)).requireAdmin(303L);
+        var stalePage = service.listForAdmin(303L, OWNER, 999, 20);
+        assertThat(stalePage.page()).isEqualTo(2);
+        assertThat(stalePage.items()).extracting(item -> item.ownerId()).containsExactly("101");
+        verify(admin, times(3)).requireAdmin(303L);
     }
 
     private static void assertStatus(HttpStatus status, Runnable call) {

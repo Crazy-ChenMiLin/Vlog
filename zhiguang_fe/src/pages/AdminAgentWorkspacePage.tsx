@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import AppLayout from "@/components/layout/AppLayout";
 import { ConversationPanel, WorkspaceReadError, WorkspaceTime } from "@/features/agentWorkspace/ConversationPanel";
 import { useAgentRead, useAgentWorkspaceSession } from "@/features/agentWorkspace/workspaceState";
@@ -27,12 +27,7 @@ function AdminWorkspace({ accessToken }: { accessToken: string }) {
   const result = list.state.status === "ready" ? list.state.data : undefined;
   const totalPages = result ? Math.max(1, Math.ceil(result.total / result.size)) : undefined;
 
-  useEffect(() => {
-    if (totalPages !== undefined && query.page > totalPages) {
-      setSelectedId(undefined);
-      setQuery(current => current === query ? { ...current, page: totalPages } : current);
-    }
-  }, [query, totalPages]);
+  const currentPage = result?.page ?? query.page;
 
   const changeQuery = (next: typeof query) => {
     setSelectedId(undefined);
@@ -53,12 +48,12 @@ function AdminWorkspace({ accessToken }: { accessToken: string }) {
           changeQuery({ ...query, ownerId: "", page: 1 });
         }}>清空</button>}
       </form>
-      <section className={styles.tableCard} aria-label="会话列表">
+      <section className={styles.tableCard}>
         {list.state.status === "loading" ? <p className={styles.state} role="status">会话列表加载中…</p> :
           list.state.status === "error" ? <WorkspaceReadError message={list.state.message} retry={list.retry} /> :
             list.state.data.items.length === 0 ? <p className={styles.state}>{query.ownerId ? "没有符合条件的会话，可清空或调整用户 ID 后重试。" : "暂无 Agent 会话"}</p> : (
               <div className={styles.tableWrap}>
-                <table className={styles.table}>
+                <table className={styles.table} aria-label="Agent 会话列表">
                   <thead><tr><th scope="col">标题</th><th scope="col">用户 ID</th><th scope="col">更新时间</th><th scope="col" style={{ textAlign: "right" }}>操作</th></tr></thead>
                   <tbody>
                     {list.state.data.items.map(item => (
@@ -87,9 +82,9 @@ function AdminWorkspace({ accessToken }: { accessToken: string }) {
                 {[10, 20, 50].map(size => <option key={size} value={size}>{size}</option>)}
               </select> 条
             </label>
-            <button type="button" disabled={!result || query.page <= 1} onClick={() => changeQuery({ ...query, page: query.page - 1 })}>上一页</button>
-            <span>{query.page} / {totalPages ?? "—"}</span>
-            <button type="button" disabled={!totalPages || query.page >= totalPages} onClick={() => changeQuery({ ...query, page: query.page + 1 })}>下一页</button>
+            <button type="button" disabled={!result || currentPage <= 1} onClick={() => changeQuery({ ...query, page: currentPage - 1 })}>上一页</button>
+            <span>{currentPage} / {totalPages ?? "—"}</span>
+            <button type="button" disabled={!totalPages || currentPage >= totalPages} onClick={() => changeQuery({ ...query, page: currentPage + 1 })}>下一页</button>
           </div>
         </div>
       </section>

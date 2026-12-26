@@ -80,7 +80,7 @@ public class WorkspaceConversationServiceImpl implements WorkspaceConversationSe
                 requireOwned(ownerId, id);
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "该会话正在处理上一条消息");
             }
-            if (mapper.countMessagesUpTo(owned.id(), owned.ownerId(), MAX_TURNS * 2) >= MAX_TURNS * 2) {
+            if (mapper.hasMessageAtOffset(owned.id(), owned.ownerId(), MAX_TURNS * 2 - 1)) {
                 // Rolling back also clears this request's lease claim.
                 throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "会话已达消息上限，请新建会话");
             }
@@ -126,11 +126,14 @@ public class WorkspaceConversationServiceImpl implements WorkspaceConversationSe
     public AdminConversationPageResponse listForAdmin(long actorId, Long ownerId, int page, int size) {
         adminAccess.requireAdmin(actorId);
         AdminConversationPageResponse result = read.execute(status -> {
-            var items = mapper.listForAdmin(ownerId, (long) (page - 1) * size, size).stream()
+            long total = mapper.countForAdmin(ownerId);
+            long lastPage = total == 0 ? 1 : (total - 1) / size + 1;
+            int effectivePage = (int) Math.min(page, lastPage);
+            var items = mapper.listForAdmin(ownerId, (long) (effectivePage - 1) * size, size).stream()
                     .map(row -> new AdminConversationPageResponse.ItemResponse(row.id(), row.title(),
                             Instant.ofEpochMilli(row.updatedAtMs()), Long.toString(row.ownerId())))
                     .toList();
-            return new AdminConversationPageResponse(items, mapper.countForAdmin(ownerId), page, size);
+            return new AdminConversationPageResponse(items, total, effectivePage, size);
         });
         log.info("agent_workspace_admin_list actor_id={} owner_filter_id={} conversation_ids={}", actorId, ownerId,
                 result.items().stream().map(AdminConversationPageResponse.ItemResponse::id).toList());
