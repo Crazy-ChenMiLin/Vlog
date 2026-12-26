@@ -64,6 +64,16 @@ describe("Agent 项目工作台", () => {
     expect(screen.getByRole("link", { name: "返回工作台" })).toHaveAttribute("href", "/my-agent");
   });
 
+  it("keeps history reachable when projects are not yet enabled", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async url => url === owner
+      ? json({ message: "项目工作台暂未启用" }, 503) : json([]));
+    render(page());
+    expect(await screen.findByText("项目工作台尚未开放。历史会话仍可查看。")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新建文件夹" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("link", { name: "历史会话" }));
+    await screen.findByText("暂无会话");
+  });
+
   it("creates a folder, validates a task, and previews only the artifact confirmed by the API as literal text", async () => {
     const pending = deferred();
     const content = "<img src=x onerror=alert(1)>\n# raw heading";

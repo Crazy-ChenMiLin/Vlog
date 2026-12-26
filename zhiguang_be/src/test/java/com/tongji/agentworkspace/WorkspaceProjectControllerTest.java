@@ -115,7 +115,8 @@ class WorkspaceProjectControllerTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(ID))
                 .andExpect(jsonPath("$.ownerId").doesNotExist());
         mvc.perform(get(ROOT + "/admin/projects/" + ID + "/files/31").header("Authorization", "Bearer admin"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.content").value("plain text"));
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andExpect(jsonPath("$.content").value("plain text"));
         mvc.perform(post(ROOT + "/admin/projects").header("Authorization", "Bearer admin").contentType(APPLICATION_JSON)
                         .content("{\"title\":\"Forbidden\"}"))
                 .andExpect(result -> org.assertj.core.api.Assertions.assertThat(result.getResolvedException())

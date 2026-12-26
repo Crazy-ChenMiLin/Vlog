@@ -46,7 +46,11 @@ export function agentProjectError(cause: unknown, fallback: string) {
       case 409: return "项目已有运行中的任务，请刷新工作区";
       case 413: return "项目已达到容量上限";
       case 429: return "请求太频繁，请稍后再试";
-      case 503: return "Agent 工作台暂不可用，请稍后再试";
+      case 503:
+        return typeof cause.data === "object" && cause.data !== null && "message" in cause.data
+          && cause.data.message === "项目工作台暂未启用"
+          ? "项目工作台尚未开放。历史会话仍可查看。"
+          : "Agent 工作台暂不可用，请稍后再试";
     }
   }
   return fallback;

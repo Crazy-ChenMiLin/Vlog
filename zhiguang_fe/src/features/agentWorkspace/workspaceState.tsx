@@ -19,6 +19,8 @@ export function useAgentWorkspaceSession() {
 type ReadState<T> = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: T };
 
 export function useAgentRead<T>(load: ((signal: AbortSignal) => Promise<T>) | null, fallback: string, formatError = agentWorkspaceError) {
+  const formatter = useRef(formatError);
+  useLayoutEffect(() => { formatter.current = formatError; }, [formatError]);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ load: typeof load; revision: number; state: ReadState<T> }>();
   // Hide the old result on the first render after selection/filter changes, not after the effect.
@@ -34,12 +36,12 @@ export function useAgentRead<T>(load: ((signal: AbortSignal) => Promise<T>) | nu
       },
       cause => {
         if (!controller.signal.aborted) {
-          setResult({ load, revision, state: { status: "error", message: formatError(cause, fallback) } });
+          setResult({ load, revision, state: { status: "error", message: formatter.current(cause, fallback) } });
         }
       }
     );
     return () => controller.abort();
-  }, [load, revision, fallback, formatError]);
+  }, [load, revision, fallback]);
 
   return {
     state,
