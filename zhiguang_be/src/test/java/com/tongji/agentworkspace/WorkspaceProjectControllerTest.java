@@ -93,6 +93,7 @@ class WorkspaceProjectControllerTest {
                 .andExpect(jsonPath("$.tasks[1].fileId").doesNotExist());
         mvc.perform(get(ROOT + "/projects/" + ID + "/files/31").header("Authorization", "Bearer alice"))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andExpect(jsonPath("$.id").isString()).andExpect(jsonPath("$.id").value("31"))
                 .andExpect(jsonPath("$.content").value("plain text"));
         verify(projects).listOwned(101);
         verify(projects).create(101, "Research");
@@ -116,6 +117,7 @@ class WorkspaceProjectControllerTest {
                 .andExpect(jsonPath("$.ownerId").doesNotExist());
         mvc.perform(get(ROOT + "/admin/projects/" + ID + "/files/31").header("Authorization", "Bearer admin"))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andExpect(jsonPath("$.id").isString()).andExpect(jsonPath("$.id").value("31"))
                 .andExpect(jsonPath("$.content").value("plain text"));
         mvc.perform(post(ROOT + "/admin/projects").header("Authorization", "Bearer admin").contentType(APPLICATION_JSON)
                         .content("{\"title\":\"Forbidden\"}"))
