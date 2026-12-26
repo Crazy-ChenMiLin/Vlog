@@ -29,6 +29,8 @@ function AdminWorkspace({ accessToken }: { accessToken: string }) {
 
   const currentPage = result?.page ?? query.page;
 
+  const toggleDetail = (id: string) => setSelectedId(current => current === id ? undefined : id);
+
   const changeQuery = (next: typeof query) => {
     setSelectedId(undefined);
     setQuery(next);
@@ -51,7 +53,7 @@ function AdminWorkspace({ accessToken }: { accessToken: string }) {
       <section className={styles.tableCard}>
         {list.state.status === "loading" ? <p className={styles.state} role="status">会话列表加载中…</p> :
           list.state.status === "error" ? <WorkspaceReadError message={list.state.message} retry={list.retry} /> :
-            list.state.data.items.length === 0 ? <p className={styles.state}>{query.ownerId ? "没有符合条件的会话，可清空或调整用户 ID 后重试。" : "暂无 Agent 会话"}</p> : (
+            list.state.data.items.length === 0 ? <p className={styles.state}>{query.ownerId ? "没有符合条件的会话" : "暂无 Agent 会话"}</p> : (
               <div className={styles.tableWrap}>
                 <table className={styles.table} aria-label="Agent 会话列表">
                   <thead><tr><th scope="col">标题</th><th scope="col">用户 ID</th><th scope="col">更新时间</th><th scope="col" style={{ textAlign: "right" }}>操作</th></tr></thead>
@@ -60,13 +62,13 @@ function AdminWorkspace({ accessToken }: { accessToken: string }) {
                       <tr key={item.id}>
                         <td><button className={styles.titleButton} type="button" title={item.title}
                           aria-expanded={selectedId === item.id}
-                          onClick={() => setSelectedId(item.id)}>{item.title}</button></td>
+                          onClick={() => toggleDetail(item.id)}>{item.title}</button></td>
                         <td>{item.ownerId}</td>
                         <td><WorkspaceTime iso={item.updatedAt} /></td>
                         <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                           <button className={styles.titleButton} type="button" aria-expanded={selectedId === item.id}
                             aria-label={`${selectedId === item.id ? "收起" : "查看详情"} ${item.title}`}
-                            onClick={() => setSelectedId(current => current === item.id ? undefined : item.id)}>
+                            onClick={() => toggleDetail(item.id)}>
                             {selectedId === item.id ? "收起" : "查看详情"}
                           </button>
                         </td>

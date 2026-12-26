@@ -217,6 +217,11 @@ describe("Agent 工作台", () => {
     expect(await screen.findByText("read only")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "会话详情" })).queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "发送" })).not.toBeInTheDocument();
+    const title = screen.getByRole("button", { name: "Alpha" });
+    expect(title).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(title);
+    expect(title).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("region", { name: "会话详情" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole("textbox", { name: /用户 ID/ }), { target: { value: ownerId } });
     fireEvent.click(screen.getByRole("button", { name: "查询" }));
     expect(screen.queryByText("read only")).not.toBeInTheDocument();
