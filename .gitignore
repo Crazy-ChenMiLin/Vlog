@@ -29,7 +29,7 @@ dist/
 target/
 .tmp/
 # AI 临时产物与废弃文件（只放 trash/，禁止入库）
-trash/
+/trash/
 
 # 资讯采集拉取游标（本地状态，可丢，丢了全量重拉）
 news_collect/.d1_watermark.json
