@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import AppLayout from "@/components/layout/AppLayout";
 import { ConversationPanel, WorkspaceReadError, WorkspaceTime } from "@/features/agentWorkspace/ConversationPanel";
 import { useAgentRead, useAgentWorkspaceSession } from "@/features/agentWorkspace/workspaceState";
@@ -27,6 +27,13 @@ function AdminWorkspace({ accessToken }: { accessToken: string }) {
   const result = list.state.status === "ready" ? list.state.data : undefined;
   const totalPages = result ? Math.max(1, Math.ceil(result.total / result.size)) : undefined;
 
+  useEffect(() => {
+    if (totalPages !== undefined && query.page > totalPages) {
+      setSelectedId(undefined);
+      setQuery(current => current === query ? { ...current, page: totalPages } : current);
+    }
+  }, [query, totalPages]);
+
   const changeQuery = (next: typeof query) => {
     setSelectedId(undefined);
     setQuery(next);
@@ -49,19 +56,23 @@ function AdminWorkspace({ accessToken }: { accessToken: string }) {
       <section className={styles.tableCard} aria-label="会话列表">
         {list.state.status === "loading" ? <p className={styles.state} role="status">会话列表加载中…</p> :
           list.state.status === "error" ? <WorkspaceReadError message={list.state.message} retry={list.retry} /> :
-            list.state.data.items.length === 0 ? <p className={styles.state}>没有匹配的会话</p> : (
+            list.state.data.items.length === 0 ? <p className={styles.state}>{query.ownerId ? "没有符合条件的会话，可清空或调整用户 ID 后重试。" : "暂无 Agent 会话"}</p> : (
               <div className={styles.tableWrap}>
-                <table className={styles.table} aria-label="Agent 会话列表">
-                  <thead><tr><th scope="col">标题</th><th scope="col">用户 ID</th><th scope="col">更新时间</th></tr></thead>
+                <table className={styles.table}>
+                  <thead><tr><th scope="col">标题</th><th scope="col">用户 ID</th><th scope="col">更新时间</th><th scope="col" style={{ textAlign: "right" }}>操作</th></tr></thead>
                   <tbody>
                     {list.state.data.items.map(item => (
                       <tr key={item.id}>
-                        <td>
-                          <button className={styles.titleButton} type="button" aria-expanded={selectedId === item.id}
-                            onClick={() => setSelectedId(current => current === item.id ? undefined : item.id)}>{item.title}</button>
-                        </td>
+                        <td><strong title={item.title}>{item.title}</strong></td>
                         <td>{item.ownerId}</td>
                         <td><WorkspaceTime iso={item.updatedAt} /></td>
+                        <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                          <button className={styles.titleButton} type="button" aria-expanded={selectedId === item.id}
+                            aria-label={`${selectedId === item.id ? "收起" : "查看"} ${item.title}`}
+                            onClick={() => setSelectedId(current => current === item.id ? undefined : item.id)}>
+                            {selectedId === item.id ? "收起" : "查看详情"}
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
