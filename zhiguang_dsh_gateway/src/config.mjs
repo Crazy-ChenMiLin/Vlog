@@ -34,7 +34,8 @@ export function loadConfig(env = process.env, overrides = {}) {
     modelMode: overrides.modelMode ?? env.GATEWAY_MODEL_MODE ?? 'mock',
   }
   if (!['mock'].includes(config.modelMode)) throw new Error('GATEWAY_MODEL_MODE only supports "mock" in this isolated gateway build')
-  if (config.publicOrigin && !/^https?:\/\/[^/]+/u.test(config.publicOrigin)) throw new Error('GATEWAY_PUBLIC_ORIGIN must be an http(s) origin')
+  if (config.publicOrigin) throw new Error('This acceptance build cannot use a public origin')
+  if (config.host !== '127.0.0.1') throw new Error('This acceptance build must bind only to 127.0.0.1')
   return config
 }
 

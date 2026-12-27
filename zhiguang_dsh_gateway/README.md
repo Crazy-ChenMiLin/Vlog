@@ -43,7 +43,7 @@
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
 | `GATEWAY_HOST` / `GATEWAY_PORT` | `127.0.0.1` / `18080` | 网关监听地址与端口 |
-| `GATEWAY_PUBLIC_ORIGIN` | 空 | 浏览器实际访问的根地址（HTTPS 反代/隧道时配置） |
+| `GATEWAY_PUBLIC_ORIGIN` | 空 | 封闭验收中必须留空；禁止通过反代、隧道或端口发布暴露本原型 |
 | `ZHIGUANG_AUTH_BASE_URL` | `http://127.0.0.1:18081` | 知光后端根地址；网关调用 `/api/v1/auth/*` |
 | `ZHIGUANG_DSH_RUNTIME_ROOT` | `/tmp/zhiguang-dsh-gateway` | 每账号运行时根目录（权限 0700） |
 | `DSH_INSTALL_DIR` / `DSH_CLI_PATH` | 镜像预装路径 | 原版 DSH 安装目录与 CLI 入口 |
