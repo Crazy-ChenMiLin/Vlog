@@ -660,31 +660,45 @@ jobs:
     steps:
       # 必须运行在仓库脚本可用之前，因此无法引用仓库内共享脚本，只能内联。
       - name: Checkout（自托管直连/镜像，不依赖 actions/checkout）
+        id: approval_checkout
         env:
-          FETCH_DEPTH: "2"
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          REPO="${GIT_MIRROR_REPO:-${GITHUB_REPOSITORY}}"
+          REPO="${GITHUB_REPOSITORY:?missing GITHUB_REPOSITORY}"
           SHA="${GITHUB_SHA:?missing GITHUB_SHA}"
-          DEPTH="${FETCH_DEPTH:-1}"
-          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-8}"
-          MIRROR_FETCH_TIMEOUT="${GIT_MIRROR_FETCH_TIMEOUT:-15}"
-          DIRECT_FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-45}"
-          # 两个 runner 共用 $HOME；禁止读写共享的 ~/.gitconfig，避免并发任务互删/互设 mirror 配置。
-          # 所有 git 调用只通过 GIT_CONFIG_* 环境与本命令 -c 注入配置。
-          export GIT_CONFIG_GLOBAL=/dev/null
+          BASE=""
+          DIRECT_FETCH_TIMEOUT="${GIT_AI_GATE_DIRECT_TIMEOUT:-12}"
+          MIRROR_FETCH_TIMEOUT="${GIT_AI_GATE_MIRROR_TIMEOUT:-12}"
+          MIRROR="https://gh-proxy.com/https://github.com/"
+
+          valid_sha() {
+            [[ "$1" =~ ^[0-9a-f]{40}$ && ! "$1" =~ ^0+$ ]]
+          }
+
+          if ! valid_sha "$SHA"; then
+            echo "::error::Invalid deployment commit"
+            exit 1
+          fi
+          case "$GITHUB_EVENT_NAME" in
+            push)
+              BASE="$PUSH_BEFORE"
+              if ! valid_sha "$BASE"; then
+                echo "::error::Push approval requires a valid event.before commit"
+                exit 1
+              fi
+              ;;
+            workflow_dispatch) ;; # Resolve the selected commit's first parent after fetching that exact commit.
+            *) echo "::error::Unsupported approval event: $GITHUB_EVENT_NAME"; exit 1 ;;
+          esac
+
+          # Workspace operations do not use the shared runner's global Git config.
+          export GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0=safe.directory
           export GIT_CONFIG_VALUE_0='*'
-          CANDIDATES=(
-            ""
-            "https://ghfast.top/https://github.com/"
-            "https://gh-proxy.com/https://github.com/"
-            "https://github.moeyy.xyz/https://github.com/"
-            "https://v4.gh-proxy.org/https://github.com/"
-          )
           cd "$GITHUB_WORKSPACE"
-          if [ ! -d .git ]; then
+          if [ ! -e .git ]; then
             git init -q
             git remote add origin "https://github.com/${REPO}.git"
           fi
@@ -734,76 +748,103 @@ jobs:
             return 1
           }
 
-          fetch_with() {
-            local mirror="$1" limit="$2"
-            local -a extra=()
-            if [ -n "$mirror" ]; then
-              extra+=(-c "url.${mirror}.insteadOf=https://github.com/")
-            fi
-            ensure_no_git_lock || return 1
-            timeout --kill-after=5 "$limit" git -c http.version=HTTP/1.1 "${extra[@]}" fetch \
-              --no-tags --prune --no-recurse-submodules \
-              --depth="$DEPTH" origin "+${SHA}:refs/remotes/origin/ci-head"
+          have_commit() {
+            [ "$(git cat-file -t "$1" 2>/dev/null)" = commit ] && git cat-file -e "${1}^{tree}" 2>/dev/null
           }
 
-          # 并行探测直连 + 镜像（各最多 PROBE_TIMEOUT 秒），再按候选顺序逐路 fetch；
-          # 整轮失败（GitHub 出网抖动）时隔 5s 重试，最多 3 轮。
-          probe_and_fetch() {
-            local tmp idx pids m i ok
-            tmp="$(mktemp -d)"
-            idx=0
-            pids=()
-            for m in "${CANDIDATES[@]}"; do
-              idx=$((idx + 1))
-              (
-                target="https://github.com/${REPO}.git"
-                [ -n "$m" ] && target="${m}${REPO}.git"
-                if timeout "$PROBE_TIMEOUT" git -c http.version=HTTP/1.1 ls-remote "$target" HEAD >/dev/null 2>&1; then
-                  printf '%s' "$m" > "$tmp/$idx"
-                fi
-              ) &
-              pids+=("$!")
-            done
-            for pid in "${pids[@]}"; do wait "$pid" || true; done
-
-            ok=false
-            for i in $(seq 1 ${#CANDIDATES[@]}); do
-              [ -f "$tmp/$i" ] || continue
-              m="$(cat "$tmp/$i")"
-              echo "尝试 ${m:-直连 github.com}..."
-              if fetch_with "$m" "$([[ -n "$m" ]] && echo "$MIRROR_FETCH_TIMEOUT" || echo "$DIRECT_FETCH_TIMEOUT")"; then
-                ok=true
-                break
-              fi
-              echo "::warning::${m:-直连 github.com} fetch 失败，尝试下一条路径"
-            done
-            if [ "$ok" != "true" ]; then
-              echo "探测未命中或探测路径均失败，直连重试..."
-              if fetch_with "" "$DIRECT_FETCH_TIMEOUT"; then
-                ok=true
-              fi
-            fi
-            rm -rf "$tmp"
-            [ "$ok" = "true" ]
-          }
-
-          checked_out=false
-          for round in 1 2 3; do
-            echo "checkout 第 ${round}/3 轮..."
-            if probe_and_fetch; then
-              checked_out=true
-              break
-            fi
-            if [ "$round" -lt 3 ]; then
-              echo "::warning::第 ${round} 轮 checkout 失败，5s 后重试"
-              sleep 5
-            fi
-          done
-          if [ "$checked_out" != "true" ]; then
-            echo "::error::git fetch 失败：直连与所有镜像均不可用（已重试 3 轮）"
-            exit 1
+          ensure_no_git_lock
+          route_file="$(git rev-parse --absolute-git-dir)/zhiguang-ai-gate-last-route"
+          routes=(direct mirror)
+          if [[ -f "$route_file" && ! -L "$route_file" && -O "$route_file" ]] && [ "$(<"$route_file")" = "$REPO mirror" ]; then
+            routes=(mirror direct)
           fi
-          git reset --hard refs/remotes/origin/ci-head
+
+          remember_route() {
+            local temporary_hint
+            temporary_hint="$(mktemp "${route_file}.XXXXXX")" || return 1
+            if printf '%s %s\n' "$REPO" "$1" > "$temporary_hint" && mv -fT -- "$temporary_hint" "$route_file"; then
+              return 0
+            fi
+            rm -f -- "$temporary_hint"
+            return 1
+          }
+
+          fetch_root=""
+          cache_hit=true
+          cleanup_fetch() {
+            if [[ -n "$fetch_root" && "$fetch_root" == "$RUNNER_TEMP"/ai-gate-fetch.* ]]; then
+              rm -rf -- "$fetch_root"
+            fi
+          }
+          trap cleanup_fetch EXIT
+
+          verify_commits() {
+            local commit
+            for commit in "$@"; do have_commit "$commit" || return 1; done
+          }
+
+          fetch_exact() {
+            local commit destination route round url limit
+            local -a refspecs=()
+            for commit in "$@"; do
+              if ! have_commit "$commit"; then
+                destination=head
+                if [ "$commit" != "$SHA" ]; then destination=base; fi
+                refspecs+=("+${commit}:refs/ci/approval/$destination")
+              fi
+            done
+            if [ "${#refspecs[@]}" -eq 0 ]; then return 0; fi
+            cache_hit=false
+
+            # Network Git uses a fresh bare repository and an empty environment, so workspace
+            # URL rewrites, extra headers, credentials and inherited GIT_CONFIG_* cannot reach the mirror.
+            if [ -z "$fetch_root" ]; then
+              fetch_root="$(mktemp -d "${RUNNER_TEMP:?missing runner temp}/ai-gate-fetch.XXXXXX")" || return 1
+              fetch_env=(env -i "PATH=$PATH" "HOME=$fetch_root" GIT_CONFIG_NOSYSTEM=1
+                         GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_ALLOW_PROTOCOL=https)
+              "${fetch_env[@]}" git init --quiet --bare --template= "$fetch_root/git" || return 1
+            fi
+
+            for round in 1 2; do
+              for route in "${routes[@]}"; do
+                url="https://github.com/${REPO}.git"
+                limit="$DIRECT_FETCH_TIMEOUT"
+                if [ "$route" = mirror ]; then url="${MIRROR}${REPO}.git"; limit="$MIRROR_FETCH_TIMEOUT"; fi
+                echo "AI checkout fetch: round=$round route=$route timeout=${limit}s inputs=${#refspecs[@]}"
+                if "${fetch_env[@]}" timeout --kill-after=2 "$limit" git --git-dir="$fetch_root/git" \
+                  -c http.version=HTTP/1.1 fetch --no-tags --no-recurse-submodules --depth=1 "$url" "${refspecs[@]}"; then
+                  ensure_no_git_lock || return 1
+                  GIT_ALLOW_PROTOCOL=file git fetch --no-tags --no-recurse-submodules \
+                    --depth=1 --update-shallow "$fetch_root/git" "${refspecs[@]}" || return 1
+                  verify_commits "$@" || return 1
+                  remember_route "$route" || true
+                  return 0
+                fi
+                echo "::warning::AI checkout fetch failed on $route; switching route"
+              done
+              if [ "$round" -eq 1 ]; then sleep 2; fi
+            done
+            echo "::error::Unable to obtain the exact commits required for deployment approval"
+            return 1
+          }
+
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            fetch_exact "$SHA"
+            # Read the immutable commit header: HEAD^ omits a parent hidden by a shallow boundary.
+            BASE="$(git cat-file commit "$SHA" | awk '/^$/ { body=1 } !body && /^parent / { if (!seen++) print $2 }')"
+            if ! valid_sha "$BASE"; then
+              echo "::error::Manual approval requires a parent of the selected commit"
+              exit 1
+            fi
+          fi
+          approval_inputs=("$SHA")
+          if [ "$BASE" != "$SHA" ]; then approval_inputs+=("$BASE"); fi
+          fetch_exact "${approval_inputs[@]}"
+          if [ "$cache_hit" = true ]; then
+            echo "AI checkout cache hit: head and baseline present; no network fetch"
+          fi
+          ensure_no_git_lock
+          git checkout --force --detach "$SHA"
           # 清理未跟踪的源码残留；-fd 不删 .gitignore 中的 node_modules/dist/target 等缓存，
           # 这些缓存分别由 lock 哈希 / dist 标记校验，不存在陈旧产物被误用。
           git clean -fd
@@ -811,6 +852,8 @@ jobs:
             echo "::error::checkout SHA 不符（期望 $SHA，实际 $(git rev-parse HEAD)）"
             exit 1
           fi
+          printf 'base_sha=%s\n' "$BASE" >> "$GITHUB_OUTPUT"
+          echo "AI approval inputs: head=$SHA base=$BASE"
           echo "Checked out $(git rev-parse --short HEAD) at $(date -u +%H:%M:%S)"
       - name: Set up Node
         timeout-minutes: 5
@@ -825,10 +868,12 @@ jobs:
           NACOS_USERNAME: ${{ secrets.NACOS_USERNAME }}
           NACOS_PASSWORD: ${{ secrets.NACOS_PASSWORD }}
           AI_GATE_TIMEOUT_MS: "240000"
-          BASE_SHA: ${{ github.event.before }}
+          BASE_SHA: ${{ steps.approval_checkout.outputs.base_sha }}
           HEAD_SHA: ${{ github.sha }}
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
-        run: node .github/scripts/ai/ai-gate.mjs
+        run: |
+          : "${BASE_SHA:?missing verified approval baseline}"
+          node .github/scripts/ai/ai-gate.mjs
 
   cd-release:
     name: CD / Release · 发布与线上巡检
