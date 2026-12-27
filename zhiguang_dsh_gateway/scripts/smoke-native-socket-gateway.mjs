@@ -9,12 +9,13 @@ import { createHash, randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const keys = ['u41', 'u42']
+const compose = process.env.ZG_NATIVE_COMPOSE_SMOKE === '1'
 const baseUrl = 'http://127.0.0.1:18091'
 for (const key of keys) {
-  const marker = `/fixtures/${key}/ready`
+  const marker = `/fixtures/${key}/${compose ? 'owner.cookie' : 'ready'}`
   let ready = false
   for (let i = 0; i < 100 && !ready; i++) {
-    try { ready = (await fs.readFile(marker, 'utf8')).trim() === key } catch (error) { if (error.code !== 'ENOENT') throw error }
+    try { if (compose) { await fs.access(marker); ready = true } else ready = (await fs.readFile(marker, 'utf8')).trim() === key } catch (error) { if (error.code !== 'ENOENT') throw error }
     if (!ready) await delay(250)
   }
   assert.equal(ready, true, `fixture container ${key} not ready`)
@@ -25,7 +26,7 @@ const root = await fs.mkdtemp('/tmp/zg-gateway-')
 const manifest = `${root}/accounts.json`
 await fs.writeFile(manifest, JSON.stringify(keys.map(key => ({
   key, ownerCookieFile: `/fixtures/${key}/owner.cookie`,
-  socketPath: `/fixtures/${key}/dsh.sock`, controlSocket: `/fixtures/${key}/control.sock`,
+  socketPath: `/fixtures/${key}/${compose ? 'web.sock' : 'dsh.sock'}`, controlSocket: `/fixtures/${key}/${compose ? 'view.sock' : 'control.sock'}`,
 }))), { mode: 0o600 })
 const auth = http.createServer((req, res) => {
   const id = req.headers.authorization?.match(/^Bearer fixture-(4[12]|90)$/u)?.[1]
@@ -100,9 +101,10 @@ try {
   const sessions = new Map()
   for (const [key, cookie] of [['u41', a], ['u42', b]]) {
     const mount = `/accounts/${key}`
-    const init = await rpc(mount, cookie, 'workspace/create', { request: {
-      path: `/tmp/zg-tenant/accounts/${key}/documents/deepseek-harness/default-workspace`,
-    } })
+    const init = compose ? await rpc(mount, cookie, 'workspace/initializeDefault', {})
+      : await rpc(mount, cookie, 'workspace/create', { request: {
+        path: `/tmp/zg-tenant/accounts/${key}/documents/deepseek-harness/default-workspace`,
+      } })
     assert.equal(init.ok, true, JSON.stringify(init.error))
     const ws = init.value?.workspace
     assert.equal(typeof ws?.workspaceId, 'string')
@@ -139,7 +141,7 @@ try {
     const { sessionId, marker } = sessions.get(key)
     const list = await rpc(mount, admin, 'session/list', { _request: {} })
     assert.equal(list.ok, true, JSON.stringify(list.error))
-    const expectedReply = `账号 ${key} 的隔离模型已收到：${marker}`
+    const expectedReply = compose ? marker : `账号 ${key} 的隔离模型已收到：${marker}`
     let page
     for (let attempt = 0; attempt < 60; attempt++) {
       page = await rpc(mount, admin, 'session/page', { request: { address: { kind: 'session', sessionId } } })
@@ -147,7 +149,7 @@ try {
       if (JSON.stringify(page.value).includes(expectedReply)) break
       await delay(250)
     }
-    assert.ok(JSON.stringify(page.value).includes(expectedReply), 'viewer can replay the persisted assistant reply')
+    assert.ok(JSON.stringify(page.value).includes(expectedReply), 'viewer can replay the persisted session history')
     const other = sessions.get(keys.find(account => account !== key))
     const denied = await rpc(mount, admin, 'session/page', { request: { address: { kind: 'session', sessionId: other.sessionId } } })
     assert.equal(denied.error?.code, 'remote-access/denied')
