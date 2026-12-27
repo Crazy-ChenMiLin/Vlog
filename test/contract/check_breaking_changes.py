@@ -24,6 +24,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # git 只认正斜杠路径，Windows 上用反斜杠会报「找不到」
@@ -148,26 +149,33 @@ def main():
     ap.add_argument("--format", default="text", help="传给 oasdiff 的 --format")
     args = ap.parse_args()
 
-    if args.baseline:
-        if not os.path.exists(args.baseline):
+    oas = None
+    explicit_baseline = args.baseline
+    if explicit_baseline:
+        if not os.path.exists(explicit_baseline):
             print(f"[SKIP] baseline 不存在：{args.baseline}")
             return 0
-        baseline_text = open(args.baseline, encoding="utf-8").read()
-        baseline_path = args.baseline
+        with open(explicit_baseline, encoding="utf-8") as f:
+            baseline_text = f.read()
+        if os.path.exists(args.current):
+            oas = diff_with_oasdiff(explicit_baseline, args.current, args.format)
     else:
         baseline_text = git_show(args.baseline_ref, SPEC_REL)
         if baseline_text is None:
             print(f"[SKIP] git 里找不到 {args.baseline_ref}:{SPEC_REL}（首次提交或浅克隆），跳过破坏性变更检查")
             return 0
-        baseline_path = os.path.join(REPO, ".git", "oasdiff-baseline.json")
-        with open(baseline_path, "w", encoding="utf-8") as f:
-            f.write(baseline_text)
 
     if not os.path.exists(args.current):
         print(f"[FATAL] current 不存在：{args.current}")
         return 2
 
-    oas = diff_with_oasdiff(baseline_path, args.current, args.format)
+    if not explicit_baseline and shutil.which("oasdiff"):
+        # A linked worktree has a .git file, not a directory. Keep the snapshot isolated.
+        with tempfile.TemporaryDirectory(prefix="oasdiff-") as folder:
+            baseline_path = os.path.join(folder, "openapi.json")
+            with open(baseline_path, "w", encoding="utf-8") as f:
+                f.write(baseline_text)
+            oas = diff_with_oasdiff(baseline_path, args.current, args.format)
     if oas is not None:
         code, out = oas
         print(f"[oasdiff] baseline={args.baseline_ref}  current={os.path.relpath(args.current, REPO)}")

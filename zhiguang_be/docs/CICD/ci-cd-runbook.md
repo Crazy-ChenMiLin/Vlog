@@ -401,3 +401,15 @@ curl -sS -X POST "http://<host>:8080/api/v2/files/content" \
 - [ ] 当前已知瓶颈：后端部署+健康检查 60~155s、UI 回归 Playwright 约 40s、E2E 与 backend pipeline 同 runner 时串行约 60s、checkout 受 GitHub 网络抖动影响
 - [ ] 每次只改一个瓶颈，记录改动前/后成功 run 的 run ID 与耗时；改动必须走 PR 并通过 AI 审批、契约、E2E、UI 回归
 - [ ] 不跳过任何质量闸门；不把失败 run 当成优化基线；AI 反思建议只作为候选，落地前需验证与评审
+
+## 七、契约模糊巡检的回归交付
+
+[契约模糊测试](../../../.github/workflows/contract-fuzz.yml)独立于部署运行。只允许白名单内的公开 GET，且第一版只自动跟踪应用自己返回的 HTTP 500（`INTERNAL_ERROR`）。同一接口的正常对照请求必须成功，候选输入须在健康检查正常时连续复现两次。超时、网关错误、环境不可用、无法重测和无法安全提取的输入只保留巡检报告，不开代码 PR。
+
+- 原因不明、AI 不可用或红绿验证不通过：开一个人工定位 Issue；不给 `ai-dev`/`ai-auto` 标签。
+- 根因明确：AI 只给限定模块的 Java 修复和新加的 JUnit 用例。GitHub 托管 runner 在隔离容器中验证：固定基线只加用例时必须是指定用例的断言失败；同一用例加修复后通过；现有后端单测也通过。编译失败、缺测试报告和测试环境故障不算「红」。
+- 只为已验证的结果发布草稿 PR。使用已有 `AUTO_DEV_TOKEN`（该仓库的 Contents、Pull requests 写权限）创建分支和草稿；未配置则转 Issue。使用仓库默认 AI Nacos 配置生成候选，生成和发布不执行候选代码。
+- 同一接口、同一应用 500 类别只建立一个跟踪项。若原项已关闭，Actions 摘要标记「疑似再次回归」并链接旧记录，不重复建单、不自动重开或覆盖分支；不同根因由人工区分。每次巡检最多跟踪一个**新的**候选，已跟踪项不会挡住其他接口。不能构造同路由正常对照的无参数接口仅留报告。
+- 草稿等人工看完再标为可审阅，仍须通过正常 PR 检查。`ai/contract-regression/` 分支始终不参与自动合并，不改部署门禁。
+- 在 Actions 的契约模糊测试页面可手动运行 `main` 或临时停用该工作流。巡检报告在 `api-fuzz-report-<尝试次数>`（14 天），红绿结果在 `regression-verify` 日志。验证和发布是不同 job；前者仅能读仓库基线，不获取 Nacos 凭证和写 token，候选代码只在断网容器运行。
+- 链路判定分别位于 [复现脚本](../../../test/contract/fuzz_followup.py)、[红绿验证](../../../test/contract/verify_fuzz_regression.py) 和 [发布脚本](../../../.github/scripts/ai/fuzz-regression.mjs)。发布若报 401/403，检查仓库 Actions secrets 中 `AUTO_DEV_TOKEN` 的有效期与权限，然后在有效期内重跑失败作业。若出现未交付的同名分支，不强制覆盖；先确认有没有关联 PR 或人工改动，再处理。
