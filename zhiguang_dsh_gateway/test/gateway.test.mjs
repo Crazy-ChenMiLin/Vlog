@@ -37,7 +37,7 @@ async function get(base, pathname, { cookie, headers = {}, redirect = 'manual' }
   })
 }
 
-function openWebSocket(base, reqPath, { cookie, origin } = {}) {
+function openWebSocket(base, reqPath, { cookie, origin, keepOpen = false } = {}) {
   return new Promise((resolve, reject) => {
     const url = new URL(reqPath, base)
     const key = randomBytes(16).toString('base64')
@@ -58,6 +58,10 @@ function openWebSocket(base, reqPath, { cookie, origin } = {}) {
       const chunks = [head]
       socket.on('data', chunk => chunks.push(chunk))
       socket.on('error', () => {})
+      if (keepOpen) {
+        const closed = new Promise(resolveClose => socket.once('close', resolveClose))
+        return resolve({ status: response.statusCode, socket, closed })
+      }
       setTimeout(() => {
         socket.destroy()
         resolve({ status: response.statusCode, headers: response.headers, data: Buffer.concat(chunks).toString('utf8') })
@@ -232,6 +236,9 @@ test('gateway enforces server-side account isolation, admin view and live roles'
 
   // Logout is CSRF-protected and invalidates the gateway session.
   const adminFresh = await login(base, admin.identifier, admin.password)
+  const live = await openWebSocket(base, '/admin/view/u1002/api/remote.mux', { cookie: adminFresh.cookie, keepOpen: true })
+  assert.equal(live.status, 101)
+  t.after(() => live.socket.destroy())
   const page = await (await get(base, '/admin', { cookie: adminFresh.cookie })).text()
   const csrf = page.match(/name="csrf" value="([^"]+)"/u)?.[1]
   assert.ok(csrf)
@@ -251,6 +258,10 @@ test('gateway enforces server-side account isolation, admin view and live roles'
   assert.equal(logout.status, 303)
   assert.match(logout.headers.getSetCookie()[0], /Max-Age=0/u)
   assert.equal((await get(base, '/admin', { cookie: adminFresh.cookie })).status, 303)
+  await new Promise((resolve, reject) => {
+    const deadline = setTimeout(() => reject(new Error('Gateway left an upgraded socket open after logout')), 1000)
+    live.closed.then(() => { clearTimeout(deadline); resolve() })
+  })
 
   // Distinct per-account DSH homes, workspaces, keys, and model registrations.
   const instanceA = gateway.instanceManager.get('u1001')

@@ -104,6 +104,7 @@ export class DshGateway {
       })
     })
     this.connectionSockets = new Set()
+    this.sessionSockets = new Map()
     this.server.on('connection', socket => {
       this.connectionSockets.add(socket)
       socket.once('close', () => this.connectionSockets.delete(socket))
@@ -318,11 +319,32 @@ export class DshGateway {
     if (csrf !== session.csrf) {
       return sendHtml(res, 403, renderError({ status: 403, title: '请求被拒绝', message: '退出登录校验失败。' }))
     }
-    this.sessions.delete(session.sid)
+    this.#invalidateSession(session.sid)
     const refreshToken = session.tokens?.refreshToken
     if (refreshToken) void this.auth.logout(refreshToken)
     res.setHeader('Set-Cookie', clearSessionCookieHeader(this.#isSecure(req)))
     redirect(res, 303, '/login')
+  }
+
+  #invalidateSession(sid) {
+    this.sessions.delete(sid)
+    for (const socket of this.sessionSockets.get(sid) ?? []) socket.destroy()
+    this.sessionSockets.delete(sid)
+  }
+
+  #trackSessionSocket(session, socket) {
+    if (this.sessions.get(session.sid) !== session || socket.destroyed) return false
+    const sockets = this.sessionSockets.get(session.sid) ?? new Set()
+    sockets.add(socket)
+    this.sessionSockets.set(session.sid, sockets)
+    const lifetime = setTimeout(() => socket.destroy(), Math.max(1, session.expiresAt - Date.now()))
+    lifetime.unref()
+    socket.once('close', () => {
+      clearTimeout(lifetime)
+      sockets.delete(socket)
+      if (!sockets.size) this.sessionSockets.delete(session.sid)
+    })
+    return true
   }
 
   async #refreshIdentity(session) {
@@ -358,10 +380,12 @@ export class DshGateway {
     if (Date.now() - session.adminVerifiedAt < this.config.adminRecheckMs) return 'admin'
     try {
       const { account } = await this.#refreshIdentity(session)
-      return account.role === 'ADMIN' ? 'admin' : 'forbidden'
+      if (account.role === 'ADMIN') return 'admin'
+      this.#invalidateSession(session.sid)
+      return 'forbidden'
     } catch (error) {
       if (error?.unauthorized || (error instanceof AuthUpstreamError && error.status === 401)) {
-        this.sessions.delete(session.sid)
+        this.#invalidateSession(session.sid)
         return 'invalid'
       }
       this.#log('warn', `admin identity recheck failed: ${error instanceof Error ? error.message : String(error)}`)
@@ -585,8 +609,9 @@ export class DshGateway {
       try { socket.destroy() } catch {}
     })
     upstream.on('upgrade', (upstreamRes, upstreamSocket, upstreamHead) => {
-      if (settled) {
+      if (settled || !this.#trackSessionSocket(auth.session, socket)) {
         upstreamSocket.destroy()
+        socket.destroy()
         return
       }
       settled = true
