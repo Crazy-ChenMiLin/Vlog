@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import { constants } from 'node:fs'
+import path from 'node:path'
 import { instanceTransport } from './instance-transport.mjs'
 
 async function readPrivate(file, limit) {
@@ -22,10 +23,14 @@ export async function loadProvisionedInstances(file, { allowEmpty = false } = {}
   if (!Array.isArray(rows) || (!allowEmpty && rows.length === 0) || rows.length > 128) throw new Error('Invalid DSH tenant manifest')
   const entries = new Map()
   const usedSockets = new Set()
+  const usedOwnerFiles = new Set()
   for (const row of rows) {
     const { key, socketPath, controlSocket, ownerCookieFile } = row ?? {}
     if (typeof key !== 'string' || !/^u[1-9][0-9]{0,18}$/u.test(key) || entries.has(key)
-      || typeof ownerCookieFile !== 'string' || !ownerCookieFile.startsWith('/')) throw new Error('Invalid DSH tenant entry')
+      || typeof ownerCookieFile !== 'string' || !path.posix.isAbsolute(ownerCookieFile)
+      || path.posix.normalize(ownerCookieFile) !== ownerCookieFile || ownerCookieFile.includes('\0')) throw new Error('Invalid DSH tenant entry')
+    if (usedOwnerFiles.has(ownerCookieFile)) throw new Error('DSH tenant credential files must be distinct')
+    usedOwnerFiles.add(ownerCookieFile)
     for (const socket of [socketPath, controlSocket]) {
       instanceTransport({ socketPath: socket })
       if (typeof socket !== 'string' || usedSockets.has(socket)) throw new Error('DSH tenant sockets must be distinct')
