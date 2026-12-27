@@ -4,6 +4,7 @@ import path from 'node:path'
 import { AccountRegistry, normalizeRole } from './accounts.mjs'
 import { AuthUpstreamError, ZhiguangAuthClient } from './auth-client.mjs'
 import { DshInstanceManager } from './dsh-instance.mjs'
+import { instanceTransport } from './instance-transport.mjs'
 import { renderAdmin, renderError, renderLogin } from './html.mjs'
 import { MockModelServer } from './mock-model.mjs'
 import { SessionStore, clearSessionCookieHeader, sessionCookieHeader } from './session-store.mjs'
@@ -512,7 +513,7 @@ export class DshGateway {
     return { auth, account, instance }
   }
 
-  #upstreamHeaders(req, instance, upstreamPath) {
+  #upstreamHeaders(req, instance, upstreamPath, transport) {
     const headers = {}
     for (const [name, value] of Object.entries(req.headers)) {
       const lower = name.toLowerCase()
@@ -522,8 +523,7 @@ export class DshGateway {
       if (lower === 'x-forwarded-for' || lower === 'x-forwarded-host' || lower === 'x-forwarded-proto' || lower === 'forwarded') continue
       headers[lower] = value
     }
-    const authority = `127.0.0.1:${instance.port}`
-    const origin = `http://${authority}`
+    const { authority, origin } = transport
     headers.host = authority
     headers.origin = origin
     headers.cookie = instance.cookie
@@ -536,10 +536,10 @@ export class DshGateway {
     if (!context) return
     const { instance } = context
     const upstreamPath = `${mount.rest}${url.search}`
-    const upstreamHeaders = this.#upstreamHeaders(req, instance, mount.rest)
+    const transport = instanceTransport(instance)
+    const upstreamHeaders = this.#upstreamHeaders(req, instance, mount.rest, transport)
     const upstream = http.request({
-      host: '127.0.0.1',
-      port: instance.port,
+      ...transport.target,
       method: req.method,
       path: upstreamPath,
       headers: upstreamHeaders,
@@ -553,7 +553,7 @@ export class DshGateway {
         if (['set-cookie', 'cache-control', 'surrogate-control', 'cdn-cache-control', 'cloudflare-cdn-cache-control', 'expires'].includes(lower)) continue
         if (HOP_BY_HOP.has(lower)) continue
         if (lower === 'location' && typeof value === 'string') {
-          const upstreamOrigin = `http://127.0.0.1:${instance.port}`
+          const upstreamOrigin = transport.origin
           const gatewayPrefix = mount.kind === 'admin-view' ? `/admin/view/${mount.key}` : `/accounts/${mount.key}`
           headers[name] = value.startsWith(upstreamOrigin)
             ? `${gatewayPrefix}${value.slice(upstreamOrigin.length) || '/'}`
@@ -613,13 +613,13 @@ export class DshGateway {
       return
     }
     const upstreamPath = `${mount.rest}${url.search}`
-    const headers = this.#upstreamHeaders(req, instance, mount.rest)
+    const transport = instanceTransport(instance)
+    const headers = this.#upstreamHeaders(req, instance, mount.rest, transport)
     headers.connection = 'Upgrade'
     headers.upgrade = req.headers.upgrade ?? 'websocket'
 
     const upstream = http.request({
-      host: '127.0.0.1',
-      port: instance.port,
+      ...transport.target,
       method: 'GET',
       path: upstreamPath,
       headers,
