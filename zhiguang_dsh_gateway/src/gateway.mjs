@@ -344,11 +344,18 @@ export class DshGateway {
       const status = error?.status === 401 ? 401 : 503
       return sendJson(res, status, { error: status === 401 ? 'unauthenticated' : 'auth_unavailable' })
     }
+    if (this.config.provisionedSite) {
+      const id = user?.id
+      if ((typeof id !== 'string' && !Number.isSafeInteger(id)) || !/^[1-9][0-9]{0,18}$/u.test(String(id))) {
+        return sendJson(res, 502, { error: 'invalid_identity' })
+      }
+      if (String(user.role ?? '').toUpperCase() !== 'ADMIN' && !this.instanceManager.has(`u${id}`)) {
+        // Do not persist metadata for real site users who have not been admitted.
+        return sendJson(res, 403, { error: 'account_not_provisioned' })
+      }
+    }
     let account
     try { account = this.registry.touch(user) } catch { return sendJson(res, 502, { error: 'invalid_identity' }) }
-    if (this.config.provisionedSite && account.role !== 'ADMIN' && !this.instanceManager.has(account.key)) {
-      return sendJson(res, 403, { error: 'account_not_provisioned' })
-    }
     // Deliberately do not acquire or adopt the site's refresh credential. Revalidate this access token.
     this.#issueSession(req, res, account, { accessToken: token, exchangeOnly: true }, { json: req.headers.accept === 'application/json' })
   }
