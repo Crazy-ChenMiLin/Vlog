@@ -63,6 +63,8 @@
 
 ## 六、运行与验证
 
+要同时预览知光入口和原版 DSH（**仅本机模拟数据**），安装前端依赖、将 `DSH_INSTALL_DIR` 指向 `0.3.0-rc.5`，从仓库根运行 `node zhiguang_dsh_gateway/scripts/local-site-preview.mjs`。脚本会启动独立的本机前端和原版 DSH 网关，打印 `http://127.0.0.1:15173/my-agent` 及临时账号文件位置。用文件内的测试账号在本机登录；不要使用真实知光账号。按 Ctrl+C 结束。预览不会将上线流量指向此进程，也不会改动当前 DSH 配置。
+
 ```bash
 cd zhiguang_dsh_gateway
 node --test test/*.test.mjs
