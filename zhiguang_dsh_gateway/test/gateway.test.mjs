@@ -330,6 +330,23 @@ test('gateway enforces server-side account isolation, admin view and live roles'
   assert.notEqual((await openWebSocket(base, '/admin/view/u1001/api/remote.mux', { cookie: lockedAdmin.cookie })).status, 101)
   assert.equal((await get(base, '/accounts/u1001/echo', { cookie: aLogin.cookie })).status, 200)
 
+  // A supplied issuer grants only the target viewer credential, never an owner cookie.
+  const granted = []
+  let released = 0
+  gateway.adminViewIssuer = { issue: async input => {
+    granted.push(input)
+    return { token: 'a'.repeat(43), revoke: async () => { released++ } }
+  } }
+  assert.equal((await get(base, '/accounts/u1001/fixture-viewer-lease', { cookie: aLogin.cookie, headers: { 'X-Zhiguang-Admin-View': 'a'.repeat(43) } })).status, 401)
+  assert.equal((await get(base, '/admin/view/u1001/fixture-viewer-lease', { cookie: aLogin.cookie })).status, 403)
+  const view = await get(base, '/admin/view/u1001/fixture-viewer-lease', { cookie: lockedAdmin.cookie })
+  assert.equal(view.status, 200)
+  await view.text()
+  assert.deepEqual(granted, [{ accountKey: 'u1001', adminUserId: '9001' }])
+  assert.equal(released, 1)
+  gateway.adminViewIssuer.issue = async () => { throw new Error('fixture issuer unavailable') }
+  assert.equal((await get(base, '/admin/view/u1001/echo', { cookie: lockedAdmin.cookie })).status, 503)
+
   // Distinct per-account DSH homes, workspaces, keys, and model registrations.
   const instanceA = gateway.instanceManager.get('u1001')
   const instanceB = gateway.instanceManager.get('u1002')

@@ -46,6 +46,11 @@ const server = http.createServer((req, res) => {
     res.end()
     return
   }
+  if (url.pathname === '/fixture-viewer-lease') {
+    const ok = req.headers['x-zhiguang-admin-view'] === 'a'.repeat(43) && !req.headers.cookie
+    res.writeHead(ok ? 200 : 401).end()
+    return
+  }
   if (!authorized(req)) {
     res.writeHead(401, { 'Content-Type': 'text/plain' })
     res.end('unauthorized')

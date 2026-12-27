@@ -93,6 +93,7 @@ export class DshGateway {
     this.logger = deps.logger ?? ((level, message) => process.stderr.write(`[gateway] ${level} ${message}\n`))
     this.ownsModel = !deps.model
     this.instanceManager = deps.instanceManager
+    this.adminViewIssuer = deps.adminViewIssuer
     this.gatewayOrigin = config.publicOrigin || ''
     this.server = http.createServer((req, res) => {
       this.#handleRequest(req, res).catch(error => {
@@ -462,7 +463,7 @@ export class DshGateway {
     }
     if (adminState === 'invalid') return { ok: false, status: 401, reason: 'unauthenticated' }
     if (adminState === 'unavailable') return { ok: false, status: 503, reason: 'auth_unavailable' }
-    if (adminState !== 'admin' || !this.config.allowFixtureAdminOwnerView) return { ok: false, status: 403, reason: 'forbidden' }
+    if (adminState !== 'admin' || (!this.adminViewIssuer && !this.config.allowFixtureAdminOwnerView)) return { ok: false, status: 403, reason: 'forbidden' }
     return { ok: true, session, account: this.registry.get(mount.key), admin: true }
   }
 
@@ -513,7 +514,21 @@ export class DshGateway {
     return { auth, account, instance }
   }
 
-  #upstreamHeaders(req, instance, upstreamPath, transport) {
+  async #upstreamCredentials(auth, instance) {
+    if (!auth.admin || !this.adminViewIssuer) return { cookie: instance.cookie }
+    const lease = await this.adminViewIssuer.issue({ accountKey: instance.key, adminUserId: auth.session.userId })
+    if (!lease || typeof lease.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/u.test(lease.token) || typeof lease.revoke !== 'function') {
+      if (typeof lease?.revoke === 'function') await lease.revoke()
+      throw new Error('Invalid DSH viewer credential')
+    }
+    if (this.sessions.get(auth.session.sid) !== auth.session || auth.session.role !== 'ADMIN') {
+      await lease.revoke()
+      throw new Error('DSH viewer authorization expired')
+    }
+    return { 'x-zhiguang-admin-view': lease.token, release: () => lease.revoke() }
+  }
+
+  #upstreamHeaders(req, upstreamPath, transport, credentials) {
     const headers = {}
     for (const [name, value] of Object.entries(req.headers)) {
       const lower = name.toLowerCase()
@@ -526,7 +541,8 @@ export class DshGateway {
     const { authority, origin } = transport
     headers.host = authority
     headers.origin = origin
-    headers.cookie = instance.cookie
+    if (credentials.cookie) headers.cookie = credentials.cookie
+    if (credentials['x-zhiguang-admin-view']) headers['x-zhiguang-admin-view'] = credentials['x-zhiguang-admin-view']
     headers.referer = `${origin}${upstreamPath}`
     return headers
   }
@@ -534,10 +550,15 @@ export class DshGateway {
   async #proxyHttp(req, res, url, mount) {
     const context = await this.#resolveMountInstance(req, res, mount)
     if (!context) return
-    const { instance } = context
+    const { auth, instance } = context
     const upstreamPath = `${mount.rest}${url.search}`
     const transport = instanceTransport(instance)
-    const upstreamHeaders = this.#upstreamHeaders(req, instance, mount.rest, transport)
+    const credentials = await this.#upstreamCredentials(auth, instance).catch(() => null)
+    if (!credentials) return sendJson(res, 503, { error: 'admin_view_unavailable' })
+    const release = () => { void Promise.resolve().then(credentials.release).catch(() => {}) }
+    if (res.destroyed) { release(); return }
+    res.once('close', release)
+    const upstreamHeaders = this.#upstreamHeaders(req, mount.rest, transport, credentials)
     const upstream = http.request({
       ...transport.target,
       method: req.method,
@@ -614,7 +635,12 @@ export class DshGateway {
     }
     const upstreamPath = `${mount.rest}${url.search}`
     const transport = instanceTransport(instance)
-    const headers = this.#upstreamHeaders(req, instance, mount.rest, transport)
+    const credentials = await this.#upstreamCredentials(auth, instance).catch(() => null)
+    if (!credentials) { writeSocketError(socket, 503, 'Service Unavailable'); return }
+    const release = () => { void Promise.resolve().then(credentials.release).catch(() => {}) }
+    if (socket.destroyed) { release(); return }
+    socket.once('close', release)
+    const headers = this.#upstreamHeaders(req, mount.rest, transport, credentials)
     headers.connection = 'Upgrade'
     headers.upgrade = req.headers.upgrade ?? 'websocket'
 
