@@ -38,6 +38,7 @@ export function loadConfig(env = process.env, overrides = {}) {
     // Enabled only by a trusted deployment that supplies an audited same-origin entrypoint.
     allowAccessTokenExchange: overrides.allowAccessTokenExchange === true,
     provisionedSite: overrides.provisionedSite === true,
+    releaseRevision: overrides.releaseRevision,
     mountPath: overrides.mountPath ?? '',
     localSiteOrigin: overrides.localSiteOrigin ?? '',
   }
