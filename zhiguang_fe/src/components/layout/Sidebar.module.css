@@ -100,7 +100,7 @@
 
 .link:focus-visible {
   outline: 2px solid var(--color-primary-strong, #9f4823);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
 @media (hover: hover) {
@@ -116,15 +116,14 @@
     font-weight: 600;
   }
 
-  .link::before {
+  .linkActive::before,
+  .link[aria-current="page"]::before {
     content: "";
     position: absolute;
     inset: 0;
     border-radius: inherit;
     pointer-events: none;
     z-index: 0;
-    opacity: 0;
-    transition: opacity 0.18s ease;
     /* 看得见光，看不见灯：光源置于元素顶部右外侧，宽幅暖白/象牙柔光从右上斜向左下自然淡出 */
     background:
       radial-gradient(
@@ -142,19 +141,28 @@
         transparent 88%
       );
   }
-
-  .linkActive::before,
-  .link[aria-current="page"]::before {
-    opacity: 1;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .link,
-  .link::before,
   .link svg {
     transition: none;
   }
+}
+
+.badge {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-danger, #b4372f);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
 }
 
 .divider {
@@ -366,6 +374,11 @@
     color: var(--color-primary-strong, #9f4823);
   }
 
+  .link:focus-visible {
+    outline: 2px solid var(--color-primary-strong, #9f4823);
+    outline-offset: -2px;
+  }
+
   .label {
     flex: 0 0 auto;
     max-width: 100%;
@@ -394,18 +407,4 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.badge {
-  z-index: 1;
-  flex-shrink: 0;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--color-danger, #b4372f);
-  color: #fff;
-  font-size: 11px;
-  line-height: 18px;
-  text-align: center;
 }
