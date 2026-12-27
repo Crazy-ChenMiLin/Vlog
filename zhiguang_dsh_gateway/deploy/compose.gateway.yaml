@@ -15,6 +15,12 @@ services:
     cpus: 0.5
     working_dir: /opt/zg-native-dsh
     entrypoint: [node, src/site-main.mjs]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:18091/native-dsh/healthz',{signal:AbortSignal.timeout(4000)}).then(r=>r.ok?r.json():null).then(x=>{if(x?.service!=='zhiguang-dsh-gateway'||x?.ok!==true)process.exitCode=1}).catch(()=>{process.exitCode=1})"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
     environment:
       ZG_NATIVE_SITE_ORIGIN: ${ZG_NATIVE_SITE_ORIGIN:?exact site HTTPS origin required}
       ZHIGUANG_AUTH_BASE_URL: ${ZHIGUANG_AUTH_BASE_URL:?trusted auth origin required}
