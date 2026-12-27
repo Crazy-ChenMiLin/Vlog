@@ -13,12 +13,23 @@ const dir = '/fixture/socket'
 const socketPath = path.join(dir, 'dsh.sock')
 const readyPath = path.join(dir, 'ready')
 const config = loadConfig(process.env, { runtimeRoot: '/tmp/zg-tenant' })
+await fs.chmod(dir, 0o700)
+config.viewerHostFixture = {
+  pluginPath: '/work/dsh/admin-view-host.mjs', controlSocket: path.join(dir, 'control.sock'),
+}
+
+function nativeHeaders(req) {
+  const headers = { ...req.headers, host: `127.0.0.1:${instance.port}`, origin: `http://127.0.0.1:${instance.port}` }
+  if (headers['x-zhiguang-admin-view']) delete headers.cookie
+  else headers.cookie = instance.cookie
+  return headers
+}
 if (readInstalledDshVersion(config.dshInstallDir).version !== config.expectedDshVersion) throw new Error('Unexpected native DSH version')
 const model = new MockModelServer()
 await model.start()
 const instance = new DshInstance({ config, model, account: { key, nickname: key }, gatewayOrigin: 'http://127.0.0.1:18080' })
 const relay = http.createServer((req, res) => {
-  const headers = { ...req.headers, host: `127.0.0.1:${instance.port}`, origin: `http://127.0.0.1:${instance.port}`, cookie: instance.cookie }
+  const headers = nativeHeaders(req)
   const upstream = http.request({ host: '127.0.0.1', port: instance.port, path: req.url, method: req.method, headers }, reply => {
     const { 'set-cookie': _, ...safe } = reply.headers
     res.writeHead(reply.statusCode, safe)
@@ -30,8 +41,7 @@ const relay = http.createServer((req, res) => {
 const upgraded = new Set()
 relay.on('upgrade', (req, client, head) => {
   if (req.url !== '/api/remote.mux' || req.headers.upgrade?.toLowerCase() !== 'websocket') return client.destroy()
-  const authority = `127.0.0.1:${instance.port}`
-  const headers = { ...req.headers, host: authority, origin: `http://${authority}`, cookie: instance.cookie }
+  const headers = nativeHeaders(req)
   const request = http.request({ host: '127.0.0.1', port: instance.port, path: req.url, headers })
   upgraded.add(client)
   client.once('close', () => { upgraded.delete(client); request.destroy() })
@@ -57,6 +67,11 @@ relay.on('upgrade', (req, client, head) => {
 })
 try {
   await instance.ensureStarted()
+  try { await fs.access(config.viewerHostFixture.controlSocket) } catch {
+    const log = await fs.readFile(instance.logPath, 'utf8')
+    const indicators = log.split('\n').filter(line => /zhiguang-admin-view-host|viewer control|authorization|plugin.*error/iu.test(line)).slice(-10)
+    throw new Error(`Native viewer host not ready: ${indicators.join('\n')}`)
+  }
   relay.listen(socketPath)
   await once(relay, 'listening')
   await fs.writeFile(readyPath, `${key}\n`, { mode: 0o600 })

@@ -8,7 +8,7 @@ if command -v cygpath >/dev/null 2>&1; then gateway=$(cygpath -am "$gateway"); f
 containers=()
 volumes=()
 cleanup() {
-  for name in "${containers[@]}"; do docker stop -t 3 "$name" >/dev/null 2>&1 || true; done
+  for name in "${containers[@]}"; do docker rm -f "$name" >/dev/null 2>&1 || true; done
   for volume in "${volumes[@]}"; do docker volume rm "$volume" >/dev/null 2>&1 || true; done
 }
 trap cleanup EXIT
@@ -20,7 +20,7 @@ for key in u41 u42; do
   docker run "${common[@]}" --user 0:0 --cap-add CHOWN --mount "type=volume,source=$volume,target=/socket" \
     --entrypoint node "$image" -e 'require("node:fs").chownSync("/socket",1000,1000)'
   name="$prefix-$key"
-  docker run "${common[@]}" -d --name "$name" --user 1000:1000 \
+  docker run "${common[@]:1}" -d --name "$name" --user 1000:1000 \
     --mount "type=volume,source=$volume,target=/fixture/socket" \
     --mount "type=bind,source=$gateway,target=/work,readonly" -w /work \
     -e DSH_INSTALL_DIR=/app/node_modules/@deepseek-ai/dsh --entrypoint node "$image" \

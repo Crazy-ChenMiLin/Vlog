@@ -6,6 +6,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { DshGateway } from '../src/gateway.mjs'
 import { loadConfig } from '../src/config.mjs'
+import { createPrivateAdminViewIssuer } from '../src/private-admin-view-issuer.mjs'
 
 const keys = ['u41', 'u42']
 const hits = []
@@ -21,9 +22,11 @@ for (const key of keys) {
 const gateway = new DshGateway(loadConfig({}, { port: 0, runtimeRoot: '/tmp/zg-gateway' }), {
   logger: () => {},
   authClient: { login: async ({ identifier, password }) => {
-    if (!/^4[12]@fixture\.test$/u.test(identifier) || password !== 'fixture-only') throw new Error('Invalid fixture identity')
-    return { user: { id: identifier.slice(0, 2), role: 'USER' }, tokens: {} }
-  } },
+    if (!/^(4[12]|90)@fixture\.test$/u.test(identifier) || password !== 'fixture-only') throw new Error('Invalid fixture identity')
+    const id = identifier.slice(0, 2)
+    return { user: { id, role: id === '90' ? 'ADMIN' : 'USER' }, tokens: { accessToken: id } }
+  }, me: async id => ({ id, role: id === '90' ? 'ADMIN' : 'USER' }) },
+  adminViewIssuer: createPrivateAdminViewIssuer(keys.map(key => [key, `/fixtures/${key}/control.sock`])),
   instanceManager: {
     ensure: async account => {
       assert.ok(keys.includes(account.key))
@@ -73,5 +76,17 @@ try {
   assert.notEqual(await upgrade('u42', a), 101)
   assert.notEqual(await upgrade('u41', b), 101)
   assert.deepEqual(hits, [...keys, ...keys])
-  console.log('Two native DSH Web containers reached over private sockets (HTTP + WebSocket handshake); cross-account requests never routed')
+  const admin = await login(90)
+  for (const key of keys) {
+    const viewer = await request(`/admin/view/${key}/`, { headers: { Cookie: admin } })
+    assert.equal(viewer.status, 200)
+    assert.equal(viewer.headers.getSetCookie().length, 0)
+    const html = await viewer.text()
+    assert.match(html, /<title>DeepSeek Harness<\/title>/u)
+    const access = html.match(/__DSH_REMOTE_ACCESS__[\s\S]{0,100}/u)?.[0]
+    assert.ok(access, 'native viewer page must carry the DSH access snapshot')
+    assert.doesNotMatch(access, /"owner"\s*:\s*true/u)
+  }
+  assert.equal((await request('/admin/view/u42/', { headers: { Cookie: a } })).status, 403)
+  console.log('Native DSH containers: HTTP, owner WebSocket handshake, separate non-owner admin page with private leases; cross-account requests denied')
 } finally { await gateway.close() }

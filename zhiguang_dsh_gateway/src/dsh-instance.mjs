@@ -54,6 +54,11 @@ function buildOverlay(config, account, workspaceRoot, documentsDirectory) {
     '      config:',
     `        workspaceRoot: ${JSON.stringify(workspaceRoot)}`,
   )
+  if (config.viewerHostFixture) {
+    lines.push('- insert:', '    - id: zhiguang-admin-view-host',
+      `      name: ${JSON.stringify(config.viewerHostFixture.pluginPath)}`, '      config:',
+      `        controlSocket: ${JSON.stringify(config.viewerHostFixture.controlSocket)}`)
+  }
   return lines.join('\n') + '\n'
 }
 
