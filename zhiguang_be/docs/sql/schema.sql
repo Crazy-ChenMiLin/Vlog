@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS know_posts (
     KEY ix_know_posts_tag_ct (tag_id, create_time),
     KEY ix_know_posts_top_ct (is_top, create_time),
     KEY ix_know_posts_creator_status_pub (creator_id, status, publish_time),
+    KEY ix_know_posts_public_feed (status, visible, publish_time),
     CONSTRAINT fk_know_posts_creator FOREIGN KEY (creator_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
