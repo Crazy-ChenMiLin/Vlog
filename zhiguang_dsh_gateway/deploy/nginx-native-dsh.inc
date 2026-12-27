@@ -4,7 +4,7 @@ location = /native-dsh { return 308 /native-dsh/; }
 location ^~ /native-dsh/ {
     proxy_pass http://127.0.0.1:18091;
     proxy_http_version 1.1;
-    proxy_set_header Host $host;
+    proxy_set_header Host $http_host;
     proxy_set_header X-Forwarded-Proto https;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
