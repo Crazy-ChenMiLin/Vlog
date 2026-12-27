@@ -68,10 +68,10 @@ export class SessionStore {
   }
 }
 
-export function sessionCookieHeader(request, { secure = false, maxAgeSeconds }) {
+export function sessionCookieHeader(request, { secure = false, maxAgeSeconds, cookiePath = '/' }) {
   const parts = [
     `${SESSION_COOKIE}=${request}`,
-    'Path=/',
+    `Path=${cookiePath}`,
     'HttpOnly',
     'SameSite=Lax',
     `Max-Age=${maxAgeSeconds}`,
@@ -80,8 +80,8 @@ export function sessionCookieHeader(request, { secure = false, maxAgeSeconds }) 
   return parts.join('; ')
 }
 
-export function clearSessionCookieHeader(secure = false) {
-  const parts = [`${SESSION_COOKIE}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0']
+export function clearSessionCookieHeader(secure = false, cookiePath = '/') {
+  const parts = [`${SESSION_COOKIE}=`, `Path=${cookiePath}`, 'HttpOnly', 'SameSite=Lax', 'Max-Age=0']
   if (secure) parts.push('Secure')
   return parts.join('; ')
 }

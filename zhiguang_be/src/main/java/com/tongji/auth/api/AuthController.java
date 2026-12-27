@@ -17,7 +17,9 @@ import com.tongji.auth.pojo.dto.ClientInfo;
 import com.tongji.auth.pojo.cmd.LoginCommand;
 import com.tongji.auth.authservice.AuthService;
 import com.tongji.auth.tokenservice.JwtService;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
@@ -159,7 +161,18 @@ public class AuthController {
     @Operation(summary = "查询当前登录用户信息", description = "需 Bearer 令牌；从 JWT 解析用户 ID，返回当前用户概要信息。")
     @GetMapping("/me")
     public AuthUserResponse me(@AuthenticationPrincipal Jwt jwt) {
-        long userId = jwtService.extractUserId(jwt);
+        if (jwt == null || !"access".equals(jwtService.extractTokenType(jwt))) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录");
+        }
+        final long userId;
+        try {
+            userId = jwtService.extractUserId(jwt);
+        } catch (IllegalArgumentException error) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录");
+        }
+        if (userId <= 0) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录");
+        }
         return authService.me(userId);
     }
 

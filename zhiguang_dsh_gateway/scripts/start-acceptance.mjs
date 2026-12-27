@@ -18,6 +18,7 @@ const gatewayHost = process.env.GATEWAY_HOST || '127.0.0.1'
 const gatewayPort = Number(process.env.GATEWAY_PORT || '18080')
 const authPort = Number(process.env.AUTH_SIM_PORT || '18081')
 const publicOrigin = process.env.GATEWAY_PUBLIC_ORIGIN || ''
+const localSiteOrigin = process.env.ACCEPTANCE_LOCAL_SITE_ORIGIN || ''
 const guardPluginPath = process.env.GUARD_PLUGIN_PATH || path.join(here, '..', 'dsh', 'account-guard.mjs')
 
 if (!Number.isSafeInteger(gatewayPort) || gatewayPort <= 0 || gatewayPort > 65535) throw new Error('GATEWAY_PORT is invalid')
@@ -45,6 +46,9 @@ const config = loadConfig({}, {
   host: gatewayHost,
   port: gatewayPort,
   publicOrigin,
+  localSiteOrigin,
+  mountPath: localSiteOrigin ? '/native-dsh' : '',
+  allowAccessTokenExchange: Boolean(localSiteOrigin),
   authBaseUrl: sim.url,
   runtimeRoot: path.join(root, 'runtime'),
   dshInstallDir: installDir,

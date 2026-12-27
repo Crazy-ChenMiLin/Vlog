@@ -55,7 +55,15 @@
 
 `main.mjs` 不包含验收测试账号；启动 `start-acceptance.mjs` 会写入 `acceptance.json`（0600），其中含一次性测试账号密码，禁止提交到仓库或用于真实账号。
 
-## 五、运行与验证
+## 五、知光入口接入契约（尚未启用）
+
+- 未来由知光同源入口发起 `POST /auth/exchange`，以 `Authorization: Bearer` 提交浏览器已持有的知光访问令牌，不传请求体。网关对 `Origin` 做精确匹配，通过知光 `/api/v1/auth/me` 获得账号与角色，不取客户端账号字段。成功只返回网关 Cookie 与账号相对跳转位置；不要把令牌放入跳转 URL、iframe 地址或日志。
+- 该接口默认不启用，不可用环境变量直接启用。网关不持有站点刷新令牌，访问令牌失效时须回站点重新换取网关会话。普通用户只进入本人实例；管理员单独走管理入口。
+- 站点前端仅负责从现有登录上下文发起交换并导航到原版 DSH，不复制原版页面。`VITE_NATIVE_DSH_ENTRY_ENABLED` 默认关闭；本地预览脚本开启它，在 `/native-dsh/` 下验证同源代理、会话 Cookie、WebSocket 路由和退出联动。正式入口还没有启用。
+
+## 六、运行与验证
+
+要同时预览知光入口和原版 DSH（**仅本机模拟数据**），安装前端依赖、将 `DSH_INSTALL_DIR` 指向 `0.3.0-rc.5`，从仓库根运行 `node zhiguang_dsh_gateway/scripts/local-site-preview.mjs`。脚本会启动独立的本机前端和原版 DSH 网关，打印 `http://127.0.0.1:15173/my-agent` 及临时账号文件位置。用文件内的测试账号在本机登录；不要使用真实知光账号。按 Ctrl+C 结束。预览不会将上线流量指向此进程，也不会改动当前 DSH 配置。
 
 ```bash
 cd zhiguang_dsh_gateway
@@ -66,15 +74,14 @@ node scripts/smoke-native-http.mjs
 # 仅隔离验收：本地知光认证契约模拟器 + mock 模型 + 原版 DSH 0.3.0-rc.5
 ACCEPTANCE_ROOT=/tmp/zhiguang-dsh-acceptance \
 GATEWAY_PORT=18080 AUTH_SIM_PORT=18081 \
-GATEWAY_PUBLIC_ORIGIN=https://your-tunnel.example \
 node scripts/start-acceptance.mjs
 ```
 
-浏览器打开 `GATEWAY_PUBLIC_ORIGIN`（或本地 `http://127.0.0.1:18080/login`），用 `acceptance.json` 中的测试账号登录。普通账号进入 `/accounts/<key>/`，管理员进入 `/admin`，可点击每个账号的「查看」进入 `/admin/view/<key>/`。
+在运行验收进程的主机上打开 `http://127.0.0.1:18080/login`，用 `acceptance.json` 中的测试账号登录。不得将该原型转发到公网。普通账号进入 `/accounts/<key>/`，管理员进入 `/admin`，可点击每个账号的「查看」进入 `/admin/view/<key>/`。
 
 ## 六、尚未完成 / 上线前必做
 
 1. **真实知光登录联调**：`ZhiguangAuthClient` 按仓库 `模块说明_认证.md` 的真实契约调用；本云容器没有 Java/Maven/数据库/Redis，也不允许触碰线上 Vlog 数据库或发布开关，因此验收用本地契约模拟器验证，尚未对真实后端做端到端测试。请用测试环境账号验证登录、`/me`、刷新、角色变更与登出。
 2. **真实模型接入**：验收使用本地确定性 mock 模型；未复制或使用现有管理员 DSH 的模型凭据。需要为每账号配置独立模型供应商/虚拟密钥后，再把 `GATEWAY_MODEL_MODE` 扩展到真实模型。
 3. **OS/容器级隔离**：当前同 UID 运行，边界依靠每账号网关鉴权与 DSH 插件限制；正式多账号部署应改为每账号独立容器/OS 用户，禁止共享宿主进程、网络、文件系统与容器控制面。
-4. **临时公网隧道**：验收公网地址由 Cloudflare Quick Tunnel 提供，无 SLA；如需长期访问请改用正式域名、TLS 与访问策略，并在网关前配置登录失败限流。
+4. **受保护的验收入口**：当前可用的是本机模拟预览，没有公网验收地址。真实知光账号不能登录模拟预览。生产切换前需提供独立的受控环境、TLS、访问策略和限流，不复用管理员实例。
