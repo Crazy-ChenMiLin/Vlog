@@ -516,7 +516,7 @@ export class DshGateway {
     for (const [name, value] of Object.entries(req.headers)) {
       const lower = name.toLowerCase()
       if (value === undefined) continue
-      if (lower === 'host' || lower === 'origin' || lower === 'cookie' || lower === 'referer') continue
+      if (['host', 'origin', 'cookie', 'referer', 'authorization'].includes(lower)) continue
       if (HOP_BY_HOP.has(lower)) continue
       if (lower === 'x-forwarded-for' || lower === 'x-forwarded-host' || lower === 'x-forwarded-proto' || lower === 'forwarded') continue
       headers[lower] = value
@@ -549,7 +549,7 @@ export class DshGateway {
         const name = raw[i]
         const value = raw[i + 1]
         const lower = name.toLowerCase()
-        if (lower === 'set-cookie') continue
+        if (['set-cookie', 'cache-control', 'surrogate-control', 'cdn-cache-control', 'cloudflare-cdn-cache-control', 'expires'].includes(lower)) continue
         if (HOP_BY_HOP.has(lower)) continue
         if (lower === 'location' && typeof value === 'string') {
           const upstreamOrigin = `http://127.0.0.1:${instance.port}`
@@ -563,6 +563,8 @@ export class DshGateway {
           headers[lower] = value
         }
       }
+      // The same browser can switch users or lose admin access; never cache mounted responses.
+      headers['cache-control'] = 'private, no-store'
       res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.statusMessage, headers)
       upstreamRes.pipe(res)
       upstreamRes.on('error', () => { try { res.destroy() } catch {} })

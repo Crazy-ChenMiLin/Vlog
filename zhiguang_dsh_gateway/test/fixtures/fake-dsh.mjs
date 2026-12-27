@@ -64,6 +64,7 @@ const server = http.createServer((req, res) => {
       workspace: workspaceRoot,
       keyFingerprint: apiKeyFingerprint,
       cookieSeen: authorized(req),
+      authorizationHeaderPresent: Boolean(req.headers.authorization),
       host: req.headers.host,
       origin: req.headers.origin,
       path: req.url,
@@ -72,6 +73,8 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, {
       'Content-Type': 'application/json',
       'Set-Cookie': 'upstream_cookie_should_not_escape=1; Path=/',
+      'Cache-Control': 'public, max-age=60',
+      'CDN-Cache-Control': 'public, max-age=60',
     })
     res.end(body)
     return
