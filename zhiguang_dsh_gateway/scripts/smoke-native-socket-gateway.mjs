@@ -2,15 +2,14 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import http from 'node:http'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { fileURLToPath } from 'node:url'
 import { createHash, randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { DshGateway } from '../src/gateway.mjs'
-import { loadConfig } from '../src/config.mjs'
-import { createPrivateAdminViewIssuer } from '../src/private-admin-view-issuer.mjs'
-import { loadProvisionedInstances } from '../src/provisioned-instances.mjs'
 
 const keys = ['u41', 'u42']
-const hits = []
+const baseUrl = 'http://127.0.0.1:18091'
 for (const key of keys) {
   const marker = `/fixtures/${key}/ready`
   let ready = false
@@ -28,28 +27,28 @@ await fs.writeFile(manifest, JSON.stringify(keys.map(key => ({
   key, ownerCookieFile: `/fixtures/${key}/owner.cookie`,
   socketPath: `/fixtures/${key}/dsh.sock`, controlSocket: `/fixtures/${key}/control.sock`,
 }))), { mode: 0o600 })
-const instances = await loadProvisionedInstances(manifest)
-const gateway = new DshGateway(loadConfig({}, { port: 0, runtimeRoot: root, provisionedSite: true,
-  publicOrigin: origin, mountPath: prefix, modelMode: 'external-runtime', allowAccessTokenExchange: true }), {
-  logger: () => {},
-  authClient: { me: async token => {
-    const id = token.match(/^fixture-(4[12]|90)$/u)?.[1]
-    assert.ok(id, 'only synthetic fixture identities are allowed')
-    return { id, role: id === '90' ? 'ADMIN' : 'USER' }
-  } },
-  model: { registerAccount() { throw new Error('provisioned gateway must not start a model') }, statsFor: () => ({ modelCalls: '—' }) },
-  adminViewIssuer: createPrivateAdminViewIssuer(instances.viewerEndpoints),
-  instanceManager: {
-    ...instances,
-    ensure: async (account, options) => {
-      hits.push(account.key)
-      return instances.ensure(account, options)
-    },
-  },
+const auth = http.createServer((req, res) => {
+  const id = req.headers.authorization?.match(/^Bearer fixture-(4[12]|90)$/u)?.[1]
+  if (req.method !== 'GET' || req.url !== '/api/v1/auth/me' || !id) return res.writeHead(401).end()
+  res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ id, role: id === '90' ? 'ADMIN' : 'USER' }))
 })
+auth.listen(0, '127.0.0.1')
+await once(auth, 'listening')
+const gateway = spawn(process.execPath, [fileURLToPath(new URL('../src/site-main.mjs', import.meta.url))], {
+  env: { PATH: process.env.PATH, ZG_NATIVE_SITE_ORIGIN: origin, ZG_NATIVE_TENANT_MANIFEST: manifest,
+    ZHIGUANG_DSH_RUNTIME_ROOT: root, ZHIGUANG_AUTH_BASE_URL: `http://127.0.0.1:${auth.address().port}` },
+  stdio: ['ignore', 'inherit', 'inherit'],
+})
+const exited = once(gateway, 'exit')
+gateway.once('error', error => { console.error(error.message) })
 try {
-  await gateway.start()
-  const request = (route, options) => fetch(gateway.address + prefix + route, { signal: AbortSignal.timeout(10_000), redirect: 'manual', ...options })
+  for (let attempt = 0; ; attempt++) {
+    const health = await fetch(`${baseUrl}${prefix}/healthz`, { signal: AbortSignal.timeout(500) }).catch(() => undefined)
+    if (health?.ok && (await health.json()).modelMode === 'external-runtime') break
+    if (attempt >= 40 || gateway.exitCode !== null) throw new Error('Production site launcher did not become ready')
+    await delay(250)
+  }
+  const request = (route, options) => fetch(baseUrl + prefix + route, { signal: AbortSignal.timeout(10_000), redirect: 'manual', ...options })
   const login = async id => {
     const res = await request('/auth/exchange', { method: 'POST', headers: { Origin: origin, Accept: 'application/json', Authorization: `Bearer fixture-${id}` } })
     assert.equal(res.status, 200)
@@ -67,10 +66,9 @@ try {
   }
   assert.equal((await get('u42', a)).status, 403)
   assert.equal((await get('u41', b)).status, 403)
-  assert.deepEqual(hits, keys)
   const upgrade = (key, cookie) => new Promise((resolve, reject) => {
     const challenge = randomBytes(16).toString('base64')
-    const req = http.get(`${gateway.address}${prefix}/accounts/${key}/api/remote.mux`, { headers: {
+    const req = http.get(`${baseUrl}${prefix}/accounts/${key}/api/remote.mux`, { headers: {
       Cookie: cookie, Origin: origin, Connection: 'Upgrade', Upgrade: 'websocket',
       'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': challenge,
     } })
@@ -88,7 +86,6 @@ try {
   assert.equal(await upgrade('u42', b), 101)
   assert.notEqual(await upgrade('u42', a), 101)
   assert.notEqual(await upgrade('u41', b), 101)
-  assert.deepEqual(hits, [...keys, ...keys])
   const admin = await login(90)
   const rpc = async (mount, cookie, method, input) => {
     const response = await request(`${mount}/api/${method}`, { method: 'POST',
@@ -164,4 +161,10 @@ try {
   }
   assert.equal((await request('/admin/view/u42/', { headers: { Cookie: a } })).status, 403)
   console.log('Native DSH containers: HTTP, owner WebSocket handshake, separate non-owner admin page with private leases; cross-account requests denied')
-} finally { await gateway.close() }
+} finally {
+  if (gateway.exitCode === null && gateway.signalCode === null) gateway.kill('SIGTERM')
+  await Promise.race([exited, delay(5000, undefined, { ref: false })])
+  if (gateway.exitCode === null && gateway.signalCode === null) gateway.kill('SIGKILL')
+  auth.closeAllConnections()
+  await new Promise(resolve => auth.close(resolve))
+}
