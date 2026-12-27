@@ -232,7 +232,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (stage.state !== 'candidate' || stage.base !== base() || stage.candidate.base !== base()) throw new Error('not a candidate for this checkout');
     const plan = materialize(stage.candidate);
     if (existsSync(plan.test.path)) throw new Error('test must be newly added');
-    write(planPath, plan);
+    write(planPath, { ...plan, base: stage.base });
   } };
   if (!Object.hasOwn(commands, action)) throw new Error('unknown command');
   await commands[action](...args);

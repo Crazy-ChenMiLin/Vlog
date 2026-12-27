@@ -216,6 +216,8 @@ jobs:
 
   regression-publish:
     needs: [regression-proposal, regression-verify]
+    # !cancelled() overrides the default success() guard: failed or skipped
+    # verification must reach the Issue fallback, not suppress publication entirely.
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' && needs.regression-proposal.result == 'success' &&
       (needs.regression-proposal.outputs.state == 'candidate' || needs.regression-proposal.outputs.state == 'issue')

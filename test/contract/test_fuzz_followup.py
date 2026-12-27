@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from fuzz_followup import ROUTES, candidates, confirm, safe_spec
-from verify_fuzz_regression import assertion_outcome
+from verify_fuzz_regression import assertion_outcome, snapshot
 
 BASE = "http://127.0.0.1:18080"
 PATH = "/api/v1/search"
@@ -112,6 +112,14 @@ class ReplayTest(unittest.TestCase):
 
 
 class ReportTest(unittest.TestCase):
+    def test_snapshot_refuses_a_different_checkout_before_archiving(self):
+        from unittest.mock import patch
+        with patch("verify_fuzz_regression.subprocess.check_output", return_value="1" * 40 + "\n"), \
+             patch("verify_fuzz_regression.subprocess.run") as archive:
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                snapshot(Path("not-written"), "2" * 40)
+            archive.assert_not_called()
+
     selector = "com.tongji.search.SearchRegressionTest#allowsEmptyResults"
     cls, method = selector.split("#")
 

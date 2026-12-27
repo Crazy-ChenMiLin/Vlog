@@ -35,7 +35,7 @@ def add(directory: Path, name, source):
     file.write_text(source, encoding="utf-8")
 
 
-def fixture(directory):
+def fixture(directory, _base_sha):
     add(directory, "zhiguang_be/pom.xml", POM)
     add(directory, PRODUCTION, BASE)
     add(directory, "zhiguang_be/src/test/java/com/tongji/search/SanityTest.java", """package com.tongji.search;
@@ -46,6 +46,6 @@ class SanityTest { @Test void stillReturnsAValue() { assertTrue(new Calculator()
 
 
 if __name__ == "__main__":
-    verify({"selector": "com.tongji.search.CalculatorRegressionTest#returnsExpectedCount",
+    verify({"base": "0" * 40, "selector": "com.tongji.search.CalculatorRegressionTest#returnsExpectedCount",
             "test": {"path": TEST, "content": TEST_SOURCE},
             "fixes": [{"path": PRODUCTION, "content": FIXED}]}, checkout_snapshot=fixture)

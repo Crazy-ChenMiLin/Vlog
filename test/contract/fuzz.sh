@@ -28,7 +28,11 @@ OUT="${FUZZ_OUTPUT_DIR:-$ROOT/.tmp/api-fuzz}"
 BASE_URL="${FUZZ_BASE_URL:-http://127.0.0.1:18080}"
 MAX_TIME="${FUZZ_MAX_TIME:-120}"
 # Negative coverage can synthesize undefined HTTP methods; keep this job GET-only.
-MODE=positive
+MODE="${FUZZ_MODE:-positive}"
+if [ "$MODE" != positive ]; then
+  echo '✗ 只读巡检只接受 FUZZ_MODE=positive；负向覆盖可能发送非 GET 请求。' >&2
+  exit 2
+fi
 
 # 白名单：公开、GET、无副作用的接口（正则匹配 path）
 # 过滤契约文件本身。Schemathesis 的多个 include 条件是 OR，不适合做安全边界。

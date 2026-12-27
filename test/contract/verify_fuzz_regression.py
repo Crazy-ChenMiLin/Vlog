@@ -48,11 +48,16 @@ def assertion_outcome(report, selector, exit_code):
     return "assertion_failure"
 
 
-def snapshot(destination):
-    # git archive omits .git, runner files and untracked state. No secrets enter Docker.
+def snapshot(destination, base_sha):
+    # Verify independently of the Node planner; archive the pinned tree, not the working directory.
     import tarfile
+    if not isinstance(base_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", base_sha):
+        raise ValueError("missing or invalid regression baseline")
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    if head != base_sha:
+        raise ValueError("regression baseline does not match verifier checkout")
     with tempfile.TemporaryFile() as stream:
-        subprocess.run(["git", "archive", "--format=tar", "HEAD", "zhiguang_be", "test"], stdout=stream, check=True)
+        subprocess.run(["git", "archive", "--format=tar", base_sha, "zhiguang_be", "test"], stdout=stream, check=True)
         stream.seek(0)
         with tarfile.open(fileobj=stream) as archive:
             archive.extractall(destination, filter="data")
@@ -102,7 +107,7 @@ def verify(plan, *, checkout_snapshot=snapshot):
         dependencies.mkdir()
         baseline, red, green, suite = (root / name for name in ("baseline", "red", "green", "suite"))
         baseline.mkdir()
-        checkout_snapshot(baseline)
+        checkout_snapshot(baseline, plan["base"])
         for copy in (red, green, suite):
             shutil.copytree(baseline, copy)
         if maven(baseline, dependencies) != 0:
