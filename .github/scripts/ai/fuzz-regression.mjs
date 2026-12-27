@@ -9,7 +9,8 @@ const sourceRoot = 'zhiguang_be/src/main/java/com/tongji/';
 const testRoot = 'zhiguang_be/src/test/java/com/tongji/';
 const modules = new Map([
   ['/api/v1/comments', 'comment'], ['/api/v1/search', 'search'], ['/api/v1/search/suggest', 'search'],
-  ['/api/v1/know-posts-bot/feed', 'botpost'], ['/api/v1/knowposts/feed', 'knowpost'],
+  ['/api/v1/know-posts-bot/feed', 'botpost'], ['/api/v1/know-posts-bot/channels', 'botpost'],
+  ['/api/v1/knowposts/feed', 'knowpost'],
 ]);
 const shaPattern = /^[0-9a-f]{40}$/;
 const component = '[a-z][a-z0-9]*';

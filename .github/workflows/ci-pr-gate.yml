@@ -57,6 +57,9 @@ jobs:
         run: |
           set -e
           bash test/contract/run.sh --baseline-ref "origin/${{ github.base_ref || 'main' }}"
+          # Also exercise the explicit-file baseline path with the official comparator.
+          snapshot='zhiguang_be/docs/API interface/openapi.json'
+          python test/contract/check_breaking_changes.py --baseline "$snapshot" --current "$snapshot"
 
   ci-backend:
     name: CI / Backend · 单元测试
@@ -87,6 +90,7 @@ jobs:
               test/contract/smoke_fuzz_regression.py zhiguang_be/pom.xml)
             [[ -n "$files" ]] || exit 0
           fi
+          docker info --format 'Docker server {{.ServerVersion}}'
           python3 test/contract/smoke_fuzz_regression.py
 
   ci-frontend:

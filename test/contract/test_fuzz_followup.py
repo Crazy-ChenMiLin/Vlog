@@ -1,9 +1,10 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from urllib.parse import urlencode
 
-from fuzz_followup import candidates, confirm, safe_spec
+from fuzz_followup import ROUTES, candidates, confirm, safe_spec
 from verify_fuzz_regression import assertion_outcome
 
 BASE = "http://127.0.0.1:18080"
@@ -25,6 +26,15 @@ def har(*entries):
 
 
 class ReplayTest(unittest.TestCase):
+    def test_configured_paths_are_present_in_the_real_contract(self):
+        root = Path(__file__).resolve().parents[2]
+        published = json.loads((root / 'zhiguang_be/docs/API interface/openapi.json').read_text(encoding='utf-8-sig'))
+        script = (root / 'test/contract/fuzz.sh').read_text(encoding='utf-8')
+        path_filter = next(line.split("'", 2)[1] for line in script.splitlines() if line.startswith('DEFAULT_PATHS='))
+        actual = safe_spec(published, path_filter)
+        self.assertEqual(set(actual['paths']), set(ROUTES))
+        self.assertTrue(all(item['get']['security'] == [] for item in actual['paths'].values()))
+
     def test_physically_removes_write_methods_and_nonallowlisted_paths(self):
         spec = {"paths": {PATH: {"get": {"security": [{"bearerAuth": []}]}, "post": {}, "put": {}, "$ref": "ignored"},
                           "/api/v1/unlisted": {"get": {}}}, "webhooks": {"write": {"post": {}}},
