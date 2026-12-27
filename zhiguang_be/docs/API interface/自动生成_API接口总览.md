@@ -5,9 +5,9 @@
 - 版本：`v1`
 - 说明：知光知识社区（zhiguang）后端 HTTP 接口契约，由 springdoc 从 Controller 自动生成。  - 鉴权：除登录、公开 Feed 等少数接口外，均需在请求头携带 `Authorization: Bearer <accessToken>`；   点击右上角 Authorize 填入令牌后，Try it out 会自动附带。 - 错误响应：统一为 `{"code": "<错误
 - 服务地址：http://127.0.0.1:18080
-- 生成时间：2026-12-25 13:40:35 UTC
+- 生成时间：2026-12-26 23:20:29 UTC
 
-共 **80** 个路径，**78** 个数据模型。
+共 **92** 个路径，**93** 个数据模型。
 
 ## GEO · 内容输出
 
@@ -639,6 +639,272 @@ MCP JSON-RPC 入口
 查询 Vibe 商品信息
 
 需登录（access 令牌）；透传支付宝商品名称、能力状态与计费模式，支付未配置时返回 503。
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 智能工作台 · 会话
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/v1/agent-workspace/admin/conversations` | 分页查询工作台会话 |
+| `GET` | `/api/v1/agent-workspace/admin/conversations/{id}` | 查询工作台会话详情 |
+| `GET` | `/api/v1/agent-workspace/conversations` | 列出个人会话 |
+| `POST` | `/api/v1/agent-workspace/conversations` | 创建个人会话 |
+| `GET` | `/api/v1/agent-workspace/conversations/{id}` | 查询个人会话 |
+| `POST` | `/api/v1/agent-workspace/conversations/{id}/messages` | 发消息并等待回复 |
+
+### GET /api/v1/agent-workspace/admin/conversations
+
+分页查询工作台会话
+
+仅管理员可访问并记录审计；页码从 1 开始，可按用户 ID 筛选。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `ownerId` | query | 否 |  |
+| `page` | query | 否 |  |
+| `size` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/agent-workspace/admin/conversations/{id}
+
+查询工作台会话详情
+
+仅管理员可跨用户只读访问并记录审计。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/agent-workspace/conversations
+
+列出个人会话
+
+需访问令牌；仅返回当前用户会话，按最近更新排序。
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/agent-workspace/conversations
+
+创建个人会话
+
+需访问令牌；创建空会话，不调用工作进程。
+
+**请求体**：`ConversationCreateRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 201 | Created | — |
+
+### GET /api/v1/agent-workspace/conversations/{id}
+
+查询个人会话
+
+需访问令牌；他人的会话与不存在的会话均返回 404。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/agent-workspace/conversations/{id}/messages
+
+发消息并等待回复
+
+需访问令牌及会话所有权；同会话一次只处理一条消息，成功后同时保存提问与回复。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**请求体**：`MessageCreateRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+## 智能工作台 · 项目
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/v1/agent-workspace/admin/projects` | 分页查询工作台项目 |
+| `GET` | `/api/v1/agent-workspace/admin/projects/{id}` | 查询工作台项目详情 |
+| `GET` | `/api/v1/agent-workspace/admin/projects/{id}/files/{fileId}` | 读取工作台项目文件 |
+| `GET` | `/api/v1/agent-workspace/projects` | 列出个人项目 |
+| `POST` | `/api/v1/agent-workspace/projects` | 创建个人项目 |
+| `GET` | `/api/v1/agent-workspace/projects/{id}` | 查询个人项目 |
+| `GET` | `/api/v1/agent-workspace/projects/{id}/files/{fileId}` | 读取个人项目文件 |
+| `POST` | `/api/v1/agent-workspace/projects/{id}/tasks` | 运行项目任务 |
+
+### GET /api/v1/agent-workspace/admin/projects
+
+分页查询工作台项目
+
+仅管理员可访问并记录审计；页码从 1 开始，可按所有者 ID 筛选。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `ownerId` | query | 否 |  |
+| `page` | query | 否 |  |
+| `size` | query | 否 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/agent-workspace/admin/projects/{id}
+
+查询工作台项目详情
+
+仅管理员可跨用户只读访问并记录审计。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/agent-workspace/admin/projects/{id}/files/{fileId}
+
+读取工作台项目文件
+
+仅管理员可在指定项目中跨用户只读访问文本产物，并记录审计。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+| `fileId` | path | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/agent-workspace/projects
+
+列出个人项目
+
+需访问令牌；仅返回当前用户的项目，按最近更新排序。
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/agent-workspace/projects
+
+创建个人项目
+
+需访问令牌；创建私有空项目，不调用工作进程。
+
+**请求体**：`ProjectCreateRequest`
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 201 | Created | — |
+
+### GET /api/v1/agent-workspace/projects/{id}
+
+查询个人项目
+
+需访问令牌；他人的项目与不存在的项目均返回 404。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### GET /api/v1/agent-workspace/projects/{id}/files/{fileId}
+
+读取个人项目文件
+
+需访问令牌；仅可读取指定自有项目中的文本产物。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+| `fileId` | path | 是 |  |
+
+**响应**
+
+| 状态码 | 说明 | 类型 |
+| --- | --- | --- |
+| 200 | OK | — |
+
+### POST /api/v1/agent-workspace/projects/{id}/tasks
+
+运行项目任务
+
+需访问令牌及项目所有权；同项目一次只运行一项任务，已受理的失败写入任务状态。
+
+**参数**
+
+| 名称 | 位置 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | path | 是 |  |
+
+**请求体**：`ProjectTaskCreateRequest`
 
 **响应**
 
@@ -1590,6 +1856,15 @@ MCP JSON-RPC 入口
 
 ## 数据模型
 
+### AdminConversationPageResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `items` | array | 否 |  |
+| `total` | integer | 否 |  |
+| `page` | integer | 否 |  |
+| `size` | integer | 否 |  |
+
 ### AdminProductItem
 
 | 字段 | 类型 | 必填 | 说明 |
@@ -1604,6 +1879,15 @@ MCP JSON-RPC 入口
 | `createTime` | string | 否 |  |
 
 ### AdminProductPage
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `items` | array | 否 |  |
+| `total` | integer | 否 |  |
+| `page` | integer | 否 |  |
+| `size` | integer | 否 |  |
+
+### AdminProjectPageResponse
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
@@ -1759,6 +2043,30 @@ MCP JSON-RPC 入口
 | `createTime` | string | 否 |  |
 | `replies` | array | 否 | 挂在该评论下的回复列表（如 @知光 的回复） |
 
+### ConversationCreateRequest
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `title` | string | 是 |  |
+
+### ConversationDetailResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | string | 否 |  |
+| `title` | string | 否 |  |
+| `updatedAt` | string | 否 |  |
+| `messages` | array | 否 |  |
+| `running` | boolean | 否 |  |
+
+### ConversationSummaryResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | string | 否 |  |
+| `title` | string | 否 |  |
+| `updatedAt` | string | 否 |  |
+
 ### CounterReadResponse
 
 | 字段 | 类型 | 必填 | 说明 |
@@ -1829,6 +2137,14 @@ MCP JSON-RPC 入口
 | `number` | integer | 否 |  |
 | `url` | string | 否 |  |
 
+### FileSummaryResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | string | 否 |  |
+| `name` | string | 否 |  |
+| `createdAt` | string | 否 |  |
+
 ### GitHubLoginUrlResponse
 
 | 字段 | 类型 | 必填 | 说明 |
@@ -1864,6 +2180,15 @@ MCP JSON-RPC 入口
 | `type` | string | 否 |  |
 | `target` | string | 否 |  |
 | `description` | string | 否 |  |
+
+### ItemResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | string | 否 |  |
+| `title` | string | 否 |  |
+| `updatedAt` | string | 否 |  |
+| `ownerId` | string | 否 |  |
 
 ### JsonNode
 
@@ -1994,6 +2319,21 @@ MCP JSON-RPC 入口
 | `requestedTotalStock` | integer | 否 |  |
 | `applyReason` | string | 是 |  |
 | `attachmentUrl` | string | 是 |  |
+
+### MessageCreateRequest
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `content` | string | 是 |  |
+
+### MessageResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | string | 否 |  |
+| `role` | string | 否 |  |
+| `content` | string | 否 |  |
+| `createdAt` | string | 否 |  |
 
 ### MyApplicationItem
 
@@ -2166,6 +2506,45 @@ MCP JSON-RPC 入口
 | `phone` | string | 否 |  |
 | `email` | string | 否 |  |
 | `tagJson` | string | 否 |  |
+
+### ProjectCreateRequest
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `title` | string | 是 |  |
+
+### ProjectDetailResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | string | 否 |  |
+| `title` | string | 否 |  |
+| `updatedAt` | string | 否 |  |
+| `files` | array | 否 |  |
+| `tasks` | array | 否 |  |
+
+### ProjectFileResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | string | 否 |  |
+| `name` | string | 否 |  |
+| `content` | string | 否 |  |
+| `createdAt` | string | 否 |  |
+
+### ProjectSummaryResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | string | 否 |  |
+| `title` | string | 否 |  |
+| `updatedAt` | string | 否 |  |
+
+### ProjectTaskCreateRequest
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `instruction` | string | 是 |  |
 
 ### RagAgentStepTrace
 
@@ -2371,6 +2750,16 @@ MCP JSON-RPC 入口
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `items` | array | 否 |  |
+
+### TaskResponse
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | string | 否 |  |
+| `instruction` | string | 否 |  |
+| `status` | string | 否 |  |
+| `createdAt` | string | 否 |  |
+| `fileId` | string | 否 |  |
 
 ### TokenRefreshRequest
 

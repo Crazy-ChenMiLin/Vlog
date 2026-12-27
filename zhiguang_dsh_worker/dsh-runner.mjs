@@ -14,7 +14,7 @@ export function resolveCli() {
   return join(dirname(manifest), 'lib', 'bin.js');
 }
 
-export async function runDsh({ messages, cli, apiKey, model, baseUrl, timeoutMs = 25_000, tempRoot = tmpdir() }) {
+export async function runDsh({ messages, mode = 'conversation', cli, apiKey, model, baseUrl, timeoutMs = 25_000, tempRoot = tmpdir() }) {
   if (!isAbsolute(cli) || !apiKey) throw new Error('Worker unavailable');
   const dir = await mkdtemp(join(tempRoot, 'zg-agent-'));
   try {
@@ -23,7 +23,10 @@ export async function runDsh({ messages, cli, apiKey, model, baseUrl, timeoutMs 
     await Promise.all([mkdir(home, { mode: 0o700 }), mkdir(work, { mode: 0o700 })]);
     return await new Promise((resolve, reject) => {
       const env = { HOME: home, USERPROFILE: home, DSH_HOME: home, XDG_CONFIG_HOME: home,
-        XDG_DATA_HOME: home, TMP: dir, TEMP: dir, TMPDIR: dir, DEEPSEEK_API_KEY: apiKey };
+        XDG_DATA_HOME: home, TMP: dir, TEMP: dir, TMPDIR: dir, DEEPSEEK_API_KEY: apiKey,
+        // Linux staging uses a noexec tmpfs; load pinned native addons from the image instead.
+        ...(process.platform === 'linux' ? { NARB_DISABLE_NATIVE_CACHE: '1' } : {}),
+        ZG_DSH_MODE: mode === 'project-text' ? 'project-text' : 'conversation' };
       if (baseUrl) env.DEEPSEEK_BASE_URL = baseUrl;
       if (process.platform === 'win32' && process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
       const child = spawn(process.execPath, [cli, '--profile', 'sdk-minimal', '--patch', patch], {

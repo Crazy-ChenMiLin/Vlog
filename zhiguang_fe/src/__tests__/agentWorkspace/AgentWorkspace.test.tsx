@@ -36,7 +36,7 @@ function deferred() {
 function Location() {
   return <output aria-label="当前路由">{useLocation().pathname}</output>;
 }
-function page(path = "/my-agent") {
+function page(path = "/my-agent/conversations") {
   return <MemoryRouter initialEntries={[path]}><App /><Location /></MemoryRouter>;
 }
 
@@ -60,7 +60,7 @@ describe("Agent 工作台", () => {
     view.unmount();
     auth.user = { id: 1, nickname: "Alice", role: "USER" };
     auth.tokens = { accessToken: "alice" };
-    render(page("/admin/agent-workspace"));
+    render(page("/admin/agent-workspace/conversations"));
     await waitFor(() => expect(screen.getByLabelText("当前路由").textContent).toBe("/"));
     expect(fetcher).not.toHaveBeenCalled();
   });
@@ -73,7 +73,7 @@ describe("Agent 工作台", () => {
       if (url === `${base}/${alpha.id}/messages`) return pending.promise;
       throw new Error(`Unexpected request: ${url}`);
     });
-    render(page("/my-agent?uid=999"));
+    render(page("/my-agent/conversations?uid=999"));
     expect(screen.getByRole("link", { name: "我的 Agent" })).toHaveAttribute("href", "/my-agent");
     expect(screen.queryByRole("link", { name: "Agent 会话" })).not.toBeInTheDocument();
     await screen.findByText("暂无会话");
@@ -211,8 +211,8 @@ describe("Agent 工作台", () => {
       const size = Number(parsed.searchParams.get("size"));
       return json({ items: page === 1 ? [{ ...alpha, ownerId }] : [], total: size + 1, page, size });
     });
-    render(page("/admin/agent-workspace"));
-    expect(screen.getByRole("link", { name: "Agent 会话" })).toHaveAttribute("href", "/admin/agent-workspace");
+    render(page("/admin/agent-workspace/conversations"));
+    expect(screen.getByRole("link", { name: "Agent 项目" })).toHaveAttribute("href", "/admin/agent-workspace");
     fireEvent.click(await screen.findByRole("button", { name: "Alpha" }));
     expect(await screen.findByText("read only")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "会话详情" })).queryByRole("textbox")).not.toBeInTheDocument();
@@ -240,7 +240,7 @@ describe("Agent 工作台", () => {
     const fetcher = vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(json({ items: [{ ...alpha, ownerId: "101" }], total: 21, page: 1, size: 20 }))
       .mockResolvedValueOnce(json({ items: [{ ...alpha, ownerId: "101" }], total: 1, page: 1, size: 20 }));
-    render(page("/admin/agent-workspace"));
+    render(page("/admin/agent-workspace/conversations"));
     await screen.findByRole("table", { name: "Agent 会话列表" });
     fireEvent.click(screen.getByRole("button", { name: "下一页" }));
     expect(await screen.findByText("1 / 1")).toBeInTheDocument();

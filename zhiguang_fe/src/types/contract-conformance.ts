@@ -14,6 +14,7 @@
  */
 import type { components, paths } from "./generated/openapi";
 import type { AgentCreateRequest, AgentSendRequest } from "./agentWorkspace";
+import type { AgentProjectCreateRequest, AgentTaskCreateRequest } from "./agentProject";
 import type { ProfileUpdateRequest } from "./profile";
 
 type Schemas = components["schemas"];
@@ -51,3 +52,5 @@ type RequestMatches<P extends string, Request> = P extends keyof paths
   : true;
 export type _AgentCreate = Assert<RequestMatches<"/api/v1/agent-workspace/conversations", AgentCreateRequest>>;
 export type _AgentSend = Assert<RequestMatches<"/api/v1/agent-workspace/conversations/{id}/messages", AgentSendRequest>>;
+export type _AgentProjectCreate = Assert<RequestMatches<"/api/v1/agent-workspace/projects", AgentProjectCreateRequest>>;
+export type _AgentTaskCreate = Assert<RequestMatches<"/api/v1/agent-workspace/projects/{id}/tasks", AgentTaskCreateRequest>>;

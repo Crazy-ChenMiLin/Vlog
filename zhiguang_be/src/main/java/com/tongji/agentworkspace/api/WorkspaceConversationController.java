@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -80,16 +79,6 @@ public class WorkspaceConversationController {
     }
 
     private long getActorId(Jwt jwt) {
-        if (jwt != null && "access".equals(jwtService.extractTokenType(jwt))) {
-            try {
-                long actorId = jwtService.extractUserId(jwt);
-                if (actorId > 0) {
-                    return actorId;
-                }
-            } catch (IllegalArgumentException ignored) {
-                // Malformed identity claims are not authenticated workspace actors.
-            }
-        }
-        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录");
+        return WorkspaceActor.requireId(jwt, jwtService);
     }
 }

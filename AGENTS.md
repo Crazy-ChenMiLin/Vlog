@@ -4,6 +4,20 @@
 > 开发新模块、修改现有模块、新增或修改 HTTP 接口时，必须遵守本文件。
 > 事后质检另有《JAVA架构命名规范skills.md》审查 skill（Obsidian），本文件是开发时的事前约束。
 
+## 零、AI 模型分工（本地开发）
+
+- **后端由 Codex 优先负责**：`zhiguang_be` 的业务逻辑、API 契约、数据库、迁移和后端测试交给 Codex，或其他适合后端工程的模型。
+- **前端由 Gemini Hydrogen (High) 优先负责**：`zhiguang_fe` 的页面、组件、布局、交互和视觉设计用 Antigravity CLI（`agy`）；先读 [产品设计规范](zhiguang_fe/docs/产品设计/README.md)，复用现有设计体系。不要默认让 GPT 主导视觉设计。
+- **全栈任务按职责拆开**：先对齐 API 契约，再分别实现前后端，最后联调验收。不要长期让同一个模型包办。若首选模型不可用，先说明情况，不要静默替换。
+
+在仓库根目录打开 PowerShell，启动前端会话：
+
+```powershell
+agy --model gemini-4-hydrogen-high --effort high
+```
+
+本节规定分工，不会自动切换模型；启动或委派任务时显式选择相应模型。
+
 ## 一、后端新模块包结构（固定模板）
 
 按业务模块分包，模块内部固定分层。根包 `com.tongji.<module>/`：

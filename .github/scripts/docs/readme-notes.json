@@ -7,6 +7,7 @@
     "news_collect": "资讯采集：Cloudflare Worker + D1 拉取脚本",
     "test": "E2E / 契约 / 集成测试，按业务域分子目录",
     "zhiguang_be": "Spring Boot 后端",
+    "zhiguang_dsh_gateway": "原版 DSH Web 的账号授权与实例路由验收原型；不用于生产隔离",
     "zhiguang_fe": "React 前端"
   },
   "backendModules": {

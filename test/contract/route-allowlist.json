@@ -2,13 +2,22 @@
   "_comment": "路由对齐豁免清单。每条都必须写清原因与责任，且必须能解释「为什么现在不能修」。一致性恢复后请删除对应条目（脚本会提示失效条目）。",
   "_format": "code_only = 代码有、契约快照没有；spec_only = 契约有、代码没有。元素为 [METHOD, path]。",
   "_agent_workspace": "责任：智能工作台维护者。六条新增路由由 Controller 注解定义，但现有 OpenAPI 快照从已部署实例生成，当前尚未包含工作台。部署后运行 Docs · API 刷新快照和前端类型，同步移除这六条；保留注解完整性及其他契约检查。",
+  "_agent_projects": "责任：智能工作台维护者。八条项目、任务和文件路由尚未出现在从部署端生成的契约快照中；发布后运行 Docs · API 刷新并移除这八条。",
   "code_only": [
     ["GET", "/api/v1/agent-workspace/conversations"],
     ["POST", "/api/v1/agent-workspace/conversations"],
     ["GET", "/api/v1/agent-workspace/conversations/{id}"],
     ["POST", "/api/v1/agent-workspace/conversations/{id}/messages"],
     ["GET", "/api/v1/agent-workspace/admin/conversations"],
-    ["GET", "/api/v1/agent-workspace/admin/conversations/{id}"]
+    ["GET", "/api/v1/agent-workspace/admin/conversations/{id}"],
+    ["GET", "/api/v1/agent-workspace/projects"],
+    ["POST", "/api/v1/agent-workspace/projects"],
+    ["GET", "/api/v1/agent-workspace/projects/{id}"],
+    ["POST", "/api/v1/agent-workspace/projects/{id}/tasks"],
+    ["GET", "/api/v1/agent-workspace/projects/{id}/files/{fileId}"],
+    ["GET", "/api/v1/agent-workspace/admin/projects"],
+    ["GET", "/api/v1/agent-workspace/admin/projects/{id}"],
+    ["GET", "/api/v1/agent-workspace/admin/projects/{id}/files/{fileId}"]
   ],
   "spec_only": []
 }

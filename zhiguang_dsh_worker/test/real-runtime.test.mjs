@@ -6,6 +6,7 @@ import { mkdtemp, rm, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { runDsh } from '../dsh-runner.mjs';
+import { workerServer } from '../server.mjs';
 
 // Real pinned DSH SDK, synthetic model endpoint. No real credentials or provider calls.
 test('real DSH exchanges messages without exposing tools', { skip: !process.env.ZG_DSH_CLI }, async t => {
@@ -30,12 +31,25 @@ test('real DSH exchanges messages without exposing tools', { skip: !process.env.
   });
   upstream.listen(0, '127.0.0.1'); await once(upstream, 'listening');
   t.after(() => new Promise(resolve => upstream.close(resolve)));
-  const run = content => runDsh({ messages: [{ role: 'user', content }], cli: process.env.ZG_DSH_CLI,
-    apiKey: 'test-only-not-a-real-key', model, baseUrl: `http://127.0.0.1:${upstream.address().port}`, tempRoot: root });
-  assert.deepEqual(await Promise.all([run('测试隔离甲会话'), run('测试隔离乙会话')]), ['隔离验证通过', '隔离验证通过']);
+  const token = 'test-worker-token-not-a-real-key-xyz1';
+  const worker = workerServer({ token, run: (messages, mode) => runDsh({ messages, mode, cli: process.env.ZG_DSH_CLI,
+    apiKey: 'test-only-not-a-real-key', model, baseUrl: `http://127.0.0.1:${upstream.address().port}`, tempRoot: root }) });
+  worker.listen(0, '127.0.0.1'); await once(worker, 'listening');
+  t.after(() => new Promise(resolve => worker.close(resolve)));
+  const run = async (instruction, ownerId, projectId) => {
+    const res = await fetch(`http://127.0.0.1:${worker.address().port}/v1/run`, { method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'project-text', ownerId, projectId, instruction }) });
+    assert.equal(res.status, 200);
+    return (await res.json()).content;
+  };
+  const projectA = '88b87bf4-4a47-4853-931e-e31ef33cb832';
+  const projectB = '98b87bf4-4a47-4853-931e-e31ef33cb832';
+  assert.deepEqual(await Promise.all([run('测试隔离甲会话', '101', projectA), run('测试隔离乙会话', '202', projectB)]), ['隔离验证通过', '隔离验证通过']);
   assert.ok(seen.every(x => !x.tools?.length));
   const requests = seen.map(x => JSON.stringify(x));
   assert.ok(requests.some(x => x.includes('测试隔离甲会话')) && requests.some(x => x.includes('测试隔离乙会话')));
   assert.ok(requests.every(x => !(x.includes('测试隔离甲会话') && x.includes('测试隔离乙会话'))));
+  assert.ok(requests.every(x => x.includes('文本交付物') && !x.includes(projectA) && !x.includes(projectB)));
   assert.deepEqual(await readdir(root), []);
 });

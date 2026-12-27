@@ -12,7 +12,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import java.util.Map;
 
 @Order(0)
-@RestControllerAdvice(assignableTypes = WorkspaceConversationController.class)
+@RestControllerAdvice(assignableTypes = {WorkspaceConversationController.class, WorkspaceProjectController.class})
 public class WorkspaceValidationHandler {
     @ExceptionHandler({HandlerMethodValidationException.class, TypeMismatchException.class,
             HttpMessageNotReadableException.class})

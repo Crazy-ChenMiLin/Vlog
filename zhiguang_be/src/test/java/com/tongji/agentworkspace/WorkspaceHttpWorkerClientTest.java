@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.tongji.agentworkspace.config.WorkspaceWorkerProperties;
 import com.tongji.agentworkspace.external.WorkspaceHttpWorkerClient;
+import com.tongji.agentworkspace.external.WorkspaceWorkerClient.ProjectTextRequest;
 import com.tongji.agentworkspace.external.WorkspaceWorkerClient.RunMessage;
 import com.tongji.agentworkspace.external.WorkspaceWorkerClient.RunRequest;
 import org.junit.jupiter.api.AfterEach;
@@ -68,6 +69,25 @@ class WorkspaceHttpWorkerClientTest {
         assertThat(received[0]).isEqualTo("POST /v1/run Bearer worker-secret");
         assertThat(json.readTree(received[1])).isEqualTo(json.readTree("""
                 {"ownerId":"101","conversationId":"conversation-1","messages":[{"role":"user","content":"hi"}]}
+                """));
+    }
+
+    @Test
+    void sendsSingleTurnProjectTextWithoutConversationHistoryOrPaths() throws Exception {
+        properties.setEnabled(true);
+        AtomicReference<byte[]> wire = new AtomicReference<>();
+        server.createContext("/v1/run", exchange -> {
+            wire.set(exchange.getRequestBody().readAllBytes());
+            byte[] reply = "{\"content\":\"plain text\",\"filename\":\"../../untrusted\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, reply.length);
+            try (var out = exchange.getResponseBody()) {
+                out.write(reply);
+            }
+        });
+        assertThat(client.runProjectText(new ProjectTextRequest("101", "12873ce6-6e1d-4a01-90ff-a9e078a4363c", "draft"))
+                .content()).isEqualTo("plain text");
+        assertThat(json.readTree(wire.get())).isEqualTo(json.readTree("""
+                {"mode":"project-text","ownerId":"101","projectId":"12873ce6-6e1d-4a01-90ff-a9e078a4363c","instruction":"draft"}
                 """));
     }
 

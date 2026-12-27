@@ -468,6 +468,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-workspace/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出个人项目
+         * @description 需访问令牌；仅返回当前用户的项目，按最近更新排序。
+         */
+        get: operations["list_1"];
+        put?: never;
+        /**
+         * 创建个人项目
+         * @description 需访问令牌；创建私有空项目，不调用工作进程。
+         */
+        post: operations["create_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-workspace/projects/{id}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 运行项目任务
+         * @description 需访问令牌及项目所有权；同项目一次只运行一项任务，已受理的失败写入任务状态。
+         */
+        post: operations["createTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-workspace/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出个人会话
+         * @description 需访问令牌；仅返回当前用户会话，按最近更新排序。
+         */
+        get: operations["list_2"];
+        put?: never;
+        /**
+         * 创建个人会话
+         * @description 需访问令牌；创建空会话，不调用工作进程。
+         */
+        post: operations["create_3"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-workspace/conversations/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 发消息并等待回复
+         * @description 需访问令牌及会话所有权；同会话一次只处理一条消息，成功后同时保存提问与回复。
+         */
+        post: operations["addMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/action/unlike": {
         parameters: {
             query?: never;
@@ -1552,6 +1640,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-workspace/projects/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询个人项目
+         * @description 需访问令牌；他人的项目与不存在的项目均返回 404。
+         */
+        get: operations["get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-workspace/projects/{id}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取个人项目文件
+         * @description 需访问令牌；仅可读取指定自有项目中的文本产物。
+         */
+        get: operations["getFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-workspace/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询个人会话
+         * @description 需访问令牌；他人的会话与不存在的会话均返回 404。
+         */
+        get: operations["get_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-workspace/admin/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询工作台项目
+         * @description 仅管理员可访问并记录审计；页码从 1 开始，可按所有者 ID 筛选。
+         */
+        get: operations["listForAdmin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-workspace/admin/projects/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询工作台项目详情
+         * @description 仅管理员可跨用户只读访问并记录审计。
+         */
+        get: operations["getForAdmin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-workspace/admin/projects/{id}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取工作台项目文件
+         * @description 仅管理员可在指定项目中跨用户只读访问文本产物，并记录审计。
+         */
+        get: operations["getFileForAdmin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-workspace/admin/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询工作台会话
+         * @description 仅管理员可访问并记录审计；页码从 1 开始，可按用户 ID 筛选。
+         */
+        get: operations["listForAdmin_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-workspace/admin/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询工作台会话详情
+         * @description 仅管理员可跨用户只读访问并记录审计。
+         */
+        get: operations["getForAdmin_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/know-posts": {
         parameters: {
             query?: never;
@@ -1563,7 +1811,7 @@ export interface paths {
          * 分页查询知文商品
          * @description 仅管理员可访问；page 从 1 开始，size 上限 50，keyword 可选模糊过滤。
          */
-        get: operations["list_1"];
+        get: operations["list_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1804,6 +2052,69 @@ export interface components {
             identifier: string;
             code?: string;
             password?: string;
+        };
+        ProjectCreateRequest: {
+            title: string;
+        };
+        ProjectSummaryResponse: {
+            id?: string;
+            title?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        ProjectTaskCreateRequest: {
+            instruction: string;
+        };
+        FileSummaryResponse: {
+            id?: string;
+            name?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        ProjectDetailResponse: {
+            id?: string;
+            title?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            files?: components["schemas"]["FileSummaryResponse"][];
+            tasks?: components["schemas"]["TaskResponse"][];
+        };
+        TaskResponse: {
+            id?: string;
+            instruction?: string;
+            /** @enum {string} */
+            status?: "running" | "succeeded" | "failed";
+            /** Format: date-time */
+            createdAt?: string;
+            fileId?: string;
+        };
+        ConversationCreateRequest: {
+            title: string;
+        };
+        ConversationSummaryResponse: {
+            id?: string;
+            title?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        MessageCreateRequest: {
+            content: string;
+        };
+        ConversationDetailResponse: {
+            id?: string;
+            title?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            messages?: components["schemas"]["MessageResponse"][];
+            running?: boolean;
+        };
+        MessageResponse: {
+            id?: string;
+            /** @enum {string} */
+            role?: "user" | "assistant";
+            content?: string;
+            /** Format: date-time */
+            createdAt?: string;
         };
         CounterWriteRequest: {
             entityType: string;
@@ -2267,6 +2578,38 @@ export interface components {
             code?: number;
             message?: string;
             loginUrl?: string;
+        };
+        ProjectFileResponse: {
+            id?: string;
+            name?: string;
+            content?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        AdminProjectPageResponse: {
+            items?: components["schemas"]["ItemResponse"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        ItemResponse: {
+            id?: string;
+            title?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            ownerId?: string;
+        };
+        AdminConversationPageResponse: {
+            items?: components["schemas"]["ItemResponse"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
         };
         AdminProductItem: {
             id?: string;
@@ -2870,6 +3213,146 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AuthResponse"];
+                };
+            };
+        };
+    };
+    list_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProjectSummaryResponse"][];
+                };
+            };
+        };
+    };
+    create_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProjectSummaryResponse"];
+                };
+            };
+        };
+    };
+    createTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectTaskCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+        };
+    };
+    list_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationSummaryResponse"][];
+                };
+            };
+        };
+    };
+    create_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationSummaryResponse"];
+                };
+            };
+        };
+    };
+    addMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationDetailResponse"];
                 };
             };
         };
@@ -4149,7 +4632,189 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+        };
+    };
+    getFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProjectFileResponse"];
+                };
+            };
+        };
+    };
+    get_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationDetailResponse"];
+                };
+            };
+        };
+    };
+    listForAdmin: {
+        parameters: {
+            query?: {
+                ownerId?: number;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminProjectPageResponse"];
+                };
+            };
+        };
+    };
+    getForAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+        };
+    };
+    getFileForAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProjectFileResponse"];
+                };
+            };
+        };
+    };
+    listForAdmin_1: {
+        parameters: {
+            query?: {
+                ownerId?: number;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminConversationPageResponse"];
+                };
+            };
+        };
+    };
+    getForAdmin_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationDetailResponse"];
+                };
+            };
+        };
+    };
+    list_3: {
         parameters: {
             query?: {
                 page?: number;

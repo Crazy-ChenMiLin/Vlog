@@ -66,7 +66,7 @@ const navGroups: NavGroup[] = [
       { to: "/messages", label: "我的消息", Icon: ChatBubbleIcon },
       { to: "/my-agent", label: "我的 Agent", Icon: SparkIcon },
       { to: "/admin/products", label: "商品管理", Icon: ProposalIcon, adminOnly: true },
-      { to: "/admin/agent-workspace", label: "Agent 会话", Icon: ChatBubbleIcon, adminOnly: true }
+      { to: "/admin/agent-workspace", label: "Agent 项目", Icon: SparkIcon, adminOnly: true }
     ]
   }
 ];
