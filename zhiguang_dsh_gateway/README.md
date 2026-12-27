@@ -55,7 +55,13 @@
 
 `main.mjs` 不包含验收测试账号；启动 `start-acceptance.mjs` 会写入 `acceptance.json`（0600），其中含一次性测试账号密码，禁止提交到仓库或用于真实账号。
 
-## 五、运行与验证
+## 五、知光入口接入契约（尚未启用）
+
+- 未来由知光同源入口发起 `POST /auth/exchange`，以 `Authorization: Bearer` 提交浏览器已持有的知光访问令牌，不传请求体。网关对 `Origin` 做精确匹配，通过知光 `/api/v1/auth/me` 获得账号与角色，不取客户端账号字段。成功只返回网关 Cookie 与账号相对跳转位置；不要把令牌放入跳转 URL、iframe 地址或日志。
+- 该接口默认不启用，不可用环境变量直接启用。网关不持有站点刷新令牌，访问令牌失效时须回站点重新换取网关会话。普通用户只进入本人实例；管理员单独走管理入口。
+- 站点前端仅负责从现有登录上下文发起交换并导航到原版 DSH，不能复制原版页面或替换会话界面。联调前必须明确同源代理的路径范围、Cookie 范围、WebSocket 转发、站点退出联动与回退。当前没有开发或上线该前端入口。
+
+## 六、运行与验证
 
 ```bash
 cd zhiguang_dsh_gateway
@@ -66,11 +72,10 @@ node scripts/smoke-native-http.mjs
 # 仅隔离验收：本地知光认证契约模拟器 + mock 模型 + 原版 DSH 0.3.0-rc.5
 ACCEPTANCE_ROOT=/tmp/zhiguang-dsh-acceptance \
 GATEWAY_PORT=18080 AUTH_SIM_PORT=18081 \
-GATEWAY_PUBLIC_ORIGIN=https://your-tunnel.example \
 node scripts/start-acceptance.mjs
 ```
 
-浏览器打开 `GATEWAY_PUBLIC_ORIGIN`（或本地 `http://127.0.0.1:18080/login`），用 `acceptance.json` 中的测试账号登录。普通账号进入 `/accounts/<key>/`，管理员进入 `/admin`，可点击每个账号的「查看」进入 `/admin/view/<key>/`。
+在运行验收进程的主机上打开 `http://127.0.0.1:18080/login`，用 `acceptance.json` 中的测试账号登录。不得将该原型转发到公网。普通账号进入 `/accounts/<key>/`，管理员进入 `/admin`，可点击每个账号的「查看」进入 `/admin/view/<key>/`。
 
 ## 六、尚未完成 / 上线前必做
 
