@@ -18,7 +18,7 @@ services:
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,mode=1777,size=192m
     environment:
-      DSH_INSTALL_DIR: /app/node_modules/@deepseek-ai/dsh
+      DSH_INSTALL_DIR: ${ZG_DSH_INSTALL_DIR:-/app/node_modules/@deepseek-ai/dsh}
       ZG_DSH_TENANT_KEY: ${ZG_DSH_TENANT_KEY:?tenant account key required}
       ZG_DSH_SITE_ORIGIN: ${ZG_DSH_SITE_ORIGIN:?site origin required}
       ZG_DSH_MODEL_URL: ${ZG_DSH_MODEL_URL:?approved HTTPS model endpoint required}
