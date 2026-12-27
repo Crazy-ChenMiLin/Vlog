@@ -14,14 +14,18 @@ if (!installDir || readInstalledDshVersion(path.resolve(installDir)).version !==
 const store = path.join(root, 'trash')
 await fs.mkdir(store, { recursive: true })
 const scratch = await fs.mkdtemp(path.join(store, 'native-site-preview-'))
-const origin = 'http://127.0.0.1:15173'
-const gateway = 'http://127.0.0.1:18089'
-const auth = 'http://127.0.0.1:18090'
+const sitePort = process.env.ZG_LOCAL_SITE_PORT ?? '15173'
+if (!['5173', '15173'].includes(sitePort)) throw new Error('ZG_LOCAL_SITE_PORT must be 5173 or 15173')
+const origin = `http://127.0.0.1:${sitePort}`
+const gatewayPort = sitePort === '5173' ? '18091' : '18089'
+const authPort = sitePort === '5173' ? '18092' : '18090'
+const gateway = `http://127.0.0.1:${gatewayPort}`
+const auth = `http://127.0.0.1:${authPort}`
 const children = []
 const env = {
   ...process.env, TMP: scratch, TEMP: scratch, TMPDIR: scratch, DSH_INSTALL_DIR: path.resolve(installDir),
   DSH_EXPECTED_VERSION: '0.3.0-rc.5', GATEWAY_HOST: '127.0.0.1', GATEWAY_PUBLIC_ORIGIN: '',
-  GATEWAY_PORT: '18089', AUTH_SIM_PORT: '18090', ACCEPTANCE_LOCAL_SITE_ORIGIN: origin, ACCEPTANCE_ROOT: scratch,
+  GATEWAY_PORT: gatewayPort, AUTH_SIM_PORT: authPort, ACCEPTANCE_LOCAL_SITE_ORIGIN: origin, ACCEPTANCE_ROOT: scratch,
   VITE_NATIVE_DSH_ENTRY_ENABLED: 'true', ZG_LOCAL_DSH_PROXY_TARGET: gateway, VITE_DEV_PROXY_TARGET: auth,
 }
 const run = (script, args, cwd) => {
@@ -50,7 +54,7 @@ process.once('SIGTERM', stop)
 try {
   run(fileURLToPath(new URL('start-acceptance.mjs', import.meta.url)), [], root)
   const frontend = path.join(root, 'zhiguang_fe')
-  run(path.join(frontend, 'node_modules', 'vite', 'bin', 'vite.js'), ['--port', '15173'], frontend)
+  run(path.join(frontend, 'node_modules', 'vite', 'bin', 'vite.js'), ['--port', sitePort], frontend)
   const failure = children.map(entry => entry.failed)
   await Promise.race([Promise.all([ready(`${gateway}/native-dsh/healthz`), ready(`${origin}/my-agent`)]), ...failure])
   console.log(`Mock-only preview: ${origin}/my-agent`)
