@@ -81,7 +81,10 @@ jobs:
           if [[ -n "$CHANGED_BEFORE" ]]; then
             [[ "$CHANGED_BEFORE" =~ ^[0-9a-f]{40}$ ]]
             git fetch --no-tags --depth=1 origin "$CHANGED_BEFORE"
-            files=$(git diff --name-only "$CHANGED_BEFORE" HEAD -- test/contract/verify_fuzz_regression.py test/contract/smoke_fuzz_regression.py .github/workflows/ci-pr-gate.yml)
+            files=$(git diff --name-only "$CHANGED_BEFORE" HEAD -- \
+              .github/workflows/ci-pr-gate.yml .github/workflows/contract-fuzz.yml .github/scripts/ai/fuzz-regression.mjs \
+              test/contract/fuzz.sh test/contract/fuzz_followup.py test/contract/verify_fuzz_regression.py \
+              test/contract/smoke_fuzz_regression.py zhiguang_be/pom.xml)
             [[ -n "$files" ]] || exit 0
           fi
           python3 test/contract/smoke_fuzz_regression.py

@@ -92,6 +92,26 @@ function fakeGitHub() {
 
 const stage = { state: 'candidate', base: candidate.base, finding, candidate };
 
+test('an unfinished dedup scan fails closed and a moved main yields one issue, never a stale draft', async () => {
+  let pages = 0;
+  await assert.rejects(lookup({ repo: 'owner/repo', read: async (request) => {
+    if (request.includes('/pulls?')) return [];
+    pages += 1;
+    return Array.from({ length: 100 }, () => ({ title: 'other' }));
+  } }, finding), /dedup search exceeded/);
+  assert.equal(pages, 50);
+
+  const { published, options } = fakeGitHub();
+  const originalRead = options.pushApi.read;
+  options.pushApi.read = async (route) => route.endsWith('/git/ref/heads/main')
+    ? { object: { sha: '2'.repeat(40) } } : originalRead(route);
+  await publishFinding(stage, 'success', options);
+  await publishFinding(stage, 'success', options);
+  assert.equal(published.pulls.length, 0);
+  assert.equal(published.issues.length, 1);
+  assert.match(published.issues[0].body, /旧提交/);
+});
+
 test('publisher writes one draft from the verified base and never merges', async () => {
   const { published, options } = fakeGitHub();
   await publishFinding(stage, 'success', options);

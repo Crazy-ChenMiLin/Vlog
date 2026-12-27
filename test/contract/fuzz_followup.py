@@ -23,7 +23,8 @@ ROUTES = {
     "/api/v1/knowposts/feed": "knowpost",
 }
 MAX_HAR = 64 * 1024 * 1024
-MAX_REPLAYS = 8
+MAX_CANDIDATES = 8
+MAX_HTTP_REQUESTS = 32  # includes health probes, controls and repeat requests
 CONFIRM_TIMEOUT = 75
 SYNTHETIC = re.compile(r"[A-Za-z0-9 _.,-]{0,64}\Z")
 
@@ -39,6 +40,19 @@ def origin(raw):
             or value.password is not None or value.port == 0):
         raise ValueError("invalid HTTP origin")
     return value.scheme, value.hostname, value.port or (443 if value.scheme == "https" else 80)
+
+
+def require_local_refs(value):
+    """Keep schema loading offline: reject external refs and alternate base URIs."""
+    if isinstance(value, dict):
+        for key, content in value.items():
+            if key == "$id" or (key in {"$ref", "$dynamicRef", "$recursiveRef"} and
+                                (not isinstance(content, str) or not content.startswith("#/"))):
+                raise ValueError("nonlocal schema reference")
+            require_local_refs(content)
+    elif isinstance(value, list):
+        for item in value:
+            require_local_refs(item)
 
 
 def safe_spec(spec, path_regex):
@@ -57,6 +71,7 @@ def safe_spec(spec, path_regex):
     spec.pop("webhooks", None)
     if not spec["paths"]:
         raise ValueError("no authorized GET operations matched")
+    require_local_refs(spec)
     return spec
 
 
@@ -149,10 +164,13 @@ def probe(base, path, pairs=()):
 def confirm(har, base, spec, request=probe, pause=time.sleep):
     deadline = time.monotonic() + CONFIRM_TIMEOUT
     upstream = request
+    remaining = MAX_HTTP_REQUESTS
 
     def request(*args):
-        if time.monotonic() >= deadline:
+        nonlocal remaining
+        if remaining <= 0 or time.monotonic() >= deadline:
             return 0, None
+        remaining -= 1
         return upstream(*args)
 
     failures = candidates(har, base, spec)
@@ -172,10 +190,10 @@ def confirm(har, base, spec, request=probe, pause=time.sleep):
         return []
     attempts = {}
     for path, pairs, controls in failures:
+        if remaining <= 0 or time.monotonic() >= deadline or sum(attempts.values()) >= MAX_CANDIDATES:
+            break
         if path in confirmed or attempts.get(path, 0) >= 2:
             continue
-        if sum(attempts.values()) >= MAX_REPLAYS:
-            break
         attempts[path] = attempts.get(path, 0) + 1
         control = next((item for item in controls if 200 <= request(base, path, item)[0] < 300), None)
         if control is None or not application_error(path, pairs):

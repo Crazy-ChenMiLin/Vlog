@@ -32,6 +32,24 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(safe_spec(spec, ".*"), {"paths": {PATH: {"get": {"security": []}}}})
         with self.assertRaises(ValueError):
             safe_spec({"paths": {PATH: {"get": {}}}}, "unlisted")
+        with self.assertRaisesRegex(ValueError, "nonlocal schema reference"):
+            safe_spec({"paths": {PATH: {"get": {"parameters": [{"$ref": "https://example.invalid/schema"}]}}}}, ".*")
+        local = {"paths": {PATH: {"get": {"responses": {"200": {"$ref": "#/components/responses/Valid"}}}}}}
+        self.assertIn(PATH, safe_spec(local, ".*")["paths"])
+
+    def test_confirmation_bounds_real_http_requests(self):
+        from unittest.mock import patch
+        calls = []
+
+        def app(_base, path, pairs=()):
+            calls.append(path)
+            if path == "/v3/api-docs":
+                return 200, {"openapi": "3.1.0"}
+            return (200, {}) if dict(pairs)["size"] == "1" else (500, {"code": "INTERNAL_ERROR"})
+
+        with patch("fuzz_followup.MAX_HTTP_REQUESTS", 3):
+            self.assertEqual(confirm(har(entry(), entry(size="1", status=200)), BASE, SPEC, app, lambda _: None), [])
+        self.assertEqual(len(calls), 3)
 
     def test_replays_exact_synthetic_query_and_healthy_control_twice(self):
         calls = []

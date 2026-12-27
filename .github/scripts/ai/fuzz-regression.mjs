@@ -82,13 +82,15 @@ export async function lookup(api, finding) {
   if (pulls.length) return { kind: 'pr', url: pulls[0].html_url, state: pulls[0].state };
   // Search indexes lag behind creation. Scan the live list; labels/titles can be edited later.
   const marker = `<!-- contract-fuzz-finding:${finding.key} -->`;
-  for (let page = 1; ; page += 1) {
+  // Fail closed rather than open a duplicate if this repository outgrows the scan budget.
+  for (let page = 1; page <= 50; page += 1) {
     const items = await list(api, `/issues?state=all&per_page=100&page=${page}`);
     const issue = items.find((item) => !item.pull_request &&
       (item.body?.includes(marker) || item.title === endpointTitle(finding)));
     if (issue) return { kind: 'issue', url: issue.html_url, state: issue.state };
     if (items.length < 100) return null;
   }
+  throw new Error('issue dedup search exceeded 50 pages; refusing to publish without checking for duplicates');
 }
 
 const reportExisting = (existing) => {
@@ -188,8 +190,7 @@ export async function publishFinding(stage, verification, {
   const api = pushApi;
   const main = await list(api, '/git/ref/heads/main');
   if (main.object.sha !== candidate.base) {
-    console.warn('main 已在验证期间前进，不发布旧基线代码；下次巡检可重新验证。');
-    return;
+    return openIssue('main 已在验证期间前进。未发布基于旧提交验证的代码，请以当前 main 重新验证后人工提 PR。');
   }
   const plan = materialize(candidate, readSource);
   if (pathExists(plan.test.path)) throw new Error('test must be newly added');

@@ -66,6 +66,8 @@ def maven(work, dependencies, flags=(), *, offline=False):
              "-v", f"{work}:/workspace", "-v", f"{dependencies}:/dependencies:{'ro' if offline else 'rw'}",
              "-w", "/workspace/zhiguang_be"]
     if offline:
+        # Each invocation sees just its own snapshot and the read-only dependency
+        # mount; neither sibling snapshots nor the Actions workspace are mounted.
         parts += ["--network", "none", "--read-only"]
     command = [*parts, "--entrypoint", "mvn", IMAGE, "-B", "-ntp", "-Dmaven.repo.local=/dependencies",
                "-Dtest.excludedGroups=pipeline,integration", "-DfailIfNoTests=true",
@@ -78,7 +80,8 @@ def maven(work, dependencies, flags=(), *, offline=False):
 
 def apply(work, edit, *, new):
     target = work / edit["path"]
-    if not target.is_relative_to(work) or not target.resolve().is_relative_to(work) or target.is_symlink():
+    if (not target.is_relative_to(work) or not target.resolve().is_relative_to(work) or
+            any(component.is_symlink() for component in (target, *target.parents) if component != work and component.is_relative_to(work))):
         raise ValueError("path escaped source snapshot")
     if new == target.exists():
         raise ValueError("expected a new test or an existing production file")
