@@ -518,7 +518,7 @@ export class DshGateway {
     for (const [name, value] of Object.entries(req.headers)) {
       const lower = name.toLowerCase()
       if (value === undefined) continue
-      if (['host', 'origin', 'cookie', 'referer', 'authorization'].includes(lower)) continue
+      if (['host', 'origin', 'cookie', 'referer', 'authorization', 'x-zhiguang-admin-view'].includes(lower)) continue
       if (HOP_BY_HOP.has(lower)) continue
       if (lower === 'x-forwarded-for' || lower === 'x-forwarded-host' || lower === 'x-forwarded-proto' || lower === 'forwarded') continue
       headers[lower] = value

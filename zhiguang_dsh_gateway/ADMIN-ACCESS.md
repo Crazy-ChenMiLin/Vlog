@@ -10,7 +10,7 @@ DSH 0.3.0-rc.5 的 RemoteAccess 能为非 owner Peer 注册角色和逐资源授
 - 为管理查看身份正向允许所需的工作区、会话列表、会话详情、轨迹读取和订阅；写操作默认拒绝。权限还需覆盖非 Remote 的 HTTP 入口，不能用 HTTP 方法筛选替代协议授权：同一个 WebSocket 同时传输查询和写操作。
 - 角色复验失败、注销和过期时撤销管理查看连接。审核 HTTP 资源访问、WebSocket 策略及订阅生命周期均适用该身份。
 
-`dsh/admin-view-policy.mjs` 是候选读取白名单；带 `DSH_INSTALL_DIR` 的测试调用真实 `RemoteAccessService.decide()` 验证对已登记会话的读取、写入拒绝、未知资源拒绝和撤权。尚未安装到网关或原版页面：仍须实现可信 Provider 和实例内资源发现、验证完整 UI 所需动作及 HTTP 权限。不要把策略单测当作端到端只读。
+`dsh/admin-view-policy.mjs` 是候选读取白名单；带 `DSH_INSTALL_DIR` 的测试调用真实 `RemoteAccessService.decide()` 验证对已登记会话的读取、写入拒绝、未知资源拒绝和撤权。候选 `dsh/admin-view-provider.mjs` 通过真实 ConnectionAuthentication、Peer 和 RemoteAccess 测试了实例专用租约、非 owner 和撤权；它没有暴露申请租约的 HTTP 路由，浏览器送来的同名请求头也会被网关剥除。仍须接入受信控制面和实例内资源发现、验证完整原版 UI 所需动作及 HTTP 权限。不要把策略单测当作端到端只读。
 
 ## 验收
 
