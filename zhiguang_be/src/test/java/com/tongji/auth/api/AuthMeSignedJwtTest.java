@@ -120,9 +120,19 @@ class AuthMeSignedJwtTest {
         Process child = null;
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var script = new ClassPathResource("agentworkspace/native-login-exchange-fixture.mjs").getFile();
-            child = new ProcessBuilder(System.getenv().getOrDefault("ZG_TEST_NATIVE_NODE", "node"), script.getAbsolutePath(),
+            var process = new ProcessBuilder(System.getenv().getOrDefault("ZG_TEST_NATIVE_NODE", "node"), script.getAbsolutePath(),
                     gatewayDir.toAbsolutePath().toString(), "http://127.0.0.1:" + server.getAddress().getPort())
-                    .redirectError(ProcessBuilder.Redirect.INHERIT).start();
+                    .redirectError(ProcessBuilder.Redirect.INHERIT);
+            String runtime = System.getenv("ZG_TEST_NATIVE_RUNTIME_DIR");
+            if (runtime != null) {
+                var scratchBase = java.nio.file.Files.createDirectories(gatewayDir.getParent().resolve("trash"));
+                var scratch = java.nio.file.Files.createTempDirectory(scratchBase, "signed-dsh-");
+                process.directory(gatewayDir.getParent().toFile());
+                process.environment().put("ZG_TEST_NATIVE_SCRATCH", scratch.toString());
+                process.environment().put("TMP", scratch.toString());
+                process.environment().put("TEMP", scratch.toString());
+            }
+            child = process.start();
             var lines = new BufferedReader(new InputStreamReader(child.getInputStream(), StandardCharsets.UTF_8));
             var ready = executor.submit(lines::readLine).get(12, TimeUnit.SECONDS);
             assertNotNull(ready, "native gateway fixture exited before readiness");
@@ -139,6 +149,17 @@ class AuthMeSignedJwtTest {
             var rejected = exchange(http, origin, refreshToken);
             assertEquals(401, rejected.statusCode());
             assertTrue(rejected.headers().firstValue("set-cookie").isEmpty());
+            if (runtime != null) {
+                String cookie = owner.headers().firstValue("set-cookie").orElseThrow().split(";", 2)[0];
+                var page = http.send(HttpRequest.newBuilder(URI.create(origin + "/native-dsh/accounts/u" + ownerId + "/"))
+                        .timeout(Duration.ofSeconds(45)).header("Cookie", cookie).GET().build(), HttpResponse.BodyHandlers.ofString());
+                assertEquals(200, page.statusCode());
+                assertTrue(page.body().contains("<title>DeepSeek Harness</title>"));
+                var other = http.send(HttpRequest.newBuilder(URI.create(origin + "/native-dsh/accounts/u" + (ownerId + 1) + "/"))
+                        .timeout(Duration.ofSeconds(8)).header("Cookie", cookie).GET().build(), HttpResponse.BodyHandlers.discarding());
+                assertEquals(403, other.statusCode());
+                System.out.println("Signed Zhiguang identity opened the native DSH shell; cross-account request rejected");
+            }
             System.out.println("Native gateway accepted signed Zhiguang owner/admin identities and rejected the signed refresh token");
         } finally {
             if (child != null) {

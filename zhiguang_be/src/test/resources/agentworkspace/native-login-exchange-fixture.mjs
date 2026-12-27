@@ -9,9 +9,12 @@ const load = file => import(pathToFileURL(path.resolve(gatewayDir, file)))
 const { loadConfig } = await load('src/config.mjs')
 const { DshGateway } = await load('src/gateway.mjs')
 const { AccountRegistry } = await load('src/accounts.mjs')
-const gateway = new DshGateway(loadConfig({}, { port: 0, authBaseUrl, mountPath: '/native-dsh', allowAccessTokenExchange: true }), {
+const runtime = process.env.ZG_TEST_NATIVE_RUNTIME_DIR
+const gateway = new DshGateway(loadConfig({}, { port: 0, authBaseUrl, mountPath: '/native-dsh', allowAccessTokenExchange: true,
+  ...(runtime ? { dshInstallDir: path.resolve(runtime), runtimeRoot: process.env.ZG_TEST_NATIVE_SCRATCH } : {}),
+}), {
   logger: () => {}, registry: new AccountRegistry(),
-  instanceManager: { async stopAll() {}, ensure() { throw new Error('Exchange must not start DSH') } },
+  ...(!runtime ? { instanceManager: { async stopAll() {}, ensure() { throw new Error('Exchange does not start DSH') } } } : {}),
 })
 await gateway.start()
 console.log(`READY ${gateway.address}`)
