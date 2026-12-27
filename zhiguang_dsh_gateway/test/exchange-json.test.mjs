@@ -46,4 +46,13 @@ test('site mount confines cookies, links and redirects to its dedicated prefix',
   const next = await call('/native-dsh/accounts/u41', { headers: { Cookie: cookie.split(';')[0] } })
   assert.equal(next.status, 308)
   assert.equal(next.headers.get('location'), '/native-dsh/accounts/u41/')
+  const endSite = origin => call('/native-dsh/auth/end-site-session', { method: 'POST', headers: {
+    Origin: origin, Cookie: cookie.split(';')[0],
+  } })
+  assert.equal((await endSite('https://outside.example.test')).status, 403)
+  assert.equal((await call('/native-dsh/accounts/u41', { headers: { Cookie: cookie.split(';')[0] } })).status, 308)
+  const ended = await endSite(gateway.address)
+  assert.equal(ended.status, 204)
+  assert.match(ended.headers.getSetCookie()[0], /Path=\/native-dsh\/;[^,]*Max-Age=0/u)
+  assert.equal((await call('/native-dsh/accounts/u41', { headers: { Cookie: cookie.split(';')[0] } })).status, 401)
 })

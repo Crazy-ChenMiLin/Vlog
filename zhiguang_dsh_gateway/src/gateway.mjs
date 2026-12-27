@@ -243,6 +243,11 @@ export class DshGateway {
       return
     }
 
+    if (pathname === '/auth/end-site-session' && method === 'POST' && this.config.allowAccessTokenExchange) {
+      this.#endExchangedSession(req, res)
+      return
+    }
+
     if (pathname === '/auth/logout' && method === 'POST') {
       await this.#handleLogout(req, res)
       return
@@ -349,6 +354,18 @@ export class DshGateway {
     const location = account.role === 'ADMIN' ? '/admin' : `/accounts/${account.key}/`
     if (json) return sendJson(res, 200, { location })
     this.#redirect(res, 303, location)
+  }
+
+  #endExchangedSession(req, res) {
+    if (firstHeader(req.headers.origin) !== this.gatewayOrigin || req.headers['transfer-encoding'] || Number(req.headers['content-length'] ?? 0) !== 0) {
+      return sendJson(res, 403, { error: 'origin_or_body_rejected' })
+    }
+    const session = this.sessions.fromRequest(req)
+    if (session && !session.tokens.exchangeOnly) return sendJson(res, 403, { error: 'not_a_site_session' })
+    if (session) this.#invalidateSession(session.sid)
+    res.writeHead(204, {
+      'Cache-Control': 'no-store', 'Set-Cookie': clearSessionCookieHeader(this.#isSecure(req), `${this.config.mountPath || ''}/`),
+    }).end()
   }
 
   async #handleLogout(req, res) {

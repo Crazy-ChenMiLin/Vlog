@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { authService } from "@/services/authService";
+import { endNativeDshSiteSession } from "@/features/agentWorkspace/nativeDshEntry";
 import type {
     AuthenticatedUser,
     LoginRequest,
@@ -217,6 +218,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   }, [fetchUser]);
 
   const logout = useCallback(async () => {
+    const nativeLogout = endNativeDshSiteSession().catch(() => {});
     if (tokens) {
       try {
         await authService.logout({ refreshToken: tokens.refreshToken }, tokens.accessToken);
@@ -228,6 +230,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     setUser(null);
     persistTokens(null);
     persistUser(null);
+    await nativeLogout;
   }, [tokens]);
 
   const refresh = useCallback(async () => {
