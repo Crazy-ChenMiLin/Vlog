@@ -67,6 +67,7 @@ relay.on('upgrade', (req, client, head) => {
 })
 try {
   await instance.ensureStarted()
+  await fs.mkdir(instance.workspace, { recursive: true, mode: 0o700 })
   try { await fs.access(config.viewerHostFixture.controlSocket) } catch {
     const log = await fs.readFile(instance.logPath, 'utf8')
     const indicators = log.split('\n').filter(line => /zhiguang-admin-view-host|viewer control|authorization|plugin.*error/iu.test(line)).slice(-10)

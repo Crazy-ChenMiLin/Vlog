@@ -77,9 +77,9 @@ try {
   assert.notEqual(await upgrade('u41', b), 101)
   assert.deepEqual(hits, [...keys, ...keys])
   const admin = await login(90)
-  const viewerRpc = async (key, method, input) => {
-    const response = await request(`/admin/view/${key}/api/${method}`, { method: 'POST',
-      headers: { Cookie: admin, 'Content-Type': 'application/json' },
+  const rpc = async (mount, cookie, method, input) => {
+    const response = await request(`${mount}/api/${method}`, { method: 'POST',
+      headers: { Cookie: cookie, 'Content-Type': 'application/json' },
       body: JSON.stringify({ type: 'client-request', rpcId: 'viewer-smoke', method, payload: { args: input } }),
     })
     assert.match(response.headers.get('content-type') ?? '', /application\/json/u)
@@ -87,6 +87,27 @@ try {
     assert.equal(envelope.rpcId, 'viewer-smoke')
     return envelope.result
   }
+  const sessions = new Map()
+  for (const [key, cookie] of [['u41', a], ['u42', b]]) {
+    const mount = `/accounts/${key}`
+    const init = await rpc(mount, cookie, 'workspace/create', { request: {
+      path: `/tmp/zg-tenant/accounts/${key}/documents/deepseek-harness/default-workspace`,
+    } })
+    assert.equal(init.ok, true, JSON.stringify(init.error))
+    const ws = init.value?.workspace
+    assert.equal(typeof ws?.workspaceId, 'string')
+    const create = await rpc(mount, cookie, 'session/create', { request: { workspaceId: ws.workspaceId } })
+    assert.equal(create.ok, true, JSON.stringify(create.error))
+    assert.equal(typeof create.value.sessionId, 'string')
+    const sessionId = create.value.sessionId
+    const marker = `native-tenant-fixture-${key}`
+    const prompt = await rpc(mount, cookie, 'session/prompt', { request: {
+      requestId: `smoke-${key}`, sessionId, mode: 'queue', content: [{ type: 'text', text: marker }],
+    } })
+    assert.equal(prompt.ok, true, JSON.stringify(prompt.error))
+    sessions.set(key, { sessionId, marker })
+  }
+  assert.notEqual(sessions.get(keys[0]).sessionId, sessions.get(keys[1]).sessionId)
   for (const key of keys) {
     const viewer = await request(`/admin/view/${key}/`, { headers: { Cookie: admin } })
     assert.equal(viewer.status, 200)
@@ -104,9 +125,26 @@ try {
     for (const write of ['session/create', 'session/prompt', 'workspace/create', 'workspace/delete']) {
       assert.ok(!actions.includes(write), `unexpected viewer action: ${write}`)
     }
-    const list = await viewerRpc(key, 'session/list', { _request: {} })
+    const mount = `/admin/view/${key}`
+    const { sessionId, marker } = sessions.get(key)
+    const list = await rpc(mount, admin, 'session/list', { _request: {} })
     assert.equal(list.ok, true, JSON.stringify(list.error))
-    const create = await viewerRpc(key, 'session/create', { request: {} })
+    let page
+    for (let attempt = 0; attempt < 24; attempt++) {
+      page = await rpc(mount, admin, 'session/page', { request: { address: { kind: 'session', sessionId } } })
+      assert.equal(page.ok, true, JSON.stringify(page.error))
+      if (JSON.stringify(page.value).includes(marker)) break
+      await delay(250)
+    }
+    assert.ok(JSON.stringify(page.value).includes(marker), 'viewer can read the fixture message')
+    const other = sessions.get(keys.find(account => account !== key))
+    const denied = await rpc(mount, admin, 'session/page', { request: { address: { kind: 'session', sessionId: other.sessionId } } })
+    assert.equal(denied.error?.code, 'remote-access/denied')
+    const blockedPrompt = await rpc(mount, admin, 'session/prompt', { request: {
+      requestId: `blocked-${key}`, sessionId, mode: 'queue', content: [{ type: 'text', text: 'fixture-read-only-check' }],
+    } })
+    assert.equal(blockedPrompt.error?.code, 'remote-access/denied')
+    const create = await rpc(mount, admin, 'session/create', { request: {} })
     assert.equal(create.ok, false)
     assert.equal(create.error.code, 'remote-access/denied')
   }
