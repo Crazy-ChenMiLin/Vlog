@@ -332,15 +332,32 @@ export class DshGateway {
     this.sessionSockets.delete(sid)
   }
 
-  #trackSessionSocket(session, socket) {
+  #trackSessionSocket(session, socket, { privileged = false } = {}) {
     if (this.sessions.get(session.sid) !== session || socket.destroyed) return false
     const sockets = this.sessionSockets.get(session.sid) ?? new Set()
     sockets.add(socket)
     this.sessionSockets.set(session.sid, sockets)
     const lifetime = setTimeout(() => socket.destroy(), Math.max(1, session.expiresAt - Date.now()))
     lifetime.unref()
+    let recheck
+    // An idle privileged socket must not outlive an upstream role revocation.
+    const scheduleRecheck = () => {
+      recheck = setTimeout(async () => {
+        try {
+          if (this.sessions.get(session.sid) !== session || await this.#isLiveAdmin(session) !== 'admin') {
+            socket.destroy()
+          }
+        } catch {
+          socket.destroy()
+        }
+        if (!socket.destroyed) scheduleRecheck()
+      }, Math.max(1000, this.config.adminRecheckMs))
+      recheck.unref()
+    }
+    if (privileged) scheduleRecheck()
     socket.once('close', () => {
       clearTimeout(lifetime)
+      clearTimeout(recheck)
       sockets.delete(socket)
       if (!sockets.size) this.sessionSockets.delete(session.sid)
     })
@@ -609,7 +626,7 @@ export class DshGateway {
       try { socket.destroy() } catch {}
     })
     upstream.on('upgrade', (upstreamRes, upstreamSocket, upstreamHead) => {
-      if (settled || !this.#trackSessionSocket(auth.session, socket)) {
+      if (settled || !this.#trackSessionSocket(auth.session, socket, { privileged: auth.admin === true })) {
         upstreamSocket.destroy()
         socket.destroy()
         return

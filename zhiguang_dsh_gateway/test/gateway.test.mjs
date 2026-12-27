@@ -215,9 +215,16 @@ test('gateway enforces server-side account isolation, admin view and live roles'
   assert.equal(wsAdmin.status, 101)
   assert.match(wsAdmin.data, /accounts\/u1002\/dsh-home/u)
 
-  // Live role revalidation: a demoted admin loses the admin entry even with a still-valid cookie.
+  // A demotion also closes an already-open privileged socket without another browser request.
+  const demotedSocket = await openWebSocket(base, '/admin/view/u1002/api/remote.mux', { cookie: adminLogin.cookie, keepOpen: true })
+  assert.equal(demotedSocket.status, 101)
+  t.after(() => demotedSocket.socket.destroy())
   sim.setRole(admin.user.id, 'USER')
-  assert.equal((await get(base, '/admin', { cookie: adminLogin.cookie })).status, 403)
+  await new Promise((resolve, reject) => {
+    const deadline = setTimeout(() => reject(new Error('Demoted admin retained an idle privileged socket')), 3500)
+    demotedSocket.closed.then(() => { clearTimeout(deadline); resolve() })
+  })
+  assert.equal((await get(base, '/admin', { cookie: adminLogin.cookie })).status, 303)
   sim.setRole(admin.user.id, 'ADMIN')
   const reloginAdmin = await login(base, admin.identifier, admin.password)
   assert.equal(reloginAdmin.location, '/admin')
