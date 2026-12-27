@@ -85,7 +85,7 @@ function listWorkspaceFiles(instance) {
 export class DshGateway {
   constructor(config, deps = {}) {
     this.config = config
-    this.registry = deps.registry ?? new AccountRegistry()
+    this.registry = deps.registry ?? new AccountRegistry({ file: path.join(config.runtimeRoot, 'accounts-index.json') })
     this.sessions = deps.sessionStore ?? new SessionStore({ ttlMs: config.sessionTtlMs })
     this.auth = deps.authClient ?? new ZhiguangAuthClient({ baseUrl: config.authBaseUrl, timeoutMs: config.authTimeoutMs })
     this.model = deps.model ?? new MockModelServer()
