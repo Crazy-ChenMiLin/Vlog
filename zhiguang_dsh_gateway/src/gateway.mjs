@@ -144,7 +144,7 @@ export class DshGateway {
       this.instanceManager = new DshInstanceManager({
         config: this.config,
         model: this.model,
-        gatewayOrigin: this.gatewayOrigin,
+        gatewayOrigin: this.gatewayOrigin + (this.config.mountPath || ''),
       })
     }
     this.started = true
@@ -192,9 +192,25 @@ export class DshGateway {
     this.logger(level, message)
   }
 
+  #localPath(pathname) {
+    const prefix = this.config.mountPath || ''
+    if (!prefix) return pathname
+    if (pathname === prefix) return '/'
+    return pathname.startsWith(prefix + '/') ? pathname.slice(prefix.length) : null
+  }
+
+  #redirect(res, status, location) {
+    return redirect(res, status, (this.config.mountPath || '') + location)
+  }
+
+  #loginPage(options) {
+    return renderLogin({ ...options, mountPath: this.config.mountPath })
+  }
+
   async #handleRequest(req, res) {
     const url = new URL(req.url ?? '/', 'http://gateway.local')
-    const pathname = url.pathname
+    const pathname = this.#localPath(url.pathname)
+    if (pathname === null) return sendJson(res, 404, { error: 'not_found' })
     const method = req.method ?? 'GET'
 
     if (pathname === '/healthz' && (method === 'GET' || method === 'HEAD')) {
@@ -212,8 +228,8 @@ export class DshGateway {
     if (pathname === '/login') {
       if (method !== 'GET' && method !== 'HEAD') return sendHtml(res, 405, renderError({ status: 405, title: '方法不允许', message: '登录页只接受 GET。' }))
       const session = this.sessions.fromRequest(req)
-      if (session) return redirect(res, 303, session.role === 'ADMIN' ? '/admin' : `/accounts/${session.accountKey}/`)
-      sendHtml(res, 200, renderLogin())
+      if (session) return this.#redirect(res, 303, session.role === 'ADMIN' ? '/admin' : `/accounts/${session.accountKey}/`)
+      sendHtml(res, 200, this.#loginPage())
       return
     }
 
@@ -233,14 +249,14 @@ export class DshGateway {
     }
 
     if (pathname === '/logout') {
-      redirect(res, 303, '/login')
+      this.#redirect(res, 303, '/login')
       return
     }
 
     if (pathname === '/') {
       const session = this.sessions.fromRequest(req)
-      if (!session) return redirect(res, 303, '/login')
-      return redirect(res, 303, session.role === 'ADMIN' ? '/admin' : `/accounts/${session.accountKey}/`)
+      if (!session) return this.#redirect(res, 303, '/login')
+      return this.#redirect(res, 303, session.role === 'ADMIN' ? '/admin' : `/accounts/${session.accountKey}/`)
     }
 
     if (pathname === '/admin' || pathname === '/admin/') {
@@ -254,7 +270,7 @@ export class DshGateway {
       if (mount.rest === '') {
         const auth = await this.#authorizeMount(req, mount)
         if (!auth.ok) return this.#deny(req, res, auth)
-        return redirect(res, 308, `${pathname}/${url.search}`)
+        return this.#redirect(res, 308, `${pathname}/${url.search}`)
       }
       if (!this.#sameOrigin(req)) return sendJson(res, 403, { error: 'origin_rejected' })
       await this.#proxyHttp(req, res, url, mount)
@@ -278,14 +294,14 @@ export class DshGateway {
     try {
       body = await readBody(req)
     } catch (error) {
-      return sendHtml(res, error.code === 'BODY_TOO_LARGE' ? 413 : 400, renderLogin({ error: '登录请求过大或格式无效' }))
+      return sendHtml(res, error.code === 'BODY_TOO_LARGE' ? 413 : 400, this.#loginPage({ error: '登录请求过大或格式无效' }))
     }
     const form = new URLSearchParams(body.toString('utf8'))
     const identifierType = String(form.get('identifierType') ?? '').toUpperCase()
     const identifier = String(form.get('identifier') ?? '').trim()
     const password = String(form.get('password') ?? '')
     if (!['EMAIL', 'PHONE'].includes(identifierType) || !identifier || identifier.length > 200 || !password || password.length > 200) {
-      return sendHtml(res, 400, renderLogin({ error: '请填写完整的账号和密码', identifierType, identifier }))
+      return sendHtml(res, 400, this.#loginPage({ error: '请填写完整的账号和密码', identifierType, identifier }))
     }
     let result
     try {
@@ -293,13 +309,13 @@ export class DshGateway {
     } catch (error) {
       const status = error instanceof AuthUpstreamError ? error.status : 502
       const message = error instanceof AuthUpstreamError ? error.message : '知光认证服务暂时不可用'
-      return sendHtml(res, status, renderLogin({ error: message, identifierType, identifier }))
+      return sendHtml(res, status, this.#loginPage({ error: message, identifierType, identifier }))
     }
     let account
     try {
       account = this.registry.touch(result.user)
     } catch {
-      return sendHtml(res, 502, renderLogin({ error: '知光账号信息不完整', identifierType, identifier }))
+      return sendHtml(res, 502, this.#loginPage({ error: '知光账号信息不完整', identifierType, identifier }))
     }
     this.#issueSession(req, res, account, result.tokens)
   }
@@ -328,17 +344,17 @@ export class DshGateway {
     if (previous) this.#invalidateSession(previous.sid)
     const session = this.sessions.create(account, tokens)
     const maxAgeSeconds = Math.floor(this.config.sessionTtlMs / 1000)
-    res.setHeader('Set-Cookie', sessionCookieHeader(session.sid, { secure: this.#isSecure(req), maxAgeSeconds }))
+    res.setHeader('Set-Cookie', sessionCookieHeader(session.sid, { secure: this.#isSecure(req), maxAgeSeconds, cookiePath: `${this.config.mountPath || ""}/` }))
     this.#log('info', `login ok account=${account.key} role=${account.role}`)
     const location = account.role === 'ADMIN' ? '/admin' : `/accounts/${account.key}/`
     if (json) return sendJson(res, 200, { location })
-    redirect(res, 303, location)
+    this.#redirect(res, 303, location)
   }
 
   async #handleLogout(req, res) {
     if (!this.#sameOrigin(req)) return sendHtml(res, 403, renderError({ status: 403, title: '来源被拒绝', message: '退出请求来源不匹配。' }))
     const session = this.sessions.fromRequest(req)
-    if (!session) return redirect(res, 303, '/login')
+    if (!session) return this.#redirect(res, 303, '/login')
     const contentType = String(firstHeader(req.headers['content-type']) ?? '')
     let csrf = ''
     if (contentType.toLowerCase().startsWith('application/x-www-form-urlencoded')) {
@@ -353,8 +369,8 @@ export class DshGateway {
     this.#invalidateSession(session.sid)
     const refreshToken = session.tokens?.refreshToken
     if (refreshToken) void this.auth.logout(refreshToken)
-    res.setHeader('Set-Cookie', clearSessionCookieHeader(this.#isSecure(req)))
-    redirect(res, 303, '/login')
+    res.setHeader('Set-Cookie', clearSessionCookieHeader(this.#isSecure(req), `${this.config.mountPath || ""}/`))
+    this.#redirect(res, 303, '/login')
   }
 
   #invalidateSession(sid) {
@@ -454,14 +470,14 @@ export class DshGateway {
 
   async #handleAdmin(req, res) {
     const session = this.sessions.fromRequest(req)
-    if (!session) return redirect(res, 303, '/login')
+    if (!session) return this.#redirect(res, 303, '/login')
     let adminState
     try {
       adminState = await this.#isLiveAdmin(session)
     } catch {
       adminState = 'unavailable'
     }
-    if (adminState === 'invalid') return redirect(res, 303, '/login')
+    if (adminState === 'invalid') return this.#redirect(res, 303, '/login')
     if (adminState === 'forbidden') return sendHtml(res, 403, renderError({ status: 403, title: '仅管理员可访问', message: '当前账号没有管理员权限。' }))
     if (adminState !== 'admin') return sendHtml(res, 503, renderError({ status: 503, title: '管理员校验暂不可用', message: '无法向知光认证服务确认管理员角色，请稍后重试。' }))
     const adminAccount = this.registry.get(session.accountKey)
@@ -473,6 +489,7 @@ export class DshGateway {
       instanceManager: this.instanceManager,
       model: this.model,
       csrf: session.csrf,
+      mountPath: this.config.mountPath,
       workspaceFiles: key => listWorkspaceFiles(this.instanceManager.get(key)),
     })
     sendHtml(res, 200, html)
@@ -516,7 +533,7 @@ export class DshGateway {
         return sendJson(res, 401, { error: auth.reason })
       }
       if (req.method === 'GET' || req.method === 'HEAD') {
-        return redirect(res, 303, '/login')
+        return this.#redirect(res, 303, '/login')
       }
       return sendJson(res, 401, { error: auth.reason })
     }
@@ -618,7 +635,7 @@ export class DshGateway {
           const upstreamOrigin = transport.origin
           const gatewayPrefix = mount.kind === 'admin-view' ? `/admin/view/${mount.key}` : `/accounts/${mount.key}`
           headers[name] = value.startsWith(upstreamOrigin)
-            ? `${gatewayPrefix}${value.slice(upstreamOrigin.length) || '/'}`
+            ? `${this.config.mountPath || ''}${gatewayPrefix}${value.slice(upstreamOrigin.length) || '/'}`
             : value
         } else if (Object.hasOwn(headers, lower)) {
           headers[lower] = `${headers[lower]}, ${value}`
@@ -643,7 +660,8 @@ export class DshGateway {
 
   async #handleUpgrade(req, socket, head) {
     const url = new URL(req.url ?? '/', 'http://gateway.local')
-    const mount = parseMount(url.pathname)
+    const localPath = this.#localPath(url.pathname)
+    const mount = localPath === null ? null : parseMount(localPath)
     if (!mount || mount.rest === '') {
       writeSocketError(socket, 404, 'Not Found')
       return

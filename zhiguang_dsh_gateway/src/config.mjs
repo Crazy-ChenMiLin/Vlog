@@ -37,11 +37,13 @@ export function loadConfig(env = process.env, overrides = {}) {
     allowFixtureAdminOwnerView: overrides.allowFixtureAdminOwnerView === true,
     // Enabled only by a trusted deployment that supplies an audited same-origin entrypoint.
     allowAccessTokenExchange: overrides.allowAccessTokenExchange === true,
+    mountPath: overrides.mountPath ?? '',
   }
   if (!Number.isSafeInteger(config.maxInstances) || config.maxInstances < 1 || config.maxInstances > 16) {
     throw new Error('GATEWAY_MAX_INSTANCES must be between 1 and 16')
   }
   if (!['mock'].includes(config.modelMode)) throw new Error('GATEWAY_MODEL_MODE only supports "mock" in this isolated gateway build')
+  if (!['', '/native-dsh'].includes(config.mountPath)) throw new Error('Invalid native DSH mount path')
   if (config.publicOrigin) throw new Error('This acceptance build cannot use a public origin')
   if (config.host !== '127.0.0.1') throw new Error('This acceptance build must bind only to 127.0.0.1')
   return config

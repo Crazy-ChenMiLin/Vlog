@@ -42,12 +42,12 @@ function page(title, body, { wide = false } = {}) {
 </html>`
 }
 
-export function renderLogin({ error = '', identifierType = 'EMAIL', identifier = '' } = {}) {
+export function renderLogin({ error = '', identifierType = 'EMAIL', identifier = '', mountPath = '' } = {}) {
   const body = `<section class="card">
 <h1>知光 · DSH 隔离验收登录</h1>
 <p class="muted">使用知光账号登录；普通账号进入自己的工作区，管理员进入独立管理入口。</p>
 ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
-<form method="post" action="/auth/login">
+<form method="post" action="${escapeHtml(mountPath)}/auth/login">
   <label for="identifierType">账号类型</label>
   <select id="identifierType" name="identifierType">
     <option value="EMAIL"${identifierType === 'EMAIL' ? ' selected' : ''}>邮箱</option>
@@ -80,6 +80,7 @@ export function renderAdmin({
   model,
   csrf,
   workspaceFiles,
+  mountPath = '',
 }) {
   const rows = accounts.map(account => {
     const instance = instanceManager.statusFor(account.key)
@@ -95,7 +96,7 @@ export function renderAdmin({
 <td>${escapeHtml(status)}</td>
 <td>${stats.modelCalls}</td>
 <td>${filesHtml}</td>
-<td><a class="button secondary" href="/admin/view/${encodeURIComponent(account.key)}/">查看</a></td>
+<td><a class="button secondary" href="${escapeHtml(mountPath)}/admin/view/${encodeURIComponent(account.key)}/">查看</a></td>
 </tr>`
   }).join('\n')
   const body = `<section class="card">
@@ -105,8 +106,8 @@ export function renderAdmin({
     <p class="muted">当前管理员：${escapeHtml(admin.nickname)}（${escapeHtml(admin.userId)}）。仅列出已接入本网关的知光账号；每个账号对应独立 DSH 实例、数据目录和工作区。</p>
   </div>
   <div class="row">
-    <a class="button secondary" href="/accounts/${encodeURIComponent(admin.key)}/">我的独立工作区</a>
-    <form method="post" action="/auth/logout" style="margin:0">
+    <a class="button secondary" href="${escapeHtml(mountPath)}/accounts/${encodeURIComponent(admin.key)}/">我的独立工作区</a>
+    <form method="post" action="${escapeHtml(mountPath)}/auth/logout" style="margin:0">
       <input type="hidden" name="csrf" value="${escapeHtml(csrf)}">
       <button class="secondary" type="submit" style="margin-top:0">退出登录</button>
     </form>
