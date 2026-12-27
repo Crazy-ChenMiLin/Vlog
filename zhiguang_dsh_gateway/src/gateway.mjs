@@ -343,9 +343,10 @@ export class DshGateway {
         throw error
       }
     }
+    if (typeof user?.id !== 'string' || user.id !== session.userId) {
+      throw new AuthUpstreamError('当前登录身份不匹配', { status: 401 })
+    }
     const account = this.registry.touch(user)
-    session.accountKey = account.key
-    session.userId = account.userId
     session.nickname = account.nickname
     session.role = account.role
     session.adminVerifiedAt = Date.now()

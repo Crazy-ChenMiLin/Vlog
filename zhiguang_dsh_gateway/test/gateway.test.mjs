@@ -217,6 +217,17 @@ test('gateway enforces server-side account isolation, admin view and live roles'
   assert.equal(reloginAdmin.location, '/admin')
   assert.equal((await get(base, '/admin', { cookie: reloginAdmin.cookie })).status, 200)
 
+  // An upstream identity mismatch must invalidate, not rebind, the current session.
+  const originalMe = gateway.auth.me.bind(gateway.auth)
+  gateway.auth.me = async token => ({ ...await originalMe(token), id: '1001', role: 'ADMIN' })
+  try {
+    assert.equal((await get(base, '/admin', { cookie: reloginAdmin.cookie })).status, 303)
+    assert.equal((await get(base, '/accounts/u1001/echo', { cookie: reloginAdmin.cookie })).status, 401)
+    assert.equal(gateway.registry.get('u1001').role, 'USER')
+  } finally {
+    gateway.auth.me = originalMe
+  }
+
   // Logout is CSRF-protected and invalidates the gateway session.
   const adminFresh = await login(base, admin.identifier, admin.password)
   const page = await (await get(base, '/admin', { cookie: adminFresh.cookie })).text()
