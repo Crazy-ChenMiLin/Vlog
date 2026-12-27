@@ -4,13 +4,11 @@ import { once } from 'node:events'
 export async function openTenantRelay(instance, socketPath) {
   function nativeHeaders(req) {
     const headers = { ...req.headers, host: `127.0.0.1:${instance.port}`, origin: `http://127.0.0.1:${instance.port}` }
-    // This Unix-only relay accepts only the exact cookie selected by the gateway for this tenant.
-    const owner = headers.cookie
-    delete headers.cookie
+    // This Unix-only relay does not authenticate browser requests or mint owner credentials.
+    // The gateway strips browser cookies and selects the current per-tenant credential;
+    // native DSH validates that credential. Never pass a cookie on a viewer request.
     delete headers['x-zhiguang-tenant-owner']
-    if (!headers['x-zhiguang-admin-view'] && typeof owner === 'string' && owner && owner === instance.cookie) {
-      headers.cookie = owner
-    }
+    if (Object.hasOwn(headers, 'x-zhiguang-admin-view')) delete headers.cookie
     return headers
   }
   const relay = http.createServer((req, res) => {

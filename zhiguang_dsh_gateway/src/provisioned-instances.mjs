@@ -3,13 +3,14 @@ import { constants } from 'node:fs'
 import path from 'node:path'
 import { instanceTransport } from './instance-transport.mjs'
 
-async function readPrivate(file, limit) {
+async function readPrivate(file, limit, { metadataOnly = false } = {}) {
   const handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     const stat = await handle.stat()
     if (!stat.isFile() || stat.uid !== process.getuid() || (stat.mode & 0o077) || stat.size > limit) {
       throw new Error('Provisioned DSH requires a bounded, owner-only regular configuration file')
     }
+    if (metadataOnly) return
     const buffer = Buffer.alloc(limit + 1)
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
     if (bytesRead > limit) throw new Error('Provisioned DSH file exceeds size limit')
@@ -65,6 +66,9 @@ export async function loadProvisionedInstances(file, { allowEmpty = false, socke
           if (parent === '/') break
         }
       }
+      // Validate both default and custom credentials during startup. Ensure repeats the
+      // same descriptor checks on every owner request, including after rotation.
+      await readPrivate(ownerCookieFile, 8192, { metadataOnly: true })
     }
     entries.set(key, { key, socketPath, controlSocket, ownerCookieFile })
   }

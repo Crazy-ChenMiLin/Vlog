@@ -171,7 +171,7 @@ export class DshGateway {
   #isSecure(req) {
     if (req.socket.encrypted) return true
     if (this.config.provisionedSite) {
-      return req.socket.remoteAddress === '127.0.0.1'
+      return ['127.0.0.1', '::ffff:127.0.0.1', '::1'].includes(req.socket.remoteAddress)
         && req.headers['x-forwarded-proto'] === 'https'
         && req.headers.host?.toLowerCase() === new URL(this.gatewayOrigin).host.toLowerCase()
     }
