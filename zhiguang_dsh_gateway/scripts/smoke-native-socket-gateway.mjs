@@ -1,6 +1,8 @@
 // Disposable test driver for two actual DSH containers. Test-only identities.
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
+import http from 'node:http'
+import { createHash, randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { DshGateway } from '../src/gateway.mjs'
 import { loadConfig } from '../src/config.mjs'
@@ -50,5 +52,26 @@ try {
   assert.equal((await get('u42', a)).status, 403)
   assert.equal((await get('u41', b)).status, 403)
   assert.deepEqual(hits, keys)
-  console.log('Two native DSH Web containers reached over separate private sockets; cross-account requests never routed')
+  const upgrade = (key, cookie) => new Promise((resolve, reject) => {
+    const challenge = randomBytes(16).toString('base64')
+    const req = http.get(`${gateway.address}/accounts/${key}/api/remote.mux`, { headers: {
+      Cookie: cookie, Origin: gateway.address, Connection: 'Upgrade', Upgrade: 'websocket',
+      'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': challenge,
+    } })
+    req.setTimeout(7000, () => req.destroy(new Error('native WebSocket handshake timed out')))
+    req.on('upgrade', (res, socket) => {
+      socket.destroy()
+      const expected = createHash('sha1').update(`${challenge}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')
+      if (res.headers['sec-websocket-accept'] !== expected || res.headers['set-cookie']) return reject(new Error('Invalid native WebSocket handshake'))
+      resolve(res.statusCode)
+    })
+    req.on('response', res => { res.resume(); resolve(res.statusCode) })
+    req.on('error', err => err.code === 'ECONNRESET' ? resolve(0) : reject(err))
+  })
+  assert.equal(await upgrade('u41', a), 101)
+  assert.equal(await upgrade('u42', b), 101)
+  assert.notEqual(await upgrade('u42', a), 101)
+  assert.notEqual(await upgrade('u41', b), 101)
+  assert.deepEqual(hits, [...keys, ...keys])
+  console.log('Two native DSH Web containers reached over private sockets (HTTP + WebSocket handshake); cross-account requests never routed')
 } finally { await gateway.close() }

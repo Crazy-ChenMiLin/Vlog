@@ -27,6 +27,34 @@ const relay = http.createServer((req, res) => {
   upstream.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end() })
   req.pipe(upstream)
 })
+const upgraded = new Set()
+relay.on('upgrade', (req, client, head) => {
+  if (req.url !== '/api/remote.mux' || req.headers.upgrade?.toLowerCase() !== 'websocket') return client.destroy()
+  const authority = `127.0.0.1:${instance.port}`
+  const headers = { ...req.headers, host: authority, origin: `http://${authority}`, cookie: instance.cookie }
+  const request = http.request({ host: '127.0.0.1', port: instance.port, path: req.url, headers })
+  upgraded.add(client)
+  client.once('close', () => { upgraded.delete(client); request.destroy() })
+  client.on('error', () => client.destroy())
+  request.setTimeout(5000, () => request.destroy())
+  request.on('error', () => client.destroy())
+  request.on('response', reply => { reply.resume(); client.destroy() })
+  request.on('upgrade', (reply, upstream, first) => {
+    if (client.destroyed) return upstream.destroy()
+    const handshake = ['HTTP/1.1 101 Switching Protocols']
+    for (const name of ['upgrade', 'connection', 'sec-websocket-accept', 'sec-websocket-protocol', 'sec-websocket-extensions']) {
+      if (reply.headers[name] !== undefined) handshake.push(`${name}: ${reply.headers[name]}`)
+    }
+    client.write(handshake.join('\r\n') + '\r\n\r\n')
+    if (first.length) client.write(first)
+    if (head.length) upstream.write(head)
+    client.once('close', () => upstream.destroy())
+    upstream.once('close', () => client.destroy())
+    upstream.on('error', () => upstream.destroy())
+    client.pipe(upstream).pipe(client)
+  })
+  request.end()
+})
 try {
   await instance.ensureStarted()
   relay.listen(socketPath)
@@ -34,6 +62,7 @@ try {
   await fs.writeFile(readyPath, `${key}\n`, { mode: 0o600 })
   await new Promise(resolve => { process.once('SIGTERM', resolve); process.once('SIGINT', resolve) })
 } finally {
+  for (const socket of upgraded) socket.destroy()
   relay.closeAllConnections()
   if (relay.listening) await new Promise(resolve => relay.close(resolve))
   await instance.stop()
