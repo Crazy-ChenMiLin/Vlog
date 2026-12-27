@@ -112,6 +112,19 @@ test('an unfinished dedup scan fails closed and a moved main yields one issue, n
   assert.match(published.issues[0].body, /旧提交/);
 });
 
+test('main moving during branch creation prevents a stale draft', async () => {
+  const { published, options } = fakeGitHub();
+  const originalRead = options.pushApi.read;
+  options.pushApi.read = async (route) => route.endsWith('/git/ref/heads/main') &&
+    published.writes.some(([path]) => path.endsWith('/git/refs'))
+    ? { object: { sha: '2'.repeat(40) } } : originalRead(route);
+  await publishFinding(stage, 'success', options);
+  await publishFinding(stage, 'success', options);
+  assert.equal(published.pulls.length, 0);
+  assert.equal(published.issues.length, 1);
+  assert.equal(published.writes.filter(([path]) => path.endsWith('/git/refs')).length, 1);
+});
+
 test('publisher writes one draft from the verified base and never merges', async () => {
   const { published, options } = fakeGitHub();
   await publishFinding(stage, 'success', options);

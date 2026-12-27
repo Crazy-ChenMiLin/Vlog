@@ -189,10 +189,9 @@ export async function publishFinding(stage, verification, {
   if (candidate.base !== checkoutBase() || candidate.base !== stage.base ||
       JSON.stringify(candidate.finding) !== JSON.stringify(finding)) throw new Error('candidate evidence or base mismatch');
   const api = pushApi;
-  const main = await list(api, '/git/ref/heads/main');
-  if (main.object.sha !== candidate.base) {
-    return openIssue('main 已在验证期间前进。未发布基于旧提交验证的代码，请以当前 main 重新验证后人工提 PR。');
-  }
+  const isCurrentBase = async () => (await list(api, '/git/ref/heads/main')).object.sha === candidate.base;
+  const staleBase = () => openIssue('main 已在验证期间前进。未发布基于旧提交验证的代码，请以当前 main 重新验证后人工提 PR。');
+  if (!(await isCurrentBase())) return staleBase();
   const plan = materialize(candidate, readSource);
   if (pathExists(plan.test.path)) throw new Error('test must be newly added');
   const { tree: baseTree } = await list(api, `/git/commits/${candidate.base}`);
@@ -213,6 +212,9 @@ export async function publishFinding(stage, verification, {
       tree: tree.sha, parents: [candidate.base] });
     await post(api, '/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha });
   }
+  // A ref and a PR are separate GitHub operations. Recheck main at the last
+  // point we control; leave any existing branch untouched on a stale base.
+  if (!(await isCurrentBase())) return staleBase();
   const run = workflowUrl();
   const pr = await post(api, '/pulls', { title: endpointTitle(finding), base: 'main', head: branch, draft: true,
     body: `## 复现证据\n${evidence(finding)}\n\n## 根因与修复\n${plain(candidate.cause, 500)}\n\n## 回归测试\n- 固定基线：\`${candidate.base}\`\n- 用例：\`${plan.selector}\`\n- [独立验证](${run})：只加用例时断言失败；同一用例加修复后通过；后端普通测试通过。\n- 预期：${plain(candidate.expectation, 280)}\n\n**草稿，等待人工审阅；不会自动合并。**` });
