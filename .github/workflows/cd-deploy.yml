@@ -660,28 +660,45 @@ jobs:
     steps:
       # 必须运行在仓库脚本可用之前，因此无法引用仓库内共享脚本，只能内联。
       - name: Checkout（自托管直连/镜像，不依赖 actions/checkout）
+        id: approval_checkout
         env:
-          BASE_SHA: ${{ github.event.before }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           REPO="${GITHUB_REPOSITORY:?missing GITHUB_REPOSITORY}"
           SHA="${GITHUB_SHA:?missing GITHUB_SHA}"
-          BASE="${BASE_SHA:-}"
+          BASE=""
           DIRECT_FETCH_TIMEOUT="${GIT_AI_GATE_DIRECT_TIMEOUT:-12}"
           MIRROR_FETCH_TIMEOUT="${GIT_AI_GATE_MIRROR_TIMEOUT:-12}"
           MIRROR="https://gh-proxy.com/https://github.com/"
-          if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ || ( -n "$BASE" && ! "$BASE" =~ ^[0-9a-f]{40}$ ) ]]; then
-            echo "::error::Invalid checkout SHA or baseline"
+
+          valid_sha() {
+            [[ "$1" =~ ^[0-9a-f]{40}$ && ! "$1" =~ ^0+$ ]]
+          }
+
+          if ! valid_sha "$SHA"; then
+            echo "::error::Invalid deployment commit"
             exit 1
           fi
-          if [[ "$BASE" =~ ^0+$ ]]; then BASE=""; fi
-          # Do not read/write the shared runner's global Git config or send credentials to mirrors.
+          case "$GITHUB_EVENT_NAME" in
+            push)
+              BASE="$PUSH_BEFORE"
+              if ! valid_sha "$BASE"; then
+                echo "::error::Push approval requires a valid event.before commit"
+                exit 1
+              fi
+              ;;
+            workflow_dispatch) ;; # Resolve the selected commit's first parent after fetching that exact commit.
+            *) echo "::error::Unsupported approval event: $GITHUB_EVENT_NAME"; exit 1 ;;
+          esac
+
+          # Workspace operations do not use the shared runner's global Git config.
           export GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0=safe.directory
           export GIT_CONFIG_VALUE_0='*'
           cd "$GITHUB_WORKSPACE"
-          if [ ! -d .git ]; then
+          if [ ! -e .git ]; then
             git init -q
             git remote add origin "https://github.com/${REPO}.git"
           fi
@@ -732,69 +749,101 @@ jobs:
           }
 
           have_commit() {
-            git cat-file -e "${1}^{commit}" 2>/dev/null
-          }
-
-          # Read the commit header directly: rev-parse HEAD^ hides parents at a shallow boundary.
-          first_parent() {
-            git cat-file -p "$SHA" | awk '/^$/ { body=1 } !body && /^parent / { if (!seen++) print $2 }'
+            [ "$(git cat-file -t "$1" 2>/dev/null)" = commit ] && git cat-file -e "${1}^{tree}" 2>/dev/null
           }
 
           ensure_no_git_lock
           route_file="$(git rev-parse --absolute-git-dir)/zhiguang-ai-gate-last-route"
           routes=(direct mirror)
-          if [ -f "$route_file" ] && [ "$(<"$route_file")" = "$REPO mirror" ]; then
+          if [[ -f "$route_file" && ! -L "$route_file" && -O "$route_file" ]] && [ "$(<"$route_file")" = "$REPO mirror" ]; then
             routes=(mirror direct)
           fi
 
-          checkout_inputs_present() {
-            have_commit "$SHA" || return 1
-            if [ -z "$BASE" ]; then BASE="$(first_parent)"; fi
-            # The AI step uses HEAD~1 when the event has no before SHA.
-            if [ "${BASE_SHA:-}" = "" ] || [[ "${BASE_SHA:-}" =~ ^0+$ ]]; then
-              git rev-parse --verify "$SHA~1" >/dev/null 2>&1 || return 1
+          remember_route() {
+            local temporary_hint
+            temporary_hint="$(mktemp "${route_file}.XXXXXX")" || return 1
+            if printf '%s %s\n' "$REPO" "$1" > "$temporary_hint" && mv -fT -- "$temporary_hint" "$route_file"; then
+              return 0
             fi
-            [ -n "$BASE" ] && have_commit "$BASE"
+            rm -f -- "$temporary_hint"
+            return 1
           }
 
-          if checkout_inputs_present; then
-            echo "AI checkout cache hit: head and baseline present; no network fetch"
-          else
-            # Fetch exact missing inputs. One attempt per route, at most two rounds.
+          fetch_root=""
+          cache_hit=true
+          cleanup_fetch() {
+            if [[ -n "$fetch_root" && "$fetch_root" == "$RUNNER_TEMP"/ai-gate-fetch.* ]]; then
+              rm -rf -- "$fetch_root"
+            fi
+          }
+          trap cleanup_fetch EXIT
+
+          verify_commits() {
+            local commit
+            for commit in "$@"; do have_commit "$commit" || return 1; done
+          }
+
+          fetch_exact() {
+            local commit destination route round url limit
+            local -a refspecs=()
+            for commit in "$@"; do
+              if ! have_commit "$commit"; then
+                destination=head
+                if [ "$commit" != "$SHA" ]; then destination=base; fi
+                refspecs+=("+${commit}:refs/ci/approval/$destination")
+              fi
+            done
+            if [ "${#refspecs[@]}" -eq 0 ]; then return 0; fi
+            cache_hit=false
+
+            # Network Git uses a fresh bare repository and an empty environment, so workspace
+            # URL rewrites, extra headers, credentials and inherited GIT_CONFIG_* cannot reach the mirror.
+            if [ -z "$fetch_root" ]; then
+              fetch_root="$(mktemp -d "${RUNNER_TEMP:?missing runner temp}/ai-gate-fetch.XXXXXX")" || return 1
+              fetch_env=(env -i "PATH=$PATH" "HOME=$fetch_root" GIT_CONFIG_NOSYSTEM=1
+                         GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_ALLOW_PROTOCOL=https)
+              "${fetch_env[@]}" git init --quiet --bare --template= "$fetch_root/git" || return 1
+            fi
+
             for round in 1 2; do
               for route in "${routes[@]}"; do
-                ensure_no_git_lock
-                depth=1
-                refspecs=()
-                if [ -z "$BASE" ] || { { [ -z "${BASE_SHA:-}" ] || [[ "${BASE_SHA:-}" =~ ^0+$ ]]; } && ! git rev-parse --verify "$SHA~1" >/dev/null 2>&1; }; then
-                  refspecs+=("+$SHA:refs/remotes/origin/ci-head")
-                  depth=2
-                elif ! have_commit "$SHA"; then
-                  refspecs+=("+$SHA:refs/remotes/origin/ci-head")
-                fi
-                if [ -n "$BASE" ] && [ "$BASE" != "$SHA" ] && ! have_commit "$BASE"; then
-                  refspecs+=("+$BASE:refs/remotes/origin/ci-base")
-                fi
-                if [ "${#refspecs[@]}" -eq 0 ]; then break 2; fi
                 url="https://github.com/${REPO}.git"
                 limit="$DIRECT_FETCH_TIMEOUT"
-                if [ "$route" = mirror ]; then url="${MIRROR}${url}"; limit="$MIRROR_FETCH_TIMEOUT"; fi
+                if [ "$route" = mirror ]; then url="${MIRROR}${REPO}.git"; limit="$MIRROR_FETCH_TIMEOUT"; fi
                 echo "AI checkout fetch: round=$round route=$route timeout=${limit}s inputs=${#refspecs[@]}"
-                if timeout --kill-after=2 "$limit" git -c http.version=HTTP/1.1 -c credential.helper= -c http.extraHeader= fetch \
-                  --no-tags --no-recurse-submodules --depth="$depth" "$url" "${refspecs[@]}" && checkout_inputs_present; then
-                  # This hint only contains the public repository name and a known route ID.
-                  printf '%s %s\n' "$REPO" "$route" > "$route_file" || true
-                  break 2
+                if "${fetch_env[@]}" timeout --kill-after=2 "$limit" git --git-dir="$fetch_root/git" \
+                  -c http.version=HTTP/1.1 fetch --no-tags --no-recurse-submodules --depth=1 "$url" "${refspecs[@]}"; then
+                  ensure_no_git_lock || return 1
+                  GIT_ALLOW_PROTOCOL=file git fetch --no-tags --no-recurse-submodules \
+                    --depth=1 --update-shallow "$fetch_root/git" "${refspecs[@]}" || return 1
+                  verify_commits "$@" || return 1
+                  remember_route "$route" || true
+                  return 0
                 fi
                 echo "::warning::AI checkout fetch failed on $route; switching route"
               done
               if [ "$round" -eq 1 ]; then sleep 2; fi
             done
-            if ! checkout_inputs_present; then
-              echo "::error::Unable to obtain the exact deployment commit and approval baseline"
+            echo "::error::Unable to obtain the exact commits required for deployment approval"
+            return 1
+          }
+
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            fetch_exact "$SHA"
+            # Read the immutable commit header: HEAD^ omits a parent hidden by a shallow boundary.
+            BASE="$(git cat-file commit "$SHA" | awk '/^$/ { body=1 } !body && /^parent / { if (!seen++) print $2 }')"
+            if ! valid_sha "$BASE"; then
+              echo "::error::Manual approval requires a parent of the selected commit"
               exit 1
             fi
           fi
+          approval_inputs=("$SHA")
+          if [ "$BASE" != "$SHA" ]; then approval_inputs+=("$BASE"); fi
+          fetch_exact "${approval_inputs[@]}"
+          if [ "$cache_hit" = true ]; then
+            echo "AI checkout cache hit: head and baseline present; no network fetch"
+          fi
+          ensure_no_git_lock
           git checkout --force --detach "$SHA"
           # 清理未跟踪的源码残留；-fd 不删 .gitignore 中的 node_modules/dist/target 等缓存，
           # 这些缓存分别由 lock 哈希 / dist 标记校验，不存在陈旧产物被误用。
@@ -803,6 +852,8 @@ jobs:
             echo "::error::checkout SHA 不符（期望 $SHA，实际 $(git rev-parse HEAD)）"
             exit 1
           fi
+          printf 'base_sha=%s\n' "$BASE" >> "$GITHUB_OUTPUT"
+          echo "AI approval inputs: head=$SHA base=$BASE"
           echo "Checked out $(git rev-parse --short HEAD) at $(date -u +%H:%M:%S)"
       - name: Set up Node
         timeout-minutes: 5
@@ -817,10 +868,12 @@ jobs:
           NACOS_USERNAME: ${{ secrets.NACOS_USERNAME }}
           NACOS_PASSWORD: ${{ secrets.NACOS_PASSWORD }}
           AI_GATE_TIMEOUT_MS: "240000"
-          BASE_SHA: ${{ github.event.before }}
+          BASE_SHA: ${{ steps.approval_checkout.outputs.base_sha }}
           HEAD_SHA: ${{ github.sha }}
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
-        run: node .github/scripts/ai/ai-gate.mjs
+        run: |
+          : "${BASE_SHA:?missing verified approval baseline}"
+          node .github/scripts/ai/ai-gate.mjs
 
   cd-release:
     name: CD / Release · 发布与线上巡检
