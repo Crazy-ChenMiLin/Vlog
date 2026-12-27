@@ -1,0 +1,52 @@
+import fs from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { instanceTransport } from './instance-transport.mjs'
+
+async function readPrivate(file, limit) {
+  const handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    const stat = await handle.stat()
+    if (!stat.isFile() || stat.uid !== process.getuid() || (stat.mode & 0o077) || stat.size > limit) {
+      throw new Error('Provisioned DSH requires a bounded, owner-only regular configuration file')
+    }
+    const buffer = Buffer.alloc(limit + 1)
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+    if (bytesRead > limit) throw new Error('Provisioned DSH file exceeds size limit')
+    return buffer.toString('utf8', 0, bytesRead)
+  } finally { await handle.close() }
+}
+
+// A separate trusted provisioner owns tenants. This gateway never starts Docker or shares workspace mounts.
+export async function loadProvisionedInstances(file) {
+  const rows = JSON.parse(await readPrivate(file, 64 * 1024))
+  if (!Array.isArray(rows) || rows.length < 1 || rows.length > 128) throw new Error('Invalid DSH tenant manifest')
+  const entries = new Map()
+  const usedSockets = new Set()
+  for (const row of rows) {
+    const { key, socketPath, controlSocket, ownerCookieFile } = row ?? {}
+    if (typeof key !== 'string' || !/^u[1-9][0-9]{0,18}$/u.test(key) || entries.has(key)
+      || typeof ownerCookieFile !== 'string' || !ownerCookieFile.startsWith('/')) throw new Error('Invalid DSH tenant entry')
+    for (const socket of [socketPath, controlSocket]) {
+      instanceTransport({ socketPath: socket })
+      if (typeof socket !== 'string' || usedSockets.has(socket)) throw new Error('DSH tenant sockets must be distinct')
+      usedSockets.add(socket)
+    }
+    entries.set(key, { key, socketPath, controlSocket, ownerCookieFile })
+  }
+  return {
+    viewerEndpoints: [...entries.values()].map(row => [row.key, row.controlSocket]),
+    has(key) { return entries.has(key) },
+    keys() { return [...entries.keys()] },
+    get() { return undefined }, // No host filesystem access for tenant inventory.
+    statusFor(key) { return { status: entries.has(key) ? 'running' : 'idle', error: '' } },
+    async ensure(account, { viewer = false } = {}) {
+      const entry = entries.get(account.key)
+      if (!entry) throw new Error('DSH account has not been provisioned')
+      if (viewer) return { key: entry.key, socketPath: entry.socketPath }
+      const cookie = (await readPrivate(entry.ownerCookieFile, 8192)).trim()
+      if (!/^[!-~]+(?:; [!-~]+)*$/u.test(cookie) || !cookie.includes('=')) throw new Error('Invalid tenant owner cookie')
+      return { key: entry.key, socketPath: entry.socketPath, cookie }
+    },
+    async stopAll() {},
+  }
+}
