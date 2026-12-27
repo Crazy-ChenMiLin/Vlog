@@ -3,8 +3,9 @@ import { test } from 'node:test'
 import { loadConfig } from '../src/config.mjs'
 import { DshGateway } from '../src/gateway.mjs'
 import { AccountRegistry } from '../src/accounts.mjs'
+import { proxyRequest } from './fixtures/loopback-proxy-request.mjs'
 
-const publicOrigin = 'https://site.example.test'
+const publicOrigin = 'https://site.example.test:8443'
 const settings = { port: 0, provisionedSite: true, publicOrigin, mountPath: '/native-dsh', allowAccessTokenExchange: true, modelMode: 'external-runtime' }
 
 test('site gateway refuses to start without isolation or with preview configuration', () => {
@@ -25,10 +26,12 @@ test('site gateway exchanges only issued tenant admissions and does not host a p
   })
   t.after(() => gateway.close())
   await gateway.start()
-  const call = (route, init) => fetch(gateway.address + '/native-dsh' + route, { redirect: 'manual', ...init })
+  const call = (route, init) => proxyRequest(gateway.address + '/native-dsh' + route, publicOrigin, init)
   const exchange = (token, origin = publicOrigin) => call('/auth/exchange', { method: 'POST', headers: {
     Origin: origin, Accept: 'application/json', Authorization: `Bearer ${token}`,
   } })
+  assert.equal((await call('/login', { headers: { 'X-Forwarded-Proto': 'http' } })).status, 403)
+  assert.equal((await call('/login', { headers: { Host: 'other.example.test' } })).status, 403)
   assert.equal((await call('/login')).headers.get('location'), '/my-agent')
   assert.equal((await call('/auth/login', { method: 'POST' })).status, 404)
   assert.equal((await exchange('41', gateway.address)).status, 403)

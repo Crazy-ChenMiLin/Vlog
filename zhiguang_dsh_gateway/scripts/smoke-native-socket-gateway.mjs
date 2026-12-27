@@ -5,6 +5,7 @@ import http from 'node:http'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
+import { proxyRequest } from '../test/fixtures/loopback-proxy-request.mjs'
 import { createHash, randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -36,7 +37,7 @@ const auth = http.createServer((req, res) => {
 auth.listen(0, '127.0.0.1')
 await once(auth, 'listening')
 const gateway = spawn(process.execPath, [fileURLToPath(new URL('../src/site-main.mjs', import.meta.url))], {
-  env: { PATH: process.env.PATH, ZG_NATIVE_SITE_ORIGIN: origin, ZG_NATIVE_TENANT_MANIFEST: manifest,
+  env: { PATH: process.env.PATH, ZG_NATIVE_SITE_ORIGIN: origin, ZG_NATIVE_TENANT_MANIFEST: manifest, ZG_NATIVE_SOCKET_ROOT: '/fixtures',
     ZHIGUANG_DSH_RUNTIME_ROOT: root, ZHIGUANG_AUTH_BASE_URL: `http://127.0.0.1:${auth.address().port}` },
   stdio: ['ignore', 'inherit', 'inherit'],
 })
@@ -49,7 +50,7 @@ try {
     if (attempt >= 40 || gateway.exitCode !== null) throw new Error('Production site launcher did not become ready')
     await delay(250)
   }
-  const request = (route, options) => fetch(baseUrl + prefix + route, { signal: AbortSignal.timeout(10_000), redirect: 'manual', ...options })
+  const request = (route, options) => proxyRequest(baseUrl + prefix + route, origin, { signal: AbortSignal.timeout(10_000), ...options })
   const login = async id => {
     const res = await request('/auth/exchange', { method: 'POST', headers: { Origin: origin, Accept: 'application/json', Authorization: `Bearer fixture-${id}` } })
     assert.equal(res.status, 200)
@@ -70,7 +71,7 @@ try {
   const upgrade = (key, cookie) => new Promise((resolve, reject) => {
     const challenge = randomBytes(16).toString('base64')
     const req = http.get(`${baseUrl}${prefix}/accounts/${key}/api/remote.mux`, { headers: {
-      Cookie: cookie, Origin: origin, Connection: 'Upgrade', Upgrade: 'websocket',
+      Cookie: cookie, Host: new URL(origin).host, 'X-Forwarded-Proto': 'https', Origin: origin, Connection: 'Upgrade', Upgrade: 'websocket',
       'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': challenge,
     } })
     req.setTimeout(7000, () => req.destroy(new Error('native WebSocket handshake timed out')))
@@ -121,7 +122,11 @@ try {
   }
   assert.notEqual(sessions.get(keys[0]).sessionId, sessions.get(keys[1]).sessionId)
   for (const key of keys) {
-    const viewer = await request(`/admin/view/${key}/`, { headers: { Cookie: admin } })
+    // Present a real owner credential through an untrusted public header: viewer must remain non-owner.
+    const forged = (await fs.readFile(`/fixtures/${key}/owner.cookie`, 'utf8')).trim()
+    const viewer = await request(`/admin/view/${key}/`, { headers: {
+      Cookie: `${admin}; ${forged}`, 'X-Zhiguang-Tenant-Owner': forged,
+    } })
     assert.equal(viewer.status, 200)
     assert.equal(viewer.headers.getSetCookie().length, 0)
     const html = await viewer.text()

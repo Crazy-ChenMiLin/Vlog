@@ -7,7 +7,7 @@
 - `ZG_NATIVE_SITE_ORIGIN`：与浏览器一致的精确 HTTPS Origin（无路径、无尾斜线）。
 - `ZHIGUANG_AUTH_BASE_URL`：真实知光后端 HTTPS 地址，或同一主机受信任的回环 HTTP。
 - `ZHIGUANG_DSH_RUNTIME_ROOT`：网关账号所有的独立 `0700` 目录，不是管理员或租户工作区。
-- `ZG_NATIVE_TENANT_MANIFEST`：网关账号所有的 `0600` JSON 文件，内容是数组：`[{"key":"u41","socketPath":"/run/zg/u41/web.sock","controlSocket":"/run/zg/u41/view.sock","ownerCookieFile":"/etc/zg-native/owners/u41"}]`。凭据文件同样由网关账号所有，权限 `0600`，一行一个实例专用 DSH Cookie。清单、凭据及父目录不得让租户修改；绝不把凭据、Docker socket 或其他租户目录挂进租户工作区。
+- `ZG_NATIVE_TENANT_MANIFEST`：网关账号所有的 `0600` JSON 文件，内容是数组：`[{"key":"u41","socketPath":"/run/zg/u41/web.sock","controlSocket":"/run/zg/u41/view.sock","ownerCookieFile":"/etc/zg-native/owners/u41"}]`。凭据文件同样由网关账号所有，权限 `0600`，一行一个实例专用 DSH Cookie。网关启动时核对 socket 根及祖先、各账号子目录的属主与写权限；两个 socket 必须位于该账号自己的子目录。兼容由运维单独管理的 owner Cookie 目录，但它的祖先也必须通过权限检查，文件本身仍须归网关 UID 所有且不能是符号链接。只允许根或网关专用 UID 拥有目录，并拒绝组或其他用户可写目录。清单和父目录必须由可信运维控制；绝不把网关凭据、Docker socket 或其他租户目录挂进租户工作区。
 
 本入口只消费清单，**不负责创建或更新租户容器**。须先外部部署每账号独立的原版 DSH 运行时、持久卷、模型配置与 HTTP/WebSocket socket，并注册只读查看 Host 插件，不允许接入既有管理员实例。只读查看使用独立控制 socket，不读取 owner Cookie。新增租户后重启此网关以加载清单（已有会话须重新交换）。未知普通账号不发网关会话。
 
@@ -17,6 +17,6 @@
 
 ### Compose 启动与接线
 
-运维人员预先创建专用目录和过滤后的租户出口网络，再分别使用 `compose.tenant.yaml`（每账号不同项目名、不同卷和密钥）与 `compose.gateway.yaml`（单独项目名）启动。先运行各自的 `docker compose config -q` 检查变量；不得把默认 Docker 桥接网络当成过滤网络。若采用模板的只读 socket 挂载，清单中的 owner Cookie 文件指向 `/run/zg/<key>/owner.cookie`；运行 UID 必须能够通过该租户私有目录并读取此文件，且不同租户容器不能挂载彼此的目录。生产运行目录不可用本机用户目录替代。网关模板使用 Linux host network，仅绑定回环，方便同机 Nginx 连接；不要把网关监听转发到公网。
+运维人员预先创建专用目录和过滤后的租户出口网络，再分别使用 `compose.tenant.yaml`（每账号不同项目名、不同卷和密钥）与 `compose.gateway.yaml`（单独项目名）启动。先运行各自的 `docker compose config -q` 检查变量；不得把默认 Docker 桥接网络当成过滤网络。若采用模板的只读 socket 挂载，清单中的 owner Cookie 文件指向 `/run/zg/<key>/owner.cookie`；运行 UID 必须能够通过该租户私有目录并读取此文件，且不同租户容器不能挂载彼此的目录。生产运行目录不可用本机用户目录替代。网关模板使用 Linux host network，固定绑定 IPv4 `127.0.0.1:18091`，因此同机 Nginx 必须使用该 IPv4 upstream；尚不支持 Unix 或 IPv6 方式连接网关监听。浏览器可以走 IPv6 到 Nginx，也可以使用非默认 HTTPS 端口，但配置的 Origin 必须包括该端口，反代须保留原始 Host 并覆盖 `X-Forwarded-Proto`。不要把回环网关监听转发到公网。站点代理到网关与网关到租户是两个通道：网关无条件丢弃浏览器 Cookie 和自定义凭据头，再只向私有租户 socket 注入选定的 Cookie 或查看凭据。
 
 先在候选 HTTPS 站点加载 Nginx 路由片段（同回环网络命名空间；不得添加 `proxy_pass` 尾斜线），运行 `nginx -t` 后应用。确认 `/native-dsh/healthz` 返回网关 JSON 而非 SPA HTML。**只在独立租户、真实知光登录与管理只读验收后**，给同一站点的前端构建设置 `VITE_NATIVE_DSH_ENTRY_ENABLED=true`。若需回退，先恢复未启用开关的前端，再移除路由、停止独立网关。深度链接和登录交换路由必须在验收阶段另行启用，不要把当前仅健康检查的部署视为可用。

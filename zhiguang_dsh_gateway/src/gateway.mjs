@@ -169,7 +169,12 @@ export class DshGateway {
   }
 
   #isSecure(req) {
-    if (this.config.provisionedSite || req.socket.encrypted) return true
+    if (req.socket.encrypted) return true
+    if (this.config.provisionedSite) {
+      return req.socket.remoteAddress === '127.0.0.1'
+        && req.headers['x-forwarded-proto'] === 'https'
+        && req.headers.host?.toLowerCase() === new URL(this.gatewayOrigin).host.toLowerCase()
+    }
     return String(firstHeader(req.headers['x-forwarded-proto']) ?? '').split(',')[0].trim().toLowerCase() === 'https'
   }
 
@@ -216,6 +221,10 @@ export class DshGateway {
     const pathname = this.#localPath(url.pathname)
     if (pathname === null) return sendJson(res, 404, { error: 'not_found' })
     const method = req.method ?? 'GET'
+    // The loopback-only listener accepts user traffic only from the TLS-terminating site proxy.
+    if (this.config.provisionedSite && pathname !== '/healthz' && !this.#isSecure(req)) {
+      return sendJson(res, 403, { error: 'site_tls_required' })
+    }
 
     if (pathname === '/healthz' && (method === 'GET' || method === 'HEAD')) {
       sendJson(res, 200, {
@@ -627,7 +636,7 @@ export class DshGateway {
     for (const [name, value] of Object.entries(req.headers)) {
       const lower = name.toLowerCase()
       if (value === undefined) continue
-      if (['host', 'origin', 'cookie', 'referer', 'authorization', 'x-zhiguang-admin-view'].includes(lower)) continue
+      if (['host', 'origin', 'cookie', 'referer', 'authorization', 'x-zhiguang-admin-view', 'x-zhiguang-tenant-owner'].includes(lower)) continue
       if (HOP_BY_HOP.has(lower)) continue
       if (lower === 'x-forwarded-for' || lower === 'x-forwarded-host' || lower === 'x-forwarded-proto' || lower === 'forwarded') continue
       headers[lower] = value
@@ -635,6 +644,7 @@ export class DshGateway {
     const { authority, origin } = transport
     headers.host = authority
     headers.origin = origin
+    // This header is freshly constructed from the private credential, never copied from the browser.
     if (credentials.cookie) headers.cookie = credentials.cookie
     if (credentials['x-zhiguang-admin-view']) headers['x-zhiguang-admin-view'] = credentials['x-zhiguang-admin-view']
     headers.referer = `${origin}${upstreamPath}`
@@ -702,7 +712,7 @@ export class DshGateway {
       writeSocketError(socket, 404, 'Not Found')
       return
     }
-    if (!this.#sameOrigin(req)) {
+    if ((this.config.provisionedSite && !this.#isSecure(req)) || !this.#sameOrigin(req)) {
       writeSocketError(socket, 403, 'Forbidden')
       return
     }
