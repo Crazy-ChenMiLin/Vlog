@@ -18,3 +18,18 @@ test('adjacent Java Long identifiers over the JS safe range stay isolated across
   assert.equal(registry.list().length, 2)
   assert.throws(() => registry.touch({ id: 9007199254740992 }), /valid account ID/u)
 })
+
+test('auth transport accepts only HTTPS or local fixtures and does not follow redirects', async () => {
+  for (const baseUrl of ['http://auth.example.test', 'https://name@auth.example.test', 'https://auth.example.test/path', 'https://auth.example.test/?x=1']) {
+    assert.throws(() => new ZhiguangAuthClient({ baseUrl }), /trusted HTTPS origin/u)
+  }
+  for (const baseUrl of ['http://127.0.0.1:18081', 'http://[::1]:18081']) {
+    assert.doesNotThrow(() => new ZhiguangAuthClient({ baseUrl }))
+  }
+  const auth = new ZhiguangAuthClient({ baseUrl: 'https://auth.example.test/', fetchImpl: async (url, options) => {
+    assert.equal(url, 'https://auth.example.test/api/v1/auth/login')
+    assert.equal(options.redirect, 'error')
+    throw new TypeError('redirect rejected by transport')
+  } })
+  await assert.rejects(auth.login({ identifierType: 'EMAIL', identifier: 'test@example.test', password: 'fixture' }), { name: 'AuthUpstreamError', status: 503 })
+})

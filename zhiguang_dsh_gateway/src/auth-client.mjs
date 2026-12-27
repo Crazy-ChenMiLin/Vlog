@@ -9,7 +9,12 @@ export class AuthUpstreamError extends Error {
 
 export class ZhiguangAuthClient {
   constructor({ baseUrl, timeoutMs = 10_000, fetchImpl = fetch }) {
-    this.baseUrl = baseUrl.replace(/\/+$/u, '')
+    const url = new URL(baseUrl)
+    const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) || url.username || url.password || url.search || url.hash || url.pathname !== '/') {
+      throw new Error('Zhiguang auth must use a trusted HTTPS origin or a local HTTP test fixture')
+    }
+    this.baseUrl = url.origin
     this.timeoutMs = timeoutMs
     this.fetchImpl = fetchImpl
   }
@@ -23,6 +28,7 @@ export class ZhiguangAuthClient {
       response = await this.fetchImpl(`${this.baseUrl}${path}`, {
         method,
         headers,
+        redirect: 'error',
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(this.timeoutMs),
       })
