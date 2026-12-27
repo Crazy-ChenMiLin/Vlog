@@ -18,7 +18,20 @@ async function readPrivate(file, limit) {
 }
 
 // A separate trusted provisioner owns tenants. This gateway never starts Docker or shares workspace mounts.
-export async function loadProvisionedInstances(file, { allowEmpty = false } = {}) {
+export async function loadProvisionedInstances(file, { allowEmpty = false, socketRoot } = {}) {
+  async function checkDirectory(dir) {
+    const stat = await fs.lstat(dir)
+    if (!stat.isDirectory() || (stat.uid !== 0 && stat.uid !== process.getuid()) || (stat.mode & 0o022)) {
+      throw new Error('Unsafe DSH socket directory ownership or permissions')
+    }
+  }
+  if (socketRoot) {
+    if (!path.posix.isAbsolute(socketRoot) || path.posix.normalize(socketRoot) !== socketRoot || socketRoot === '/') throw new Error('Invalid socket root')
+    for (let dir = socketRoot; ; dir = path.posix.dirname(dir)) {
+      await checkDirectory(dir)
+      if (dir === '/') break
+    }
+  }
   const rows = JSON.parse(await readPrivate(file, 64 * 1024))
   if (!Array.isArray(rows) || (!allowEmpty && rows.length === 0) || rows.length > 128) throw new Error('Invalid DSH tenant manifest')
   const entries = new Map()
@@ -35,6 +48,16 @@ export async function loadProvisionedInstances(file, { allowEmpty = false } = {}
       instanceTransport({ socketPath: socket })
       if (typeof socket !== 'string' || usedSockets.has(socket)) throw new Error('DSH tenant sockets must be distinct')
       usedSockets.add(socket)
+    }
+    if (socketRoot) {
+      const dir = path.posix.join(socketRoot, key)
+      await checkDirectory(dir)
+      for (const socket of [socketPath, controlSocket]) {
+        if (path.posix.dirname(socket) !== dir) throw new Error('DSH socket is outside its dedicated account directory')
+        const stat = await fs.lstat(socket)
+        if (!stat.isSocket() || stat.uid !== process.getuid() || (stat.mode & 0o022)) throw new Error('Unsafe DSH socket ownership or permissions')
+      }
+      if (ownerCookieFile !== path.posix.join(dir, 'owner.cookie')) throw new Error('DSH owner credential is outside its dedicated account directory')
     }
     entries.set(key, { key, socketPath, controlSocket, ownerCookieFile })
   }

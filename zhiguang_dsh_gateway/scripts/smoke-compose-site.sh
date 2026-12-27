@@ -16,6 +16,10 @@ cleanup() {
 }
 trap cleanup EXIT
 docker network create --internal "$id-egress" >/dev/null
+mkdir -p "$scratch/sockets/u41" "$scratch/sockets/u42"
+docker run --rm --pull never --network none --user 0:0 --cap-drop ALL --cap-add CHOWN --cap-add FOWNER \
+  --mount "type=bind,source=$scratch/sockets,target=/sockets" --entrypoint sh "$image" \
+  -c 'chmod 0755 /sockets && chown 0:0 /sockets'
 for key in u41 u42; do
   mkdir -p "$scratch/$key/state" "$scratch/sockets/$key"
   printf 'fixture-key-%s\n' "$key" > "$scratch/$key/model-key"

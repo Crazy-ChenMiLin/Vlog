@@ -51,7 +51,9 @@ try {
     const viewer = `/admin/view/u${expected[i]}`
     const page = await get(viewer + '/', cookies[2]); assert.equal(page.status, 200)
     const baseline = (await page.text()).match(/globalThis\["__DSH_REMOTE_ACCESS__"\]\s*=\s*(\{[^<]+\})\s*<\/script>/u)?.[1]
-    assert.ok(baseline && JSON.parse(baseline).owner === false, 'viewer must not be owner')
+    let access
+    try { access = JSON.parse(baseline) } catch { throw new Error('Original DSH viewer page did not include a readable authorization snapshot') }
+    assert.ok(access?.owner === false, 'viewer must not be owner')
     const rpc = async (method, args) => {
       const response = await request(`${viewer}/api/${method}`, { method: 'POST', headers: { Origin: origin, Cookie: cookies[2], 'Content-Type': 'application/json' },
         body: JSON.stringify({ type: 'client-request', rpcId: 'site-admission-check', method, payload: { args } }) })
