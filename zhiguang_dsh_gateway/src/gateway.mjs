@@ -398,8 +398,10 @@ export class DshGateway {
   async #authorizeMount(req, mount, { upgrade = false } = {}) {
     const session = this.sessions.fromRequest(req)
     if (!session) return { ok: false, status: 401, reason: 'unauthenticated' }
-    if (mount.key === session.accountKey) {
-      return { ok: true, session, account: this.registry.get(session.accountKey) }
+    if (mount.kind === 'account') {
+      return mount.key === session.accountKey
+        ? { ok: true, session, account: this.registry.get(session.accountKey) }
+        : { ok: false, status: 403, reason: 'forbidden' }
     }
     if (session.role !== 'ADMIN') return { ok: false, status: 403, reason: 'forbidden' }
     let adminState

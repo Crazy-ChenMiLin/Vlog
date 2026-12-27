@@ -197,7 +197,9 @@ test('gateway enforces server-side account isolation, admin view and live roles'
   assert.equal(adminViewB.status, 200)
   assert.match((await adminViewB.json()).dshHome, /accounts\/u1002\/dsh-home$/u)
   assert.equal((await get(base, '/admin/view/u1001', { cookie: adminLogin.cookie })).status, 308)
+  assert.equal((await get(base, '/accounts/u1001/echo', { cookie: adminLogin.cookie })).status, 403)
   assert.equal((await get(base, '/accounts/u9001/echo', { cookie: adminLogin.cookie })).status, 200)
+  assert.equal((await get(base, '/admin/view/u1001/echo', { cookie: aLogin.cookie })).status, 403)
 
   // WebSocket upgrade uses the injected DSH cookie and same server-side authorization.
   const wsA = await openWebSocket(base, '/accounts/u1001/api/remote.mux', { cookie: aLogin.cookie })

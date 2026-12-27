@@ -7,7 +7,7 @@
 - 安装的 `@deepseek-ai/dsh` 固定为 `0.3.0-rc.5`，与 npm 上 `@deepseek-ai/dsh@0.3.0-rc.5` 元数据一致；网关启动时校验安装目录 `package.json` 版本。
 - 原版 DSH 是**单 owner** 模型：认证只区分 owner 与非 owner 的 RemoteAccess；`dsh web` 的启动 Token 会换取 owner Cookie。它不提供知光多账号登录、普通用户隔离或管理员跨账号查看。
 - 因此网关做两层隔离：
-  1. **服务端鉴权与路由**：浏览器只持有网关的 HttpOnly 会话 Cookie；网关调用知光 `/api/v1/auth/login` 与 `/api/v1/auth/me` 确定账号和角色。账号路径只能由本人或经实时角色校验的管理员访问；管理员经 `/admin` 独立入口查看已接入账号并用 `/admin/view/<key>/` 进入原版 DSH。客户端传入的账号/角色请求头、查询参数、伪造 Cookie 都不参与授权。
+  1. **服务端鉴权与路由**：浏览器只持有网关的 HttpOnly 会话 Cookie；网关调用知光 `/api/v1/auth/login` 与 `/api/v1/auth/me` 确定账号和角色。`/accounts/<key>/` 只允许本人访问，即使管理员也不能用普通路径查看他人的账号；`/admin/view/<key>/` 一律要求管理员角色，不因访问自己的账号而放行。管理员经 `/admin` 独立入口查看已接入账号并用管理路径进入原版 DSH。客户端传入的账号/角色请求头、查询参数、伪造 Cookie 都不参与授权。
   2. **每账号独立实例**：每个账号独立 `HOME`、`DSH_HOME`、Documents/工作区、临时目录、loopback 端口、启动 Token、DSH Cookie 和随机模型密钥。网关代理时自行注入 DSH Cookie，且不把上游 `Set-Cookie` 暴露给浏览器。
 - 原版 DSH 前端不做改动：网关按路径前缀反向代理，页面 `<base href="./">` 与资源/WebSocket 都走原版前端。验收截图中的侧栏、会话、流式运行过程、轨迹和文件编辑均来自原版 DSH。
 
