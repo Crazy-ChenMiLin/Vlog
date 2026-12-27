@@ -77,6 +77,16 @@ try {
   assert.notEqual(await upgrade('u41', b), 101)
   assert.deepEqual(hits, [...keys, ...keys])
   const admin = await login(90)
+  const viewerRpc = async (key, method, input) => {
+    const response = await request(`/admin/view/${key}/api/${method}`, { method: 'POST',
+      headers: { Cookie: admin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'client-request', rpcId: 'viewer-smoke', method, payload: { args: input } }),
+    })
+    assert.match(response.headers.get('content-type') ?? '', /application\/json/u)
+    const envelope = await response.json()
+    assert.equal(envelope.rpcId, 'viewer-smoke')
+    return envelope.result
+  }
   for (const key of keys) {
     const viewer = await request(`/admin/view/${key}/`, { headers: { Cookie: admin } })
     assert.equal(viewer.status, 200)
@@ -94,6 +104,11 @@ try {
     for (const write of ['session/create', 'session/prompt', 'workspace/create', 'workspace/delete']) {
       assert.ok(!actions.includes(write), `unexpected viewer action: ${write}`)
     }
+    const list = await viewerRpc(key, 'session/list', { _request: {} })
+    assert.equal(list.ok, true, JSON.stringify(list.error))
+    const create = await viewerRpc(key, 'session/create', { request: {} })
+    assert.equal(create.ok, false)
+    assert.equal(create.error.code, 'remote-access/denied')
   }
   assert.equal((await request('/admin/view/u42/', { headers: { Cookie: a } })).status, 403)
   console.log('Native DSH containers: HTTP, owner WebSocket handshake, separate non-owner admin page with private leases; cross-account requests denied')
