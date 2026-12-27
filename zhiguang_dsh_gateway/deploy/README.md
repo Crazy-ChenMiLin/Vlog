@@ -9,4 +9,8 @@
 
 本入口只消费清单，**不负责创建或更新租户容器**。须先外部部署每账号独立的原版 DSH 运行时、持久卷、模型配置与 HTTP/WebSocket socket，并注册只读查看 Host 插件，不允许接入既有管理员实例。只读查看使用独立控制 socket，不读取 owner Cookie。新增租户后重启此网关以加载清单（已有会话须重新交换）。未知普通账号不发网关会话。
 
+### 启动单账号容器
+
+在固定版本镜像、独立非 root 容器内运行 `node src/tenant-main.mjs`，提供 `ZG_DSH_TENANT_KEY`、`ZG_DSH_SITE_ORIGIN`、`DSH_INSTALL_DIR`、`ZG_DSH_MODEL_URL` 与 `ZG_DSH_MODEL_KEY_FILE=/run/secrets/model-key`。模型地址必须是 HTTPS，给每个容器分配单独凭据，仅允许访问批准的模型上游。挂载独立的 `0700` 持久状态 `/tenant/state` 和独立的 `0700` 运行目录 `/tenant/sockets`；每次重新创建容器要用新的运行目录，不能复用残留的 socket 或 owner Cookie。网关只读挂载运行目录或使用可信的宿主发布机制，保持 owner Cookie 和 socket 权限匹配；不得把租户状态挂到网关。运行目录不得包含其他租户数据，容器不发布对外端口。按租户配置 CPU、内存、PID 限额并禁用额外 capabilities 和提权。
+
 先在候选 HTTPS 站点加载 Nginx 路由片段（同回环网络命名空间；不得添加 `proxy_pass` 尾斜线），运行 `nginx -t` 后应用。确认 `/native-dsh/healthz` 返回网关 JSON 而非 SPA HTML。**只在独立租户、真实知光登录与管理只读验收后**，给同一站点的前端构建设置 `VITE_NATIVE_DSH_ENTRY_ENABLED=true`。若需回退，先恢复未启用开关的前端，再移除路由、停止独立网关。对线上站点的配置未作任何修改。
