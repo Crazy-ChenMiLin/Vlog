@@ -20,8 +20,8 @@ config.viewerHostFixture = {
 
 function nativeHeaders(req) {
   const headers = { ...req.headers, host: `127.0.0.1:${instance.port}`, origin: `http://127.0.0.1:${instance.port}` }
+  // Never grant owner identity at the socket relay. Forward only the credential selected by the gateway.
   if (headers['x-zhiguang-admin-view']) delete headers.cookie
-  else headers.cookie = instance.cookie
   return headers
 }
 if (readInstalledDshVersion(config.dshInstallDir).version !== config.expectedDshVersion) throw new Error('Unexpected native DSH version')
@@ -75,6 +75,7 @@ try {
   }
   relay.listen(socketPath)
   await once(relay, 'listening')
+  await fs.writeFile(path.join(dir, 'owner.cookie'), `${instance.cookie}\n`, { mode: 0o600, flag: 'wx' })
   await fs.writeFile(readyPath, `${key}\n`, { mode: 0o600 })
   await new Promise(resolve => { process.once('SIGTERM', resolve); process.once('SIGINT', resolve) })
 } finally {

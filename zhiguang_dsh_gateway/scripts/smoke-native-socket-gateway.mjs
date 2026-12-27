@@ -24,10 +24,9 @@ const origin = 'https://zhiguang.fixture.test'
 const prefix = '/native-dsh'
 const root = await fs.mkdtemp('/tmp/zg-gateway-')
 const manifest = `${root}/accounts.json`
-await fs.writeFile(manifest, JSON.stringify(await Promise.all(keys.map(async key => {
-  const ownerCookieFile = `${root}/${key}.owner`
-  await fs.writeFile(ownerCookieFile, 'fixture_gateway=1', { mode: 0o600 })
-  return { key, ownerCookieFile, socketPath: `/fixtures/${key}/dsh.sock`, controlSocket: `/fixtures/${key}/control.sock` }
+await fs.writeFile(manifest, JSON.stringify(keys.map(key => ({
+  key, ownerCookieFile: `/fixtures/${key}/owner.cookie`,
+  socketPath: `/fixtures/${key}/dsh.sock`, controlSocket: `/fixtures/${key}/control.sock`,
 }))), { mode: 0o600 })
 const instances = await loadProvisionedInstances(manifest)
 const gateway = new DshGateway(loadConfig({}, { port: 0, runtimeRoot: root, provisionedSite: true,
