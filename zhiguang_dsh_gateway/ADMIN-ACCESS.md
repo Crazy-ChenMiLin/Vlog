@@ -16,6 +16,6 @@ DSH 0.3.0-rc.5 的 RemoteAccess 能为非 owner Peer 注册角色和逐资源授
 
 ## 运行环境隔离：独立测试
 
-`scripts/smoke-container-boundary.sh <本地固定版本 DSH 镜像>` 验证两个临时 Linux 容器只挂各自的测试目录、以非 root 且只读根文件系统运行，不能读对方目录。它不需要公网、不挂 Docker socket，也不依赖测试账户；**它没有将运行器接到网关**。后续网关只应访问由受信部署端创建的每账号实例入口；不要为启动容器而将 Docker socket 交给网关或 DSH。
+`scripts/smoke-container-boundary.sh <本地固定版本 DSH 镜像>` 验证两个临时 Linux 容器只挂各自的测试目录、以非 root 且只读根文件系统运行，不能读对方目录。每个容器还独立启动真实原版 DSH Web，通过本机验收网关复验模拟 A/B/管理员的 HTTP 页面；这是两次完整的本地烟测，并非一个网关将两个账号分别分配到两个容器。它不需要公网、不挂 Docker socket；**尚未将跨容器运行器接到网关**。后续网关只应访问由受信部署端创建的每账号实例入口；不要为启动容器而将 Docker socket 交给网关或 DSH。
 
 版本依据：DSH 0.3.0-rc.5 随包文档 `docs/subsystems/typert.md` 的 `RemoteAccessService` 与 `docs/subsystems/web-server.md` 的认证 Provider 接口。此决策不是实现或验收通过的声明。
