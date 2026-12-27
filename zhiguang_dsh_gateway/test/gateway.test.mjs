@@ -347,6 +347,22 @@ test('gateway enforces server-side account isolation, admin view and live roles'
   gateway.adminViewIssuer.issue = async () => { throw new Error('fixture issuer unavailable') }
   assert.equal((await get(base, '/admin/view/u1001/echo', { cookie: lockedAdmin.cookie })).status, 503)
 
+  // Same-origin SSO derives identity from /me, not from browser input.
+  const upstreamLogin = await fetch(`${sim.url}/api/v1/auth/login`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifierType: 'EMAIL', identifier: alice.identifier, password: alice.password }) })
+  const bearer = (await upstreamLogin.json()).token.accessToken
+  const exchange = origin => fetch(`${base}/auth/exchange`, { method: 'POST', redirect: 'manual', headers: { Origin: origin, Authorization: `Bearer ${bearer}` } })
+  assert.equal((await exchange(base)).status, 404)
+  gateway.config.allowAccessTokenExchange = true
+  assert.equal((await exchange('https://elsewhere.example.test')).status, 403)
+  const sso = await exchange(base)
+  assert.equal(sso.status, 303)
+  assert.equal(sso.headers.get('location'), '/accounts/u1001/')
+  const exchangedCookie = sso.headers.getSetCookie()[0].split(';')[0]
+  assert.equal((await get(base, '/accounts/u1001/echo', { cookie: exchangedCookie })).status, 200)
+  assert.equal((await get(base, '/accounts/u1002/echo', { cookie: exchangedCookie })).status, 403)
+  assert.equal((await get(base, '/admin', { cookie: exchangedCookie })).status, 403)
+
   // Distinct per-account DSH homes, workspaces, keys, and model registrations.
   const instanceA = gateway.instanceManager.get('u1001')
   const instanceB = gateway.instanceManager.get('u1002')

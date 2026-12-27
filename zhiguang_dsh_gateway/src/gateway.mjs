@@ -222,6 +222,11 @@ export class DshGateway {
       return
     }
 
+    if (pathname === '/auth/exchange' && method === 'POST' && this.config.allowAccessTokenExchange) {
+      await this.#exchangeLogin(req, res)
+      return
+    }
+
     if (pathname === '/auth/logout' && method === 'POST') {
       await this.#handleLogout(req, res)
       return
@@ -296,11 +301,35 @@ export class DshGateway {
     } catch {
       return sendHtml(res, 502, renderLogin({ error: '知光账号信息不完整', identifierType, identifier }))
     }
-    const session = this.sessions.create(account, result.tokens)
+    this.#issueSession(req, res, account, result.tokens)
+  }
+
+  async #exchangeLogin(req, res) {
+    // POST and exact origin are required; never accept a bearer from a URL or form body.
+    const origin = firstHeader(req.headers.origin)
+    if (origin !== this.gatewayOrigin || req.headers['transfer-encoding'] || Number(req.headers['content-length'] ?? 0) !== 0) {
+      return sendJson(res, 403, { error: 'origin_or_body_rejected' })
+    }
+    const token = String(firstHeader(req.headers.authorization) ?? '').match(/^Bearer ([A-Za-z0-9._~-]{1,4096})$/u)?.[1]
+    if (!token) return sendJson(res, 401, { error: 'unauthenticated' })
+    let user
+    try { user = await this.auth.me(token) } catch (error) {
+      const status = error?.status === 401 ? 401 : 503
+      return sendJson(res, status, { error: status === 401 ? 'unauthenticated' : 'auth_unavailable' })
+    }
+    let account
+    try { account = this.registry.touch(user) } catch { return sendJson(res, 502, { error: 'invalid_identity' }) }
+    // Deliberately do not acquire or adopt the site's refresh credential. Revalidate this access token.
+    this.#issueSession(req, res, account, { accessToken: token, exchangeOnly: true })
+  }
+
+  #issueSession(req, res, account, tokens) {
+    const previous = this.sessions.fromRequest(req)
+    if (previous) this.#invalidateSession(previous.sid)
+    const session = this.sessions.create(account, tokens)
     const maxAgeSeconds = Math.floor(this.config.sessionTtlMs / 1000)
     res.setHeader('Set-Cookie', sessionCookieHeader(session.sid, { secure: this.#isSecure(req), maxAgeSeconds }))
     this.#log('info', `login ok account=${account.key} role=${account.role}`)
-    // A control-plane login alone must not consume a DSH slot; allocate on authorized workspace access.
     redirect(res, 303, account.role === 'ADMIN' ? '/admin' : `/accounts/${account.key}/`)
   }
 
@@ -340,13 +369,14 @@ export class DshGateway {
     const lifetime = setTimeout(() => socket.destroy(), Math.max(1, session.expiresAt - Date.now()))
     lifetime.unref()
     let recheck
-    // An idle privileged socket must not outlive an upstream role revocation.
+    // Recheck idle viewer sockets and sessions bound to an upstream access token.
     const scheduleRecheck = () => {
       recheck = setTimeout(async () => {
         try {
-          if (this.sessions.get(session.sid) !== session || await this.#isLiveAdmin(session) !== 'admin') {
-            socket.destroy()
-          }
+          if (this.sessions.get(session.sid) !== session) socket.destroy()
+          else if (privileged) {
+            if (await this.#isLiveAdmin(session) !== 'admin') socket.destroy()
+          } else await this.#refreshIdentity(session)
         } catch {
           socket.destroy()
         }
@@ -354,7 +384,7 @@ export class DshGateway {
       }, Math.max(1000, this.config.adminRecheckMs))
       recheck.unref()
     }
-    if (privileged) scheduleRecheck()
+    if (privileged || session.tokens.exchangeOnly) scheduleRecheck()
     socket.once('close', () => {
       clearTimeout(lifetime)
       clearTimeout(recheck)
@@ -369,7 +399,7 @@ export class DshGateway {
     try {
       user = await this.auth.me(session.tokens.accessToken)
     } catch (error) {
-      if (error instanceof AuthUpstreamError && (error.unauthorized || error.status === 401)) {
+      if (session.tokens.refreshToken && error instanceof AuthUpstreamError && (error.unauthorized || error.status === 401)) {
         try {
           const refreshed = await this.auth.refresh(session.tokens.refreshToken)
           session.tokens = { ...session.tokens, ...refreshed }
@@ -450,6 +480,15 @@ export class DshGateway {
     const session = this.sessions.fromRequest(req)
     if (!session) return { ok: false, status: 401, reason: 'unauthenticated' }
     if (mount.kind === 'account') {
+      if (mount.key === session.accountKey && session.tokens.exchangeOnly) {
+        try { await this.#refreshIdentity(session) } catch (error) {
+          if (error?.status === 401) {
+            this.#invalidateSession(session.sid)
+            return { ok: false, status: 401, reason: 'unauthenticated' }
+          }
+          return { ok: false, status: 503, reason: 'auth_unavailable' }
+        }
+      }
       return mount.key === session.accountKey
         ? { ok: true, session, account: this.registry.get(session.accountKey) }
         : { ok: false, status: 403, reason: 'forbidden' }
