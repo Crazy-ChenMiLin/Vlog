@@ -230,6 +230,39 @@ test('gateway enforces server-side account isolation, admin view and live roles'
   assert.equal(reloginAdmin.location, '/admin')
   assert.equal((await get(base, '/admin', { cookie: reloginAdmin.cookie })).status, 200)
 
+  // Concurrent admin calls share the role recheck and rotating token refresh.
+  const actualMe = gateway.auth.me.bind(gateway.auth)
+  const actualRefresh = gateway.auth.refresh.bind(gateway.auth)
+  const { AuthUpstreamError } = await import('../src/auth-client.mjs')
+  let firstCheck = true
+  let checks = 0
+  let refreshes = 0
+  let finishRefresh
+  const pauseRefresh = new Promise(resolve => { finishRefresh = resolve })
+  gateway.auth.me = async token => {
+    checks++
+    if (firstCheck) {
+      firstCheck = false
+      throw new AuthUpstreamError('expired fixture token', { status: 401 })
+    }
+    return actualMe(token)
+  }
+  gateway.auth.refresh = async token => {
+    refreshes++
+    await pauseRefresh
+    return actualRefresh(token)
+  }
+  try {
+    const pending = ['/admin', '/admin/view/u1002/echo'].map(route => get(base, route, { cookie: reloginAdmin.cookie }))
+    setTimeout(finishRefresh, 75)
+    assert.deepEqual((await Promise.all(pending)).map(response => response.status), [200, 200])
+    assert.equal(refreshes, 1)
+    assert.equal(checks, 2)
+  } finally {
+    gateway.auth.me = actualMe
+    gateway.auth.refresh = actualRefresh
+  }
+
   // An upstream identity mismatch must invalidate, not rebind, the current session.
   const originalMe = gateway.auth.me.bind(gateway.auth)
   gateway.auth.me = async token => ({ ...await originalMe(token), id: '1001', role: 'ADMIN' })

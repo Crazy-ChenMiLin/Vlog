@@ -105,6 +105,7 @@ export class DshGateway {
     })
     this.connectionSockets = new Set()
     this.sessionSockets = new Map()
+    this.adminRechecks = new WeakMap()
     this.server.on('connection', socket => {
       this.connectionSockets.add(socket)
       socket.once('close', () => this.connectionSockets.delete(socket))
@@ -382,7 +383,7 @@ export class DshGateway {
         throw error
       }
     }
-    if (typeof user?.id !== 'string' || user.id !== session.userId) {
+    if (this.sessions.get(session.sid) !== session || typeof user?.id !== 'string' || user.id !== session.userId) {
       throw new AuthUpstreamError('当前登录身份不匹配', { status: 401 })
     }
     const account = this.registry.touch(user)
@@ -393,8 +394,18 @@ export class DshGateway {
   }
 
   async #isLiveAdmin(session) {
+    if (this.sessions.get(session.sid) !== session) return 'invalid'
     if (session.role !== 'ADMIN') return 'forbidden'
     if (Date.now() - session.adminVerifiedAt < this.config.adminRecheckMs) return 'admin'
+    const pending = this.adminRechecks.get(session)
+    if (pending) return pending
+    // Multiple tabs and idle socket probes must not consume the same rotating refresh token twice.
+    const recheck = this.#recheckAdmin(session).finally(() => this.adminRechecks.delete(session))
+    this.adminRechecks.set(session, recheck)
+    return recheck
+  }
+
+  async #recheckAdmin(session) {
     try {
       const { account } = await this.#refreshIdentity(session)
       if (account.role === 'ADMIN') return 'admin'
