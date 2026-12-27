@@ -33,3 +33,14 @@ test('auth transport accepts only HTTPS or local fixtures and does not follow re
   } })
   await assert.rejects(auth.login({ identifierType: 'EMAIL', identifier: 'test@example.test', password: 'fixture' }), { name: 'AuthUpstreamError', status: 503 })
 })
+
+test('auth rejects an oversized streaming response even without Content-Length', async () => {
+  let cancelled = false
+  const stream = new ReadableStream({
+    pull(controller) { controller.enqueue(new Uint8Array(33 * 1024).fill(32)) },
+    cancel() { cancelled = true },
+  })
+  const auth = new ZhiguangAuthClient({ baseUrl: 'http://127.0.0.1', fetchImpl: async () => new Response(stream) })
+  await assert.rejects(auth.me('test-only'), { name: 'AuthUpstreamError', status: 502 })
+  assert.equal(cancelled, true)
+})

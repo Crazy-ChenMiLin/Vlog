@@ -7,6 +7,31 @@ export class AuthUpstreamError extends Error {
   }
 }
 
+const MAX_AUTH_RESPONSE_BYTES = 64 * 1024
+
+async function readAuthBody(response) {
+  if (!response.body) return ''
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  let text = ''
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return text + decoder.decode()
+      size += value.byteLength
+      if (size > MAX_AUTH_RESPONSE_BYTES) throw new Error('Auth response exceeds limit')
+      text += decoder.decode(value, { stream: true })
+    }
+  } catch {
+    // Cancellation is best effort and must not postpone rejecting the login.
+    void reader.cancel().catch(() => {})
+    throw new AuthUpstreamError('知光认证响应不可用', { status: 502 })
+  } finally {
+    reader.releaseLock()
+  }
+}
+
 export class ZhiguangAuthClient {
   constructor({ baseUrl, timeoutMs = 10_000, fetchImpl = fetch }) {
     const url = new URL(baseUrl)
@@ -36,7 +61,7 @@ export class ZhiguangAuthClient {
       throw new AuthUpstreamError('知光认证服务暂时不可用', { status: 503 })
     }
     let data = null
-    const text = await response.text()
+    const text = await readAuthBody(response)
     if (text) {
       try {
         // Zhiguang emits Java Long IDs as JSON numbers. Preserve the source digits
