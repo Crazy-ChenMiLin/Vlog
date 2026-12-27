@@ -18,6 +18,10 @@ import MyApplicationsPage from "./pages/MyApplicationsPage";
 import MyOrdersPage from "./pages/MyOrdersPage";
 import MyMessagesPage from "./pages/MyMessagesPage";
 import AdminProductsPage from "./pages/AdminProductsPage";
+import MyAgentPage from "./pages/MyAgentPage";
+import AdminAgentWorkspacePage from "./pages/AdminAgentWorkspacePage";
+import AgentProjectsPage from "./pages/AgentProjectsPage";
+import AdminAgentProjectsPage from "./pages/AdminAgentProjectsPage";
 import RequireAdmin from "./components/RequireAdmin";
 import GlobalRagChat from "./features/rag/components/GlobalRagChat";
 
@@ -55,7 +59,11 @@ function App() {
       <Route path="/applications" element={<RequireAuth><MyApplicationsPage /></RequireAuth>} />
       <Route path="/orders" element={<RequireAuth><MyOrdersPage /></RequireAuth>} />
       <Route path="/messages" element={<RequireAuth><MyMessagesPage /></RequireAuth>} />
+      <Route path="/my-agent" element={<RequireAuth><AgentProjectsPage /></RequireAuth>} />
+      <Route path="/my-agent/conversations" element={<RequireAuth><MyAgentPage /></RequireAuth>} />
       <Route path="/admin/products" element={<RequireAdmin><AdminProductsPage /></RequireAdmin>} />
+      <Route path="/admin/agent-workspace" element={<RequireAdmin><AdminAgentProjectsPage /></RequireAdmin>} />
+      <Route path="/admin/agent-workspace/conversations" element={<RequireAdmin><AdminAgentWorkspacePage /></RequireAdmin>} />
       <Route path="/vip" element={<VipPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />

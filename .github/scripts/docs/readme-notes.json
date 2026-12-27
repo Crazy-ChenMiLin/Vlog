@@ -8,11 +8,13 @@
     "test": "E2E / 契约 / 集成测试，按业务域分子目录",
     "zhiguang_android": "知光 Android 体验版：现有站点的原生容器，独立 Actions 打包",
     "zhiguang_be": "Spring Boot 后端",
+    "zhiguang_dsh_gateway": "原版 DSH Web 的账号授权与实例路由验收原型；不用于生产隔离",
     "zhiguang_fe": "React 前端"
   },
   "backendModules": {
     "admin": "管理员后台接口：知文商品分页检索与软删除",
     "agent": "「@知光」评论触发的 Agent Run：调 AgentOS 取回答后以 AGENT 评论写回，另提供内部只读帖子接口",
+    "agentworkspace": "个人 Agent 会话与消息的账号隔离、受限 DSH 调用和管理员只读审计",
     "auth": "注册登录、JWT 签发与刷新、验证码、OAuth/OIDC 多渠道登录、登录审计",
     "benchmark": "RAG 评测内部接口，供评测脚本与 CI 调用固定 Gold 题",
     "botpost": "资讯机器帖：采集结果落库与公开 Feed 读取",
@@ -30,6 +32,7 @@
     "mcp": "MCP（模型上下文协议）服务：公开只读工具，供外部 AI 客户端检索知文、读取详情/Markdown、Feed 与资讯",
     "payment": "支付宝 Vibe 会员：商品信息与当前用户购买权益查询",
     "profile": "用户资料与头像",
+    "recommendation": "首页知文推荐：按关注关系、收藏标签、热度和发布时间排序，按批次分页",
     "relation": "关注/取关、粉丝与关注列表，Outbox + Canal + Kafka 异步同步",
     "search": "Elasticsearch 索引、全文检索与输入联想，索引由 canal-outbox 事件驱动",
     "sites": "站长生态站点目录：分类、数量与关键词搜索（公开只读）",

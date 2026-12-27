@@ -7,6 +7,7 @@ import com.tongji.counter.service.CounterReadService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.stereotype.Service;
 import org.redisson.api.RedissonClient;
 import org.redisson.api.RLock;
@@ -166,13 +167,13 @@ public class CounterReadServiceImpl implements CounterReadService {
             keys.add(CounterKeys.sdsKey(entityType, eid));
         }
 
-        // 管道批量 GET：将多个 SDS 读取合并到一次往返
+        // SDS 是二进制，显式保留原始字节，避免 StringRedisTemplate 将流水线结果解码成字符串。
         List<Object> raws = redis.executePipelined((RedisCallback<Object>) connection -> {
             for (String k : keys) {
                 connection.stringCommands().get(k.getBytes(StandardCharsets.UTF_8));
             }
             return null;
-        });
+        }, RedisSerializer.byteArray());
 
         int expectedLen = CounterSchema.SCHEMA_LEN * CounterSchema.FIELD_SIZE;
         for (int i = 0; i < entityIds.size(); i++) {
@@ -218,6 +219,28 @@ public class CounterReadServiceImpl implements CounterReadService {
         long chunk = BitmapShard.chunkOf(userId);
         long bit = BitmapShard.bitOf(userId);
         return getBit(CounterKeys.bitmapKey("fav", entityType, entityId, chunk), bit);
+    }
+
+    @Override
+    public List<String> listFavedEntityIds(String entityType, List<String> entityIds, long userId) {
+        if (entityIds.isEmpty()) return List.of();
+        long chunk = BitmapShard.chunkOf(userId);
+        long bit = BitmapShard.bitOf(userId);
+        List<Object> bits = redis.executePipelined((RedisCallback<Object>) connection -> {
+            for (String id : entityIds) {
+                String key = CounterKeys.bitmapKey("fav", entityType, id, chunk);
+                connection.stringCommands().getBit(key.getBytes(StandardCharsets.UTF_8), bit);
+            }
+            return null;
+        });
+        List<String> favorites = new ArrayList<>();
+        for (int index = 0; index < entityIds.size(); index++) {
+            Object bitValue = bits.get(index);
+            if (Boolean.TRUE.equals(bitValue) || (bitValue instanceof Number number && number.longValue() == 1L)) {
+                favorites.add(entityIds.get(index));
+            }
+        }
+        return favorites;
     }
 
     /**

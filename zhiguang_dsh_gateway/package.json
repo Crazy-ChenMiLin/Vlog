@@ -1,0 +1,14 @@
+{
+  "name": "zhiguang-dsh-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Server-authorized, per-account gateway for isolated original DSH Web UI instances",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/main.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

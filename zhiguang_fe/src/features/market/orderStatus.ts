@@ -23,6 +23,11 @@ export const hasValidPayLink = (
   return !Number.isNaN(expiresMs) && expiresMs > nowMs;
 };
 
+export const hasValidPayQr = (
+  order: Pick<MyOrder, "status" | "purchaseQrCode" | "expiresAt">,
+  nowMs = Date.now()
+): boolean => hasValidPayLink({ ...order, purchaseUrl: order.purchaseQrCode }, nowMs);
+
 export const canContinuePay = (
   order: Pick<MyOrder, "status" | "hasEntitlement" | "listingStatus">
 ): boolean => {

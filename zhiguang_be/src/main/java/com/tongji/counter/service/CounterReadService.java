@@ -16,4 +16,7 @@ public interface CounterReadService {
      */
     boolean isLiked(String entityType, String entityId, long userId);
     boolean isFaved(String entityType, String entityId, long userId);
+
+    /** 批量校验用户当前仍收藏的实体，保留传入顺序。 */
+    List<String> listFavedEntityIds(String entityType, List<String> entityIds, long userId);
 }

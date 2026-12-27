@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import clsx from "clsx";
 import AppLayout from "@/components/layout/AppLayout";
 import { marketService } from "@/services/marketService";
 import type { MarketOrder, MyOrder } from "@/types/market";
 import { formatFen, formatTime } from "@/features/market/applicationStatus";
-import { ORDER_LABELS, canContinuePay, hasValidPayLink, orderTone } from "@/features/market/orderStatus";
+import { ORDER_LABELS, canContinuePay, hasValidPayLink, hasValidPayQr, orderTone } from "@/features/market/orderStatus";
 import { withTimeout } from "@/features/market/requestSignal";
 import styles from "./MyOrdersPage.module.css";
 
@@ -35,6 +35,33 @@ const MyOrdersPage = () => {
   const [busyOrderNo, setBusyOrderNo] = useState<string | null>(null);
   const [qrOrder, setQrOrder] = useState<MyOrder | null>(null);
   const [qrFailed, setQrFailed] = useState(false);
+  const checkoutRef = useRef<HTMLDialogElement>(null);
+  const checkoutOpen = qrOrder?.status === "PENDING_PAYMENT";
+
+  useEffect(() => {
+    const dialog = checkoutRef.current;
+    if (!checkoutOpen || !dialog) return;
+    const trigger = document.activeElement;
+    if (!dialog.open) dialog.showModal();
+    dialog.querySelector<HTMLButtonElement>("[data-checkout-close]")?.focus();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      try {
+        if (dialog.open) dialog.close();
+      } finally {
+        document.body.style.overflow = previousOverflow;
+        if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+      }
+    };
+  }, [checkoutOpen]);
+
+  const closeCheckout = () => {
+    setQrOrder(null);
+    setQrFailed(false);
+    setNotice(null);
+    setError(null);
+  };
 
   const load = useCallback(
     (signal?: AbortSignal, silent = false) => {
@@ -98,7 +125,7 @@ const MyOrdersPage = () => {
         load();
         return;
       }
-      if (next.purchaseQrCode || next.purchaseUrl) {
+      if (hasValidPayQr(next) || hasValidPayLink(next)) {
         setQrFailed(false);
         setQrOrder(next);
       }
@@ -124,6 +151,9 @@ const MyOrdersPage = () => {
         setQrOrder(current => (current?.orderNo === item.orderNo ? null : current));
         setNotice(`《${item.title}》付款已确认，可随时永久阅读`);
         load();
+      } else if (next.status === "CLOSED") {
+        setQrOrder(current => (current?.orderNo === item.orderNo ? null : current));
+        setNotice(updated.paymentMessage ?? "订单已关闭");
       } else {
         setNotice(updated.paymentMessage ?? "暂未查询到付款结果，如已完成支付请稍后再点确认");
       }
@@ -164,6 +194,11 @@ const MyOrdersPage = () => {
           return;
         }
         setItems(prev => prev.map(row => (row.orderNo === qrOrderNo ? mergeOrderUpdate(row, updated) : row)));
+        if (updated.status === "CLOSED") {
+          setQrOrder(current => (current?.orderNo === qrOrderNo ? null : current));
+          setNotice(updated.paymentMessage ?? "订单已关闭");
+          return;
+        }
       } catch {
         if (stopped || controller.signal.aborted) return;
       } finally {
@@ -249,65 +284,78 @@ const MyOrdersPage = () => {
           </form>
         </div>
 
-        {notice ? (
+        {!checkoutOpen && notice ? (
           <div className={styles.notice} role="status">
             {notice}
           </div>
         ) : null}
 
         {qrOrder && qrOrder.status === "PENDING_PAYMENT" ? (
-          <section className={styles.qrCard} aria-label="继续支付">
-            <strong className={styles.qrTitle}>{qrOrder.title}</strong>
-            <span className={styles.qrAmount}>{formatFen(qrOrder.amountFen)}</span>
-            {qrOrder.purchaseQrCode && !qrFailed ? (
-              <img
-                className={styles.qrImage}
-                src={qrOrder.purchaseQrCode}
-                alt="支付宝付款二维码"
-                onError={() => setQrFailed(true)}
-              />
-            ) : null}
-            <div className={styles.qrActions}>
-              {qrOrder.purchaseUrl ? (
-                <a
-                  className={styles.primaryAction}
-                  href={qrOrder.purchaseUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  打开支付宝
-                </a>
+          <dialog
+            ref={checkoutRef}
+            className={styles.checkout}
+            aria-label="扫码支付"
+            onCancel={event => {
+              event.preventDefault();
+              closeCheckout();
+            }}
+          >
+            <div className={styles.qrCard}>
+              <strong className={styles.qrTitle}>{qrOrder.title}</strong>
+              <span className={styles.qrAmount}>{formatFen(qrOrder.amountFen)}</span>
+              {qrOrder.purchaseQrCode && !qrFailed ? (
+                <img
+                  className={styles.qrImage}
+                  src={qrOrder.purchaseQrCode}
+                  alt="支付宝付款二维码"
+                  onError={() => setQrFailed(true)}
+                />
               ) : null}
-              {qrOrder.purchaseQrCode && qrFailed ? (
-                <a
+              <div className={styles.qrActions}>
+                {qrOrder.purchaseUrl ? (
+                  <a
+                    className={styles.primaryAction}
+                    href={qrOrder.purchaseUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    打开支付宝
+                  </a>
+                ) : null}
+                {qrOrder.purchaseQrCode && qrFailed ? (
+                  <a
+                    className={styles.ghostLink}
+                    href={qrOrder.purchaseQrCode}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    打开扫码入口
+                  </a>
+                ) : null}
+                <button
+                  type="button"
+                  className={styles.actionButton}
+                  disabled={busyOrderNo === qrOrder.orderNo}
+                  onClick={() => void handleRefreshOrder(qrOrder)}
+                >
+                  {busyOrderNo === qrOrder.orderNo ? "核对中…" : "确认支付"}
+                </button>
+                <button
+                  type="button"
                   className={styles.ghostLink}
-                  href={qrOrder.purchaseQrCode}
-                  target="_blank"
-                  rel="noreferrer"
+                  onClick={closeCheckout}
+                  data-checkout-close
                 >
-                  打开扫码入口
-                </a>
-              ) : null}
-              <button
-                type="button"
-                className={styles.actionButton}
-                disabled={busyOrderNo === qrOrder.orderNo}
-                onClick={() => void handleRefreshOrder(qrOrder)}
-              >
-                {busyOrderNo === qrOrder.orderNo ? "核对中…" : "确认支付"}
-              </button>
-              <button
-                type="button"
-                className={styles.ghostLink}
-                onClick={() => setQrOrder(null)}
-              >
-                收起
-              </button>
+                  返回订单
+                </button>
+              </div>
+              {notice ? <div role="status">{notice}</div> : null}
+              {error ? <div role="alert">{error}</div> : null}
             </div>
-          </section>
+          </dialog>
         ) : null}
 
-        {error ? (
+        {!checkoutOpen && error ? (
           <div className={styles.error} role="alert">
             {error}
             <Link className={styles.relogin} to="/login">
@@ -340,7 +388,7 @@ const MyOrdersPage = () => {
                 </thead>
                 <tbody>
                   {items.map(item => {
-                    const validPayLink = hasValidPayLink(item);
+                    const canOpenCheckout = hasValidPayLink(item) || hasValidPayQr(item);
                     const busy = busyOrderNo === item.orderNo;
                     return (
                       <tr key={item.id}>
@@ -375,15 +423,20 @@ const MyOrdersPage = () => {
                               </Link>
                             ) : item.status === "PENDING_PAYMENT" ? (
                               <>
-                                {validPayLink && item.purchaseUrl ? (
-                                  <a
+                                {canOpenCheckout ? (
+                                  <button
+                                    type="button"
                                     className={styles.primaryAction}
-                                    href={item.purchaseUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
+                                    disabled={busy}
+                                    onClick={() => {
+                                      setNotice(null);
+                                      setError(null);
+                                      setQrFailed(false);
+                                      setQrOrder(item);
+                                    }}
                                   >
                                     去支付
-                                  </a>
+                                  </button>
                                 ) : canContinuePay(item) ? (
                                   <button
                                     type="button"
@@ -392,18 +445,6 @@ const MyOrdersPage = () => {
                                     onClick={() => void handleContinuePay(item)}
                                   >
                                     {busy ? "准备中…" : "继续支付"}
-                                  </button>
-                                ) : null}
-                                {validPayLink && item.purchaseQrCode ? (
-                                  <button
-                                    type="button"
-                                    className={styles.ghostLink}
-                                    onClick={() => {
-                                      setQrFailed(false);
-                                      setQrOrder(item);
-                                    }}
-                                  >
-                                    扫码
                                   </button>
                                 ) : null}
                                 <button

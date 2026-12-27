@@ -7,6 +7,7 @@ import LikeFavBar from "@/components/common/LikeFavBar";
 import WaterfallLayout from "@/components/common/WaterfallLayout";
 import SearchBar from "@/components/common/SearchBar";
 import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
+import { ApiError } from "@/services/apiClient";
 import { knowpostService } from "@/services/knowpostService";
 import { botpostService } from "@/services/botpostService";
 import { searchService } from "@/services/searchService";
@@ -26,21 +27,16 @@ import {
 import styles from "./HomePage.module.css";
 
 const PAGE_SIZE = 20;
-const SHUFFLE_INTERVAL_MS = 30_000;
 const COMPACT_CHANNEL_LIMIT = 6;
+const ARTICLE_SORT_OPTIONS = [
+  { value: "recommended", label: "推荐" },
+  { value: "latest", label: "最新" }
+] as const;
+type ArticleSort = (typeof ARTICLE_SORT_OPTIONS)[number]["value"];
 const ARTICLE_PRICE_FILTERS = [
   { value: "free", label: "公开文章" },
   { value: "paid", label: "付费文章" }
 ] as const;
-
-const shuffleItems = (items: FeedItem[]) => {
-  const shuffled = [...items];
-  for (let i = shuffled.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  return shuffled;
-};
 
 export const estimateFeedItemHeight = (item: FeedItem): number => {
   let h = item.coverImage ? 210 : 160;
@@ -91,8 +87,10 @@ const HomePage = () => {
   const rawPrice = searchParams.get("price");
   const priceType: FeedPriceType = rawPrice === "free" || rawPrice === "paid" ? rawPrice : "all";
   const activeChannel = tab === "news" ? (searchParams.get("channel") ?? "").trim() : "";
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const isLoggedIn = Boolean(user);
+  const articleSort: ArticleSort = isLoggedIn && searchParams.get("sort") !== "latest" ? "recommended" : "latest";
+  const feedKey = `${user?.id ?? "visitor"}:${articleSort}:${priceType}`;
 
   // ---------- 搜索框与联想 ----------
   const [input, setInput] = useState(query);
@@ -110,16 +108,21 @@ const HomePage = () => {
   }, []);
 
   // ---------- 知识广场 feed ----------
-  const [items, setItems] = useState<FeedItem[]>([]);
+  const [feedItems, setItems] = useState<FeedItem[]>([]);
+  const [loadedFeedKey, setLoadedFeedKey] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [cursorExpired, setCursorExpired] = useState(false);
+  const isCurrentFeed = loadedFeedKey === feedKey;
+  const items = isCurrentFeed ? feedItems : [];
 
   const loadingMoreRef = useRef(false);
   const pageRef = useRef(1);
+  const cursorRef = useRef<string | undefined>(undefined);
   const hasMoreRef = useRef(false);
-  const feedReqSeqRef = useRef(0);
+  const feedRequestRef = useRef<AbortController | null>(null);
 
   // ---------- 来源 tab：精选知文 / 科技资讯 ----------
   const [newsItems, setNewsItems] = useState<BotPostItem[]>([]);
@@ -191,41 +194,59 @@ const HomePage = () => {
     jsonLd: searching ? null : homeJsonLd
   });
 
-  const loadPage = useCallback(async (nextPage: number, append = false, targetPriceType: FeedPriceType = priceType) => {
+  const loadPage = useCallback(async (nextPage: number, append = false) => {
     if (append) {
       if (loadingMoreRef.current) return;
       loadingMoreRef.current = true;
       setLoadingMore(true);
     } else {
+      setLoadedFeedKey(feedKey);
+      setItems([]);
+      pageRef.current = 1;
+      cursorRef.current = undefined;
+      hasMoreRef.current = false;
+      setHasMore(false);
       loadingMoreRef.current = false;
       setLoadingMore(false);
       setLoading(true);
     }
     setError(null);
-    const reqSeq = ++feedReqSeqRef.current;
+    setCursorExpired(false);
+    feedRequestRef.current?.abort();
+    const request = new AbortController();
+    feedRequestRef.current = request;
 
     try {
-      const resp = await knowpostService.feed(nextPage, PAGE_SIZE, targetPriceType);
-      if (reqSeq !== feedReqSeqRef.current) return;
+      const resp = articleSort === "recommended"
+        ? await knowpostService.recommendedFeed(PAGE_SIZE, priceType, cursorRef.current, request.signal)
+        : await knowpostService.feed(nextPage, PAGE_SIZE, priceType, request.signal);
+      if (request.signal.aborted) return;
       const incoming = resp.items ?? [];
-      const resolvedPage = resp.page ?? nextPage;
-      const resolvedHasMore = append && incoming.length === 0 ? false : Boolean(resp.hasMore);
+      cursorRef.current = "nextCursor" in resp ? resp.nextCursor ?? undefined : undefined;
+      const resolvedHasMore = "hasMore" in resp
+        ? Boolean(resp.hasMore) && (!append || incoming.length > 0)
+        : Boolean(cursorRef.current);
 
       setItems(prev => {
         if (!append) return incoming;
         const seen = new Set(prev.map(x => x.id));
-        const uniqueIncoming = incoming.filter(x => !seen.has(x.id));
+        const uniqueIncoming = incoming.filter(x => {
+          if (seen.has(x.id)) return false;
+          seen.add(x.id);
+          return true;
+        });
         return [...prev, ...uniqueIncoming];
       });
-      pageRef.current = resolvedPage;
+      pageRef.current = "page" in resp ? resp.page : nextPage;
       hasMoreRef.current = resolvedHasMore;
       setHasMore(resolvedHasMore);
     } catch (err) {
-      if (reqSeq !== feedReqSeqRef.current) return;
+      if (request.signal.aborted) return;
+      setCursorExpired(err instanceof ApiError && err.status === 410);
       const msg = err instanceof Error ? err.message : "加载失败";
       setError(msg);
     } finally {
-      if (reqSeq === feedReqSeqRef.current) {
+      if (!request.signal.aborted) {
         if (append) {
           loadingMoreRef.current = false;
           setLoadingMore(false);
@@ -234,11 +255,13 @@ const HomePage = () => {
         }
       }
     }
-  }, [priceType]);
+  }, [articleSort, feedKey, priceType]);
 
   useEffect(() => {
-    void loadPage(1, false, priceType);
-  }, [loadPage, priceType]);
+    if (searching || tab !== "posts" || authLoading) return;
+    void loadPage(1);
+    return () => feedRequestRef.current?.abort();
+  }, [authLoading, loadPage, searching, tab]);
 
   const loadNewsPage = useCallback(async (nextPage: number, append = false, channel = "") => {
     if (append) {
@@ -327,6 +350,14 @@ const HomePage = () => {
     setSearchParams(next);
   }, [priceType, searchParams, setSearchParams]);
 
+  const selectArticleSort = (sort: ArticleSort) => {
+    if (sort === articleSort) return;
+    const next = new URLSearchParams(searchParams);
+    if (sort === "latest") next.set("sort", sort);
+    else next.delete("sort");
+    setSearchParams(next);
+  };
+
   const selectNewsChannel = useCallback((nextChannel: string) => {
     const normalized = nextChannel.trim();
     if (tab === "news" && normalized === activeChannel) return;
@@ -356,14 +387,6 @@ const HomePage = () => {
     }
     return base;
   }, [newsChannels, newsItems, activeChannel]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setItems(prev => (prev.length > 1 ? shuffleItems(prev) : prev));
-    }, SHUFFLE_INTERVAL_MS);
-
-    return () => window.clearInterval(timer);
-  }, []);
 
   const executeSearch = useCallback(async (keyword: string, targetPriceType: FeedPriceType = priceType) => {
     const text = keyword.trim();
@@ -489,17 +512,17 @@ const HomePage = () => {
       void loadNewsPage(newsPageRef.current + 1, true, activeChannel);
       return;
     }
-    if (loadingMoreRef.current || !hasMoreRef.current) return;
-    void loadPage(pageRef.current + 1, true, priceType);
-  }, [searching, loadSearchMore, loadPage, priceType, tab, activeChannel, loadNewsPage]);
+    if (!isCurrentFeed || cursorExpired || loadingMoreRef.current || !hasMoreRef.current) return;
+    void loadPage(pageRef.current + 1, true);
+  }, [searching, loadSearchMore, loadPage, isCurrentFeed, cursorExpired, tab, activeChannel, loadNewsPage]);
 
   const sentinelRef = useInfiniteScroll({
-    hasMore: searching ? searchHasMore : tab === "news" ? newsHasMore : hasMore,
+    hasMore: searching ? searchHasMore : tab === "news" ? newsHasMore : isCurrentFeed && hasMore,
     loading: searching
       ? searchLoading || searchLoadingMore
       : tab === "news"
         ? newsLoading || newsLoadingMore
-        : loading || loadingMore,
+        : authLoading || !isCurrentFeed || loading || loadingMore,
     error: searching ? searchError : tab === "news" ? newsError : error,
     itemCount: searching ? searchItems.length : tab === "news" ? newsItems.length : items.length,
     onLoadMore: handleLoadMore
@@ -635,8 +658,23 @@ const HomePage = () => {
                 </div>
               </div>
             ) : (
-              <div className={styles.newsFilterBar} aria-label="原创文章类型筛选">
-                <div className={styles.channelChips}>
+              <div className={styles.newsFilterBar}>
+                {isLoggedIn && (
+                  <div className={styles.channelChips} role="group" aria-label="原创文章排序">
+                    {ARTICLE_SORT_OPTIONS.map(option => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        className={`${styles.channelChip} ${articleSort === option.value ? styles.channelChipActive : ""}`}
+                        aria-pressed={articleSort === option.value}
+                        onClick={() => selectArticleSort(option.value)}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className={styles.channelChips} role="group" aria-label="原创文章类型筛选">
                   {ARTICLE_PRICE_FILTERS.map(option => (
                     <button
                       key={option.value}
@@ -700,7 +738,11 @@ const HomePage = () => {
         {!searching && tab === "news" && newsError && newsItems.length === 0 ? (
           <div className={styles.feedError}>{newsError}</div>
         ) : null}
-        {!searching && tab === "posts" && error && items.length === 0 ? <div className={styles.feedError}>{error}</div> : null}
+        {!searching && tab === "posts" && isCurrentFeed && error && items.length === 0 ? (
+          <div className={styles.feedError}>
+            {error} <button type="button" className={styles.retryButton} onClick={() => void loadPage(1)}>重试</button>
+          </div>
+        ) : null}
 
         {searching ? (
           <WaterfallLayout
@@ -753,9 +795,9 @@ const HomePage = () => {
               )}
             </div>
           ) : null
-        ) : loading ? (
+        ) : loading || authLoading || !isCurrentFeed ? (
           <div className={styles.feedState}>加载中...</div>
-        ) : items.length === 0 ? (
+        ) : items.length === 0 && !error ? (
           <div className={styles.feedState}>
             {priceType === "paid" ? "暂无付费文章" : priceType === "free" ? "暂无公开文章" : "暂无内容"}
           </div>
@@ -810,8 +852,12 @@ const HomePage = () => {
                 )
                 : error && hasMore
                   ? (
-                    <button type="button" className={styles.retryButton} onClick={handleLoadMore}>
-                      加载失败，下滑或点击重试
+                    <button
+                      type="button"
+                      className={styles.retryButton}
+                      onClick={cursorExpired ? () => void loadPage(1) : handleLoadMore}
+                    >
+                      {cursorExpired ? "重新加载推荐" : "加载失败，点击重试"}
                     </button>
                   )
                   : !hasMore

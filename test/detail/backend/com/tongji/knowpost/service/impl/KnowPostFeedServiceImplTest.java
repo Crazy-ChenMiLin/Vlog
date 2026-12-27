@@ -8,20 +8,24 @@ import com.tongji.cache.hotkey.HotKeyDetector;
 import com.tongji.counter.service.CounterReadService;
 import com.tongji.knowpost.mapper.KnowPostMapper;
 import com.tongji.knowpost.pojo.dto.KnowPostFeedRow;
+import com.tongji.knowpost.pojo.response.FeedItemResponse;
 import com.tongji.knowpost.pojo.response.FeedPageResponse;
 import com.tongji.market.MarketRepository;
+import org.apache.ibatis.builder.xml.XMLMapperBuilder;
+import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.redis.core.ListOperations;
 import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,11 +34,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -47,8 +53,6 @@ class KnowPostFeedServiceImplTest {
     private StringRedisTemplate redis;
     @Mock
     private ValueOperations<String, String> valueOperations;
-    @Mock
-    private ListOperations<String, String> listOperations;
     @Mock
     private SetOperations<String, String> setOperations;
     @Mock
@@ -66,7 +70,6 @@ class KnowPostFeedServiceImplTest {
         feedMineCache = Caffeine.newBuilder().build();
 
         lenient().when(redis.opsForValue()).thenReturn(valueOperations);
-        lenient().when(redis.opsForList()).thenReturn(listOperations);
         lenient().when(redis.opsForSet()).thenReturn(setOperations);
         lenient().when(redis.getExpire(anyString())).thenReturn(60L);
         lenient().when(counterReadService.getCounts(anyString(), anyString(), any()))
@@ -127,4 +130,74 @@ class KnowPostFeedServiceImplTest {
         service.getPublicFeed(1, 20, "unexpected", null);
         verify(mapper).listFeedPublic(21, 0, "all");
     }
+
+    @Test
+    void keepsLatestOrderAcrossDatabaseAndFragmentCache() {
+        Map<String, String> cache = useRedisValues();
+        when(valueOperations.multiGet(anyList())).thenAnswer(invocation -> {
+            List<String> keys = invocation.getArgument(0);
+            return keys.stream().map(cache::get).toList();
+        });
+        when(mapper.listFeedPublic(3, 0, "all")).thenReturn(List.of(row(3L), row(2L), row(1L)));
+
+        FeedPageResponse databasePage = service.getPublicFeed(1, 2, "all", null);
+        assertThat(databasePage.items()).extracting(FeedItemResponse::id).containsExactly("3", "2");
+        feedPublicCache.invalidateAll();
+        cache.remove("feed:public:all:2:1:v3");
+
+        FeedPageResponse fragmentPage = service.getPublicFeed(1, 2, "all", null);
+        assertThat(fragmentPage.items()).extracting(FeedItemResponse::id).containsExactly("3", "2");
+        assertThat(fragmentPage.hasMore()).isTrue();
+        verify(mapper, times(1)).listFeedPublic(3, 0, "all");
+    }
+
+    @Test
+    void loadsVisibleCardsInRequestedOrderAndIncludesReadingEntitlement() {
+        KnowPostFeedRow paid = row(1L);
+        paid.setIsPaid(true);
+        paid.setPriceFen(1990L);
+        when(mapper.listPublicFeedByIds(List.of(1L, 2L, 3L), "paid")).thenReturn(List.of(row(3L), paid));
+        when(marketRepository.entitledPostIds(Set.of(1L), 88L)).thenReturn(Set.of(1L));
+
+        List<FeedItemResponse> items = service.listPublicFeedItemsByIds(List.of(1L, 2L, 3L), "paid", 88L);
+        assertThat(items).extracting(FeedItemResponse::id).containsExactly("1", "3");
+        assertThat(items.getFirst().hasEntitlement()).isTrue();
+    }
+
+    @Test
+    void mapperUsesDeterministicLatestOrderAndAppliesFiltersWhenReadingPublicIds() throws Exception {
+        Configuration configuration = new Configuration();
+        String resource = "mapper/KnowPostMapper.xml";
+        try (var input = KnowPostMapper.class.getClassLoader().getResourceAsStream(resource)) {
+            new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+        }
+        String namespace = KnowPostMapper.class.getName();
+        String latest = configuration.getMappedStatement(namespace + ".listFeedPublic")
+                .getBoundSql(Map.of("limit", 20, "offset", 0, "priceType", "all")).getSql();
+        String recommended = configuration.getMappedStatement(namespace + ".listPublicFeedByIds")
+                .getBoundSql(Map.of("ids", List.of(1L, 2L), "priceType", "paid")).getSql().replaceAll("\\s+", " ");
+        String tags = configuration.getMappedStatement(namespace + ".listPublicFeedTagsByIds")
+                .getBoundSql(Map.of("ids", List.of(1L, 2L))).getSql().replaceAll("\\s+", " ");
+
+        assertThat(latest).contains("ORDER BY p.publish_time DESC, p.id DESC");
+        assertThat(recommended).contains("p.status = 'published' AND p.visible = 'public'", "AND l.id IS NOT NULL", "AND p.id IN");
+        assertThat(tags).contains("SELECT p.id, p.tags", "p.status = 'published' AND p.visible = 'public'", "AND p.id IN");
+    }
+
+    private Map<String, String> useRedisValues() {
+        Map<String, String> cache = new HashMap<>();
+        when(valueOperations.get(anyString())).thenAnswer(invocation -> cache.get(invocation.getArgument(0)));
+        doAnswer(invocation -> {
+            cache.put(invocation.getArgument(0), invocation.getArgument(1));
+            return null;
+        }).when(valueOperations).set(anyString(), anyString(), any(Duration.class));
+        return cache;
+    }
+
+    private KnowPostFeedRow row(long id) {
+        KnowPostFeedRow row = new KnowPostFeedRow();
+        row.setId(id);
+        return row;
+    }
+
 }

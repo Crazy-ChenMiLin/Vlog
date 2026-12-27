@@ -15,6 +15,7 @@ export type ApiFetchOptions = {
   body?: unknown;
   accessToken?: string | null;
   signal?: AbortSignal;
+  cache?: RequestCache;
 };
 
 export class ApiError extends Error {
@@ -29,7 +30,7 @@ export class ApiError extends Error {
 }
 
 export async function apiFetch<TResponse>(path: string, options: ApiFetchOptions = {}): Promise<TResponse> {
-  const { method = "GET", headers = {}, body, accessToken, signal } = options;
+  const { method = "GET", headers = {}, body, accessToken, signal, cache } = options;
 
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
 
@@ -79,10 +80,12 @@ export async function apiFetch<TResponse>(path: string, options: ApiFetchOptions
     headers: mergedHeaders,
     body: isFormData ? (body as FormData) : body ? JSON.stringify(body) : undefined,
     signal,
+    cache,
     // 确保在代理或跨域场景下也能携带 Cookie（包括可能的 XSRF-TOKEN）
     credentials: "include"
   });
 
+  signal?.throwIfAborted();
   if (!response.ok) {
     // 统一按文本读取一次，避免重复读取导致“body stream already read”
     let rawText = "";
@@ -102,7 +105,9 @@ export async function apiFetch<TResponse>(path: string, options: ApiFetchOptions
     const fallbackMessage = response.status === 401 ? "登录已过期，请重新登录" : `请求失败：${response.status}`;
 
     // 令牌失效统一处理：清掉本地登录态并回登录页（登录接口自身的 401 交给页面展示）
-    if (response.status === 401 && !path.startsWith("/api/v1/auth/") && typeof window !== "undefined") {
+    signal?.throwIfAborted();
+    // A late 401 must not invalidate the new login that replaced this request's token.
+    if (response.status === 401 && !path.startsWith("/api/v1/auth/") && typeof window !== "undefined" && token === getStoredAccessToken()) {
       try {
         window.localStorage.removeItem("zhiguang_auth_tokens");
         window.localStorage.removeItem("zhiguang_current_user");

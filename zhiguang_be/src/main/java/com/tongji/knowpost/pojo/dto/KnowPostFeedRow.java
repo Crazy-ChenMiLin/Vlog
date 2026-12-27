@@ -10,6 +10,7 @@ import java.time.Instant;
 @Data
 public class KnowPostFeedRow {
     private Long id;
+    private Long creatorId;
     private String title;
     private String description;
     private String tags;       // JSON 字符串
