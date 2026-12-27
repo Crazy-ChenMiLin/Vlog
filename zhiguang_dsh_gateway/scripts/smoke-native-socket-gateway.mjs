@@ -83,9 +83,17 @@ try {
     assert.equal(viewer.headers.getSetCookie().length, 0)
     const html = await viewer.text()
     assert.match(html, /<title>DeepSeek Harness<\/title>/u)
-    const access = html.match(/__DSH_REMOTE_ACCESS__[\s\S]{0,100}/u)?.[0]
+    const access = html.match(/globalThis\["__DSH_REMOTE_ACCESS__"\]\s*=\s*(\{[^<]+\})\s*<\/script>/u)?.[1]
     assert.ok(access, 'native viewer page must carry the DSH access snapshot')
-    assert.doesNotMatch(access, /"owner"\s*:\s*true/u)
+    const baseline = JSON.parse(access)
+    assert.equal(baseline.type, 'baseline')
+    assert.equal(baseline.owner, false)
+    const actions = baseline.grants.flatMap(grant => grant.actions)
+    assert.ok(actions.includes('workspace/follow'))
+    assert.ok(actions.includes('session/list'))
+    for (const write of ['session/create', 'session/prompt', 'workspace/create', 'workspace/delete']) {
+      assert.ok(!actions.includes(write), `unexpected viewer action: ${write}`)
+    }
   }
   assert.equal((await request('/admin/view/u42/', { headers: { Cookie: a } })).status, 403)
   console.log('Native DSH containers: HTTP, owner WebSocket handshake, separate non-owner admin page with private leases; cross-account requests denied')
