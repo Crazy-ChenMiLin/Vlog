@@ -129,14 +129,15 @@ try {
     const { sessionId, marker } = sessions.get(key)
     const list = await rpc(mount, admin, 'session/list', { _request: {} })
     assert.equal(list.ok, true, JSON.stringify(list.error))
+    const expectedReply = `账号 ${key} 的隔离模型已收到：${marker}`
     let page
-    for (let attempt = 0; attempt < 24; attempt++) {
+    for (let attempt = 0; attempt < 60; attempt++) {
       page = await rpc(mount, admin, 'session/page', { request: { address: { kind: 'session', sessionId } } })
       assert.equal(page.ok, true, JSON.stringify(page.error))
-      if (JSON.stringify(page.value).includes(marker)) break
+      if (JSON.stringify(page.value).includes(expectedReply)) break
       await delay(250)
     }
-    assert.ok(JSON.stringify(page.value).includes(marker), 'viewer can read the fixture message')
+    assert.ok(JSON.stringify(page.value).includes(expectedReply), 'viewer can replay the persisted assistant reply')
     const other = sessions.get(keys.find(account => account !== key))
     const denied = await rpc(mount, admin, 'session/page', { request: { address: { kind: 'session', sessionId: other.sessionId } } })
     assert.equal(denied.error?.code, 'remote-access/denied')
