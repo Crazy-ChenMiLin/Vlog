@@ -137,7 +137,7 @@ timeout 60 git ls-remote "https://github.com/<owner>/<repo>.git" HEAD >/dev/null
 
 **部署 AI 门禁的检出策略**：推送事件以 `event.before` 为基线，缺失或全零时阻断审批。手动部署沿用选定提交的第一父提交，从目标提交的原始头读取父 SHA，跨浅克隆边界也能精确获取。检出步骤确认目标与基线两个 commit 及其树后，把完整基线 SHA 传给审批；推送跨多个提交时仍比较事件指定的两个端点。
 
-工作副本中两个对象都存在时会记录 `AI checkout cache hit`，无需访问网络。缺对象时，直连和镜像第一轮各限时 12 秒，全失败后第二轮分别给直连 45 秒、镜像 15 秒。runner 环境变量 `GIT_AI_GATE_DIRECT_TIMEOUT` 和 `GIT_AI_GATE_MIRROR_TIMEOUT` 可分别覆盖对应线路的两轮超时。网络 Git 使用空环境和临时裸仓库，拉到的对象通过本地文件导入。成功线路按仓库以原子替换方式记在当前工作副本的 Git 目录。缺少精确对象或检出 SHA 不符时阻断审批。
+工作副本中两个对象都存在时会记录 `AI checkout cache hit`，无需访问网络。缺对象时，直连和镜像第一轮各限时 12 秒，全失败后第二轮分别给直连 45 秒、镜像 15 秒。`GIT_AI_GATE_DIRECT_TIMEOUT` 和 `GIT_AI_GATE_MIRROR_TIMEOUT` 只覆盖首轮对应线路。重试轮使用 `GIT_AI_GATE_DIRECT_RETRY_TIMEOUT` 和 `GIT_AI_GATE_MIRROR_RETRY_TIMEOUT` 独立配置。四次网络调用的默认超时合计 84 秒，另有终止宽限、轮间等待和本地导入耗时。检出步骤随审批作业共用 10 分钟上限。网络 Git 使用空环境和临时裸仓库，拉到的对象通过本地文件导入。成功线路按仓库以原子替换方式记在当前工作副本的 Git 目录。缺少精确对象或检出 SHA 不符时阻断审批。
 
 对照 [部署 #166](https://github.com/Crazy-ChenMiLin/Vlog/actions/runs/51907238743) 与 [#169](https://github.com/Crazy-ChenMiLin/Vlog/actions/runs/51920066267)：AI 门禁的 checkout 分别为 10 秒和 135 秒，模型审批为 4 秒和 6 秒。合并后在成功部署里对照同一个 job 的 checkout 耗时和 `cache hit` / `fetch` 日志，不把本地验证当作线上提速数据。其他 jobs 暂不改。
 
