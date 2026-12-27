@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash, randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import http from 'node:http'
 import os from 'node:os'
@@ -23,6 +24,7 @@ test('a gateway can route each authorized account to a different Unix socket', {
   const servers = []
   const authenticated = new Map()
   const hits = []
+  const upgrades = []
   const gateway = new DshGateway(loadConfig({}, { port: 0, runtimeRoot: dir }), {
     logger: () => {},
     authClient: { login: async ({ identifier }) => ({ user: authenticated.get(identifier), tokens: {} }) },
@@ -44,6 +46,12 @@ test('a gateway can route each authorized account to a different Unix socket', {
       }
       response.end(`account ${id}`)
     })
+    backend.on('upgrade', (request, socket) => {
+      upgrades.push(id)
+      if (request.headers.cookie !== cookie || request.headers.host !== 'localhost') return socket.destroy()
+      const accept = createHash('sha1').update(`${request.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')
+      socket.end(`HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`)
+    })
     servers.push(backend)
     backend.listen(socketPath)
     await once(backend, 'listening')
@@ -64,4 +72,20 @@ test('a gateway can route each authorized account to a different Unix socket', {
   assert.equal((await get(42, a)).status, 403)
   assert.equal((await get(41, b)).status, 403)
   assert.deepEqual(hits, [41, 42])
+  const upgrade = (id, cookie) => new Promise((resolve, reject) => {
+    const request = http.request(`${gateway.address}/accounts/u${id}/api/remote.mux`, { headers: {
+      Cookie: cookie, Origin: gateway.address, Connection: 'Upgrade', Upgrade: 'websocket',
+      'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': randomBytes(16).toString('base64'),
+    } })
+    request.once('upgrade', (response, socket) => { socket.destroy(); resolve(response.statusCode) })
+    request.once('response', response => { response.resume(); resolve(response.statusCode) })
+    request.once('error', error => error.code === 'ECONNRESET' ? resolve(0) : reject(error))
+    request.setTimeout(3000, () => request.destroy(new Error('Unix upstream upgrade timed out')))
+    request.end()
+  })
+  assert.equal(await upgrade(41, a), 101)
+  assert.equal(await upgrade(42, b), 101)
+  assert.notEqual(await upgrade(42, a), 101)
+  assert.notEqual(await upgrade(41, b), 101)
+  assert.deepEqual(upgrades, [41, 42])
 })
