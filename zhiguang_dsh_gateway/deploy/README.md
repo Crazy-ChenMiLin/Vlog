@@ -1,0 +1,22 @@
+# 原版 DSH 站点接线
+
+正式站当前只反代 `/native-dsh/healthz`，用于确认独立网关到达性。没有租户时入口必须保持关闭；健康状态不表示已完成真实账号验收。开通前运行 `bash deploy/check-site-inputs.sh <普通账号A ID> <普通账号B ID> <管理员ID>`，只检查指定的独立密钥文件权限，不读取密钥内容。配置 `ZG_DSH_MODEL_SECRET_DIR` 和 `ZG_DSH_UID`，密钥文件命名 `u<账号ID>.model-key`。真实角色由知光登录校验，不能由这个脚本授予。
+
+`src/site-main.mjs` 是独立的 Linux 网关入口，不会启动本机 DSH、Docker 或模拟模型。用专用非 root 服务账号运行，监听 `127.0.0.1:18091`，配置：
+
+- `ZG_NATIVE_SITE_ORIGIN`：与浏览器一致的精确 HTTPS Origin（无路径、无尾斜线）。
+- `ZHIGUANG_AUTH_BASE_URL`：真实知光后端 HTTPS 地址，或同一主机受信任的回环 HTTP。
+- `ZHIGUANG_DSH_RUNTIME_ROOT`：网关账号所有的独立 `0700` 目录，不是管理员或租户工作区。
+- `ZG_NATIVE_TENANT_MANIFEST`：网关账号所有的 `0600` JSON 文件，内容是数组：`[{"key":"u41","socketPath":"/run/zg/u41/web.sock","controlSocket":"/run/zg/u41/view.sock","ownerCookieFile":"/etc/zg-native/owners/u41"}]`。凭据文件同样由网关账号所有，权限 `0600`，一行一个实例专用 DSH Cookie。清单、凭据及父目录不得让租户修改；绝不把凭据、Docker socket 或其他租户目录挂进租户工作区。
+
+本入口只消费清单，**不负责创建或更新租户容器**。须先外部部署每账号独立的原版 DSH 运行时、持久卷、模型配置与 HTTP/WebSocket socket，并注册只读查看 Host 插件，不允许接入既有管理员实例。只读查看使用独立控制 socket，不读取 owner Cookie。新增租户后重启此网关以加载清单（已有会话须重新交换）。未知普通账号不发网关会话。
+
+### 启动单账号容器
+
+在固定版本镜像、独立非 root 容器内运行 `node src/tenant-main.mjs`，提供 `ZG_DSH_TENANT_KEY`、`ZG_DSH_SITE_ORIGIN`、`DSH_INSTALL_DIR`、`ZG_DSH_MODEL_URL` 与 `ZG_DSH_MODEL_KEY_FILE=/run/secrets/model-key`。模型地址必须是 HTTPS，给每个容器分配单独凭据，仅允许访问批准的模型上游。挂载独立的 `0700` 持久状态 `/tenant/state` 和独立的 `0700` 运行目录 `/tenant/sockets`；每次重新创建容器要用新的运行目录，不能复用残留的 socket 或 owner Cookie。网关只读挂载运行目录或使用可信的宿主发布机制，保持 owner Cookie 和 socket 权限匹配；不得把租户状态挂到网关。运行目录不得包含其他租户数据，容器不发布对外端口。按租户配置 CPU、内存、PID 限额并禁用额外 capabilities 和提权。
+
+### Compose 启动与接线
+
+运维人员预先创建专用目录和过滤后的租户出口网络，再分别使用 `compose.tenant.yaml`（每账号不同项目名、不同卷和密钥）与 `compose.gateway.yaml`（单独项目名）启动。先运行各自的 `docker compose config -q` 检查变量；不得把默认 Docker 桥接网络当成过滤网络。若采用模板的只读 socket 挂载，清单中的 owner Cookie 文件指向 `/run/zg/<key>/owner.cookie`；运行 UID 必须能够通过该租户私有目录并读取此文件，且不同租户容器不能挂载彼此的目录。生产运行目录不可用本机用户目录替代。网关模板使用 Linux host network，仅绑定回环，方便同机 Nginx 连接；不要把网关监听转发到公网。
+
+先在候选 HTTPS 站点加载 Nginx 路由片段（同回环网络命名空间；不得添加 `proxy_pass` 尾斜线），运行 `nginx -t` 后应用。确认 `/native-dsh/healthz` 返回网关 JSON 而非 SPA HTML。**只在独立租户、真实知光登录与管理只读验收后**，给同一站点的前端构建设置 `VITE_NATIVE_DSH_ENTRY_ENABLED=true`。若需回退，先恢复未启用开关的前端，再移除路由、停止独立网关。深度链接和登录交换路由必须在验收阶段另行启用，不要把当前仅健康检查的部署视为可用。

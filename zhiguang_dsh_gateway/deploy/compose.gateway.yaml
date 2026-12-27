@@ -1,0 +1,49 @@
+# Place on the host with the Zhiguang HTTPS reverse proxy. No DSH workspace mounts.
+services:
+  gateway:
+    image: ${ZG_DSH_IMAGE:?pinned local DSH image required}
+    pull_policy: never
+    init: true
+    restart: unless-stopped
+    user: ${ZG_DSH_UID:?dedicated non-root runtime UID required}:${ZG_DSH_GID:?dedicated runtime GID required}
+    network_mode: host # Gateway binds only 127.0.0.1:18091, as required by the Nginx include.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 256m
+    cpus: 0.5
+    working_dir: /opt/zg-native-dsh
+    entrypoint: [node, src/site-main.mjs]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:18091/native-dsh/healthz',{signal:AbortSignal.timeout(4000)}).then(r=>r.ok?r.json():null).then(x=>{if(x?.service!=='zhiguang-dsh-gateway'||x?.ok!==true)process.exitCode=1}).catch(()=>{process.exitCode=1})"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    environment:
+      ZG_NATIVE_SITE_ORIGIN: ${ZG_NATIVE_SITE_ORIGIN:?exact site HTTPS origin required}
+      ZHIGUANG_AUTH_BASE_URL: ${ZHIGUANG_AUTH_BASE_URL:?trusted auth origin required}
+      ZHIGUANG_DSH_RUNTIME_ROOT: /gateway/state
+      ZG_NATIVE_TENANT_MANIFEST: /gateway/manifest.json
+      ZG_NATIVE_ALLOW_EMPTY: ${ZG_NATIVE_ALLOW_EMPTY:-false}
+    volumes:
+      - type: bind
+        source: ${ZG_DSH_CODE_DIR:?absolute gateway source directory required}
+        target: /opt/zg-native-dsh
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ZG_DSH_GATEWAY_STATE_DIR:?dedicated gateway state directory required}
+        target: /gateway/state
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ZG_DSH_MANIFEST_FILE:?trusted tenant manifest required}
+        target: /gateway/manifest.json
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ZG_DSH_SOCKET_ROOT:?dedicated private sockets tree required}
+        target: /run/zg
+        read_only: true
+        bind: {create_host_path: false}

@@ -37,15 +37,22 @@ export function loadConfig(env = process.env, overrides = {}) {
     allowFixtureAdminOwnerView: overrides.allowFixtureAdminOwnerView === true,
     // Enabled only by a trusted deployment that supplies an audited same-origin entrypoint.
     allowAccessTokenExchange: overrides.allowAccessTokenExchange === true,
+    provisionedSite: overrides.provisionedSite === true,
     mountPath: overrides.mountPath ?? '',
     localSiteOrigin: overrides.localSiteOrigin ?? '',
   }
   if (!Number.isSafeInteger(config.maxInstances) || config.maxInstances < 1 || config.maxInstances > 16) {
     throw new Error('GATEWAY_MAX_INSTANCES must be between 1 and 16')
   }
-  if (!['mock'].includes(config.modelMode)) throw new Error('GATEWAY_MODEL_MODE only supports "mock" in this isolated gateway build')
+  if (config.modelMode !== (config.provisionedSite ? 'external-runtime' : 'mock')) throw new Error('GATEWAY_MODEL_MODE does not match the gateway startup mode')
   if (!['', '/native-dsh'].includes(config.mountPath)) throw new Error('Invalid native DSH mount path')
-  if (config.publicOrigin) throw new Error('This acceptance build cannot use a public origin')
+  if (config.provisionedSite) {
+    const url = new URL(config.publicOrigin)
+    if (url.origin !== config.publicOrigin || url.protocol !== 'https:' || config.mountPath !== '/native-dsh'
+      || config.localSiteOrigin || config.allowFixtureAdminOwnerView || !config.allowAccessTokenExchange) {
+      throw new Error('Provisioned DSH requires an exact HTTPS site origin and isolated tenant routing')
+    }
+  } else if (config.publicOrigin) throw new Error('This acceptance build cannot use a public origin')
   if (config.localSiteOrigin) {
     const url = new URL(config.localSiteOrigin)
     if (url.origin !== config.localSiteOrigin || url.protocol !== 'http:' || url.hostname !== '127.0.0.1') {

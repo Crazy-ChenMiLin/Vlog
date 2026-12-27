@@ -2,46 +2,59 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import http from 'node:http'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { fileURLToPath } from 'node:url'
 import { createHash, randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { DshGateway } from '../src/gateway.mjs'
-import { loadConfig } from '../src/config.mjs'
-import { createPrivateAdminViewIssuer } from '../src/private-admin-view-issuer.mjs'
 
 const keys = ['u41', 'u42']
-const hits = []
+const compose = process.env.ZG_NATIVE_COMPOSE_SMOKE === '1'
+const baseUrl = 'http://127.0.0.1:18091'
 for (const key of keys) {
-  const marker = `/fixtures/${key}/ready`
+  const marker = `/fixtures/${key}/${compose ? 'owner.cookie' : 'ready'}`
   let ready = false
   for (let i = 0; i < 100 && !ready; i++) {
-    try { ready = (await fs.readFile(marker, 'utf8')).trim() === key } catch (error) { if (error.code !== 'ENOENT') throw error }
+    try { if (compose) { await fs.access(marker); ready = true } else ready = (await fs.readFile(marker, 'utf8')).trim() === key } catch (error) { if (error.code !== 'ENOENT') throw error }
     if (!ready) await delay(250)
   }
   assert.equal(ready, true, `fixture container ${key} not ready`)
 }
-const gateway = new DshGateway(loadConfig({}, { port: 0, runtimeRoot: '/tmp/zg-gateway' }), {
-  logger: () => {},
-  authClient: { login: async ({ identifier, password }) => {
-    if (!/^(4[12]|90)@fixture\.test$/u.test(identifier) || password !== 'fixture-only') throw new Error('Invalid fixture identity')
-    const id = identifier.slice(0, 2)
-    return { user: { id, role: id === '90' ? 'ADMIN' : 'USER' }, tokens: { accessToken: id } }
-  }, me: async id => ({ id, role: id === '90' ? 'ADMIN' : 'USER' }) },
-  adminViewIssuer: createPrivateAdminViewIssuer(keys.map(key => [key, `/fixtures/${key}/control.sock`])),
-  instanceManager: {
-    ensure: async account => {
-      assert.ok(keys.includes(account.key))
-      hits.push(account.key)
-      return { key: account.key, socketPath: `/fixtures/${account.key}/dsh.sock`, cookie: 'fixture_gateway=1' }
-    },
-    stopAll: async () => {},
-  },
+const origin = 'https://zhiguang.fixture.test'
+const prefix = '/native-dsh'
+const root = await fs.mkdtemp('/tmp/zg-gateway-')
+const manifest = `${root}/accounts.json`
+await fs.writeFile(manifest, JSON.stringify(keys.map(key => ({
+  key, ownerCookieFile: `/fixtures/${key}/owner.cookie`,
+  socketPath: `/fixtures/${key}/${compose ? 'web.sock' : 'dsh.sock'}`, controlSocket: `/fixtures/${key}/${compose ? 'view.sock' : 'control.sock'}`,
+}))), { mode: 0o600 })
+const auth = http.createServer((req, res) => {
+  const id = req.headers.authorization?.match(/^Bearer fixture-(4[12]|90)$/u)?.[1]
+  if (req.method !== 'GET' || req.url !== '/api/v1/auth/me' || !id) return res.writeHead(401).end()
+  res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ id, role: id === '90' ? 'ADMIN' : 'USER' }))
 })
+auth.listen(0, '127.0.0.1')
+await once(auth, 'listening')
+const gateway = spawn(process.execPath, [fileURLToPath(new URL('../src/site-main.mjs', import.meta.url))], {
+  env: { PATH: process.env.PATH, ZG_NATIVE_SITE_ORIGIN: origin, ZG_NATIVE_TENANT_MANIFEST: manifest,
+    ZHIGUANG_DSH_RUNTIME_ROOT: root, ZHIGUANG_AUTH_BASE_URL: `http://127.0.0.1:${auth.address().port}` },
+  stdio: ['ignore', 'inherit', 'inherit'],
+})
+const exited = once(gateway, 'exit')
+gateway.once('error', error => { console.error(error.message) })
 try {
-  await gateway.start()
-  const request = (route, options) => fetch(gateway.address + route, { signal: AbortSignal.timeout(10_000), redirect: 'manual', ...options })
-  const login = async (id) => {
-    const res = await request('/auth/login', { method: 'POST', body: new URLSearchParams({ identifierType: 'EMAIL', identifier: `${id}@fixture.test`, password: 'fixture-only' }) })
-    assert.equal(res.status, 303)
+  for (let attempt = 0; ; attempt++) {
+    const health = await fetch(`${baseUrl}${prefix}/healthz`, { signal: AbortSignal.timeout(500) }).catch(() => undefined)
+    if (health?.ok && (await health.json()).modelMode === 'external-runtime') break
+    if (attempt >= 40 || gateway.exitCode !== null) throw new Error('Production site launcher did not become ready')
+    await delay(250)
+  }
+  const request = (route, options) => fetch(baseUrl + prefix + route, { signal: AbortSignal.timeout(10_000), redirect: 'manual', ...options })
+  const login = async id => {
+    const res = await request('/auth/exchange', { method: 'POST', headers: { Origin: origin, Accept: 'application/json', Authorization: `Bearer fixture-${id}` } })
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { location: id === 90 ? '/admin' : `/accounts/u${id}/` })
+    assert.match(res.headers.getSetCookie()[0], /; Secure$/u)
     return res.headers.getSetCookie()[0].split(';')[0]
   }
   const get = (key, cookie) => request(`/accounts/${key}/`, { headers: { Cookie: cookie } })
@@ -54,11 +67,10 @@ try {
   }
   assert.equal((await get('u42', a)).status, 403)
   assert.equal((await get('u41', b)).status, 403)
-  assert.deepEqual(hits, keys)
   const upgrade = (key, cookie) => new Promise((resolve, reject) => {
     const challenge = randomBytes(16).toString('base64')
-    const req = http.get(`${gateway.address}/accounts/${key}/api/remote.mux`, { headers: {
-      Cookie: cookie, Origin: gateway.address, Connection: 'Upgrade', Upgrade: 'websocket',
+    const req = http.get(`${baseUrl}${prefix}/accounts/${key}/api/remote.mux`, { headers: {
+      Cookie: cookie, Origin: origin, Connection: 'Upgrade', Upgrade: 'websocket',
       'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': challenge,
     } })
     req.setTimeout(7000, () => req.destroy(new Error('native WebSocket handshake timed out')))
@@ -75,7 +87,6 @@ try {
   assert.equal(await upgrade('u42', b), 101)
   assert.notEqual(await upgrade('u42', a), 101)
   assert.notEqual(await upgrade('u41', b), 101)
-  assert.deepEqual(hits, [...keys, ...keys])
   const admin = await login(90)
   const rpc = async (mount, cookie, method, input) => {
     const response = await request(`${mount}/api/${method}`, { method: 'POST',
@@ -90,9 +101,10 @@ try {
   const sessions = new Map()
   for (const [key, cookie] of [['u41', a], ['u42', b]]) {
     const mount = `/accounts/${key}`
-    const init = await rpc(mount, cookie, 'workspace/create', { request: {
-      path: `/tmp/zg-tenant/accounts/${key}/documents/deepseek-harness/default-workspace`,
-    } })
+    const init = compose ? await rpc(mount, cookie, 'workspace/initializeDefault', {})
+      : await rpc(mount, cookie, 'workspace/create', { request: {
+        path: `/tmp/zg-tenant/accounts/${key}/documents/deepseek-harness/default-workspace`,
+      } })
     assert.equal(init.ok, true, JSON.stringify(init.error))
     const ws = init.value?.workspace
     assert.equal(typeof ws?.workspaceId, 'string')
@@ -129,7 +141,7 @@ try {
     const { sessionId, marker } = sessions.get(key)
     const list = await rpc(mount, admin, 'session/list', { _request: {} })
     assert.equal(list.ok, true, JSON.stringify(list.error))
-    const expectedReply = `账号 ${key} 的隔离模型已收到：${marker}`
+    const expectedReply = compose ? marker : `账号 ${key} 的隔离模型已收到：${marker}`
     let page
     for (let attempt = 0; attempt < 60; attempt++) {
       page = await rpc(mount, admin, 'session/page', { request: { address: { kind: 'session', sessionId } } })
@@ -137,7 +149,7 @@ try {
       if (JSON.stringify(page.value).includes(expectedReply)) break
       await delay(250)
     }
-    assert.ok(JSON.stringify(page.value).includes(expectedReply), 'viewer can replay the persisted assistant reply')
+    assert.ok(JSON.stringify(page.value).includes(expectedReply), 'viewer can replay the persisted session history')
     const other = sessions.get(keys.find(account => account !== key))
     const denied = await rpc(mount, admin, 'session/page', { request: { address: { kind: 'session', sessionId: other.sessionId } } })
     assert.equal(denied.error?.code, 'remote-access/denied')
@@ -151,4 +163,10 @@ try {
   }
   assert.equal((await request('/admin/view/u42/', { headers: { Cookie: a } })).status, 403)
   console.log('Native DSH containers: HTTP, owner WebSocket handshake, separate non-owner admin page with private leases; cross-account requests denied')
-} finally { await gateway.close() }
+} finally {
+  if (gateway.exitCode === null && gateway.signalCode === null) gateway.kill('SIGTERM')
+  await Promise.race([exited, delay(5000, undefined, { ref: false })])
+  if (gateway.exitCode === null && gateway.signalCode === null) gateway.kill('SIGKILL')
+  auth.closeAllConnections()
+  await new Promise(resolve => auth.close(resolve))
+}

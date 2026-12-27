@@ -85,6 +85,9 @@ function listWorkspaceFiles(instance) {
 
 export class DshGateway {
   constructor(config, deps = {}) {
+    if (config.provisionedSite && (!deps.instanceManager?.has || !deps.model || !deps.adminViewIssuer?.issue)) {
+      throw new Error('Provisioned site must inject isolated instances and a non-owner viewer issuer')
+    }
     this.config = config
     this.registry = deps.registry ?? new AccountRegistry({ file: path.join(config.runtimeRoot, 'accounts-index.json') })
     this.sessions = deps.sessionStore ?? new SessionStore({ ttlMs: config.sessionTtlMs })
@@ -166,7 +169,7 @@ export class DshGateway {
   }
 
   #isSecure(req) {
-    if (req.socket.encrypted) return true
+    if (this.config.provisionedSite || req.socket.encrypted) return true
     return String(firstHeader(req.headers['x-forwarded-proto']) ?? '').split(',')[0].trim().toLowerCase() === 'https'
   }
 
@@ -183,6 +186,7 @@ export class DshGateway {
   #sameOrigin(req) {
     const origin = firstHeader(req.headers.origin)
     if (!origin) return true
+    if (this.config.provisionedSite) return origin === this.gatewayOrigin
     let parsed
     try { parsed = new URL(origin) } catch { return false }
     return this.#allowedPublicHosts(req).has(parsed.host.toLowerCase())
@@ -218,14 +222,16 @@ export class DshGateway {
         ok: true,
         service: 'zhiguang-dsh-gateway',
         dshVersion: this.config.expectedDshVersion,
-        dshVersionVerified: true,
-        accountIsolation: 'server-session+per-account-dsh-instance',
+        dshVersionVerified: !this.config.provisionedSite,
+        accountIsolation: this.config.provisionedSite ? 'server-session+preprovisioned-instance-routing' : 'server-session+per-account-dsh-instance',
         modelMode: this.config.modelMode,
+        ...(this.config.provisionedSite ? { provisionedTenants: this.instanceManager.keys().length } : {}),
       })
       return
     }
 
     if (pathname === '/login') {
+      if (this.config.provisionedSite && (method === 'GET' || method === 'HEAD')) return redirect(res, 303, '/my-agent')
       if (method !== 'GET' && method !== 'HEAD') return sendHtml(res, 405, renderError({ status: 405, title: '方法不允许', message: '登录页只接受 GET。' }))
       const session = this.sessions.fromRequest(req)
       if (session) return this.#redirect(res, 303, session.role === 'ADMIN' ? '/admin' : `/accounts/${session.accountKey}/`)
@@ -233,7 +239,7 @@ export class DshGateway {
       return
     }
 
-    if (pathname === '/auth/login' && method === 'POST') {
+    if (pathname === '/auth/login' && method === 'POST' && !this.config.provisionedSite) {
       await this.#handleLogin(req, res)
       return
     }
@@ -337,6 +343,16 @@ export class DshGateway {
     try { user = await this.auth.me(token) } catch (error) {
       const status = error?.status === 401 ? 401 : 503
       return sendJson(res, status, { error: status === 401 ? 'unauthenticated' : 'auth_unavailable' })
+    }
+    if (this.config.provisionedSite) {
+      const id = user?.id
+      if ((typeof id !== 'string' && !Number.isSafeInteger(id)) || !/^[1-9][0-9]{0,18}$/u.test(String(id))) {
+        return sendJson(res, 502, { error: 'invalid_identity' })
+      }
+      if (String(user.role ?? '').toUpperCase() !== 'ADMIN' && !this.instanceManager.has(`u${id}`)) {
+        // Do not persist metadata for real site users who have not been admitted.
+        return sendJson(res, 403, { error: 'account_not_provisioned' })
+      }
     }
     let account
     try { account = this.registry.touch(user) } catch { return sendJson(res, 502, { error: 'invalid_identity' }) }
@@ -498,7 +514,9 @@ export class DshGateway {
     if (adminState === 'forbidden') return sendHtml(res, 403, renderError({ status: 403, title: '仅管理员可访问', message: '当前账号没有管理员权限。' }))
     if (adminState !== 'admin') return sendHtml(res, 503, renderError({ status: 503, title: '管理员校验暂不可用', message: '无法向知光认证服务确认管理员角色，请稍后重试。' }))
     const adminAccount = this.registry.get(session.accountKey)
-    const accounts = this.registry.list()
+    const accounts = this.config.provisionedSite
+      ? this.instanceManager.keys().map(key => this.registry.get(key) ?? { key, userId: key.slice(1), nickname: key, role: '—' })
+      : this.registry.list()
     const html = renderAdmin({
       admin: adminAccount ?? { key: session.accountKey, userId: session.userId, nickname: session.nickname },
       accounts,
@@ -539,7 +557,8 @@ export class DshGateway {
     if (adminState === 'invalid') return { ok: false, status: 401, reason: 'unauthenticated' }
     if (adminState === 'unavailable') return { ok: false, status: 503, reason: 'auth_unavailable' }
     if (adminState !== 'admin' || (!this.adminViewIssuer && !this.config.allowFixtureAdminOwnerView)) return { ok: false, status: 403, reason: 'forbidden' }
-    return { ok: true, session, account: this.registry.get(mount.key), admin: true }
+    if (this.config.provisionedSite && !this.instanceManager.has(mount.key)) return { ok: false, status: 404, reason: 'not_found' }
+    return { ok: true, session, account: this.registry.get(mount.key) ?? (this.config.provisionedSite ? { key: mount.key } : undefined), admin: true }
   }
 
   #deny(req, res, auth, { html = true } = {}) {
@@ -569,14 +588,14 @@ export class DshGateway {
       this.#deny(req, res, auth)
       return undefined
     }
-    const account = this.registry.get(mount.key)
+    const { account } = auth
     if (!account) {
       this.#deny(req, res, { status: 404 })
       return undefined
     }
     let instance
     try {
-      instance = await this.instanceManager.ensure(account)
+      instance = await this.instanceManager.ensure(account, { viewer: mount.kind === 'admin-view' })
     } catch (error) {
       if (error?.code === 'INSTANCE_CAPACITY') {
         sendJson(res, 503, { error: 'instance_capacity' })
@@ -692,14 +711,14 @@ export class DshGateway {
       writeSocketError(socket, auth.status, auth.reason === 'forbidden' ? 'Forbidden' : auth.status === 503 ? 'Service Unavailable' : 'Unauthorized')
       return
     }
-    const account = this.registry.get(mount.key)
+    const { account } = auth
     if (!account) {
       writeSocketError(socket, 404, 'Not Found')
       return
     }
     let instance
     try {
-      instance = await this.instanceManager.ensure(account)
+      instance = await this.instanceManager.ensure(account, { viewer: mount.kind === 'admin-view' })
     } catch (error) {
       if (error?.code === 'INSTANCE_CAPACITY') {
         writeSocketError(socket, 503, 'Service Unavailable')

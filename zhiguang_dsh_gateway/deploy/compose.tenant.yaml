@@ -1,0 +1,55 @@
+# Launch one original DSH instance per unique Compose project. Never reuse the admin instance.
+services:
+  tenant:
+    image: ${ZG_DSH_IMAGE:?pinned local DSH image required}
+    pull_policy: never
+    init: true
+    restart: unless-stopped
+    user: ${ZG_DSH_UID:?dedicated non-root runtime UID required}:${ZG_DSH_GID:?dedicated runtime GID required}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 100
+    mem_limit: 768m
+    cpus: 1.0
+    working_dir: /opt/zg-native-dsh
+    entrypoint: [node, src/tenant-main.mjs]
+    healthcheck:
+      test: [CMD-SHELL, 'test -S /tenant/sockets/web.sock && test -S /tenant/sockets/view.sock && test -s /tenant/sockets/owner.cookie']
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    stop_grace_period: 15s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,mode=1777,size=192m
+    environment:
+      DSH_INSTALL_DIR: ${ZG_DSH_INSTALL_DIR:-/app/node_modules/@deepseek-ai/dsh}
+      ZG_DSH_TENANT_KEY: ${ZG_DSH_TENANT_KEY:?tenant account key required}
+      ZG_DSH_SITE_ORIGIN: ${ZG_DSH_SITE_ORIGIN:?site origin required}
+      ZG_DSH_MODEL_URL: ${ZG_DSH_MODEL_URL:?approved HTTPS model endpoint required}
+      ZG_DSH_MODEL_KEY_FILE: /run/secrets/model-key
+    volumes:
+      - type: bind
+        source: ${ZG_DSH_CODE_DIR:?absolute gateway source directory required}
+        target: /opt/zg-native-dsh
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ZG_DSH_TENANT_STATE_DIR:?dedicated persistent state directory required}
+        target: /tenant/state
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ZG_DSH_TENANT_SOCKET_DIR:?dedicated private runtime directory required}
+        target: /tenant/sockets
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ZG_DSH_TENANT_MODEL_KEY_FILE:?dedicated model key file required}
+        target: /run/secrets/model-key
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [model-egress]
+networks:
+  model-egress:
+    external: true
+    name: ${ZG_DSH_TENANT_EGRESS_NETWORK:?dedicated filtered network for this tenant required}
