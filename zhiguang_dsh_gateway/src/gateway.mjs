@@ -298,10 +298,7 @@ export class DshGateway {
     const maxAgeSeconds = Math.floor(this.config.sessionTtlMs / 1000)
     res.setHeader('Set-Cookie', sessionCookieHeader(session.sid, { secure: this.#isSecure(req), maxAgeSeconds }))
     this.#log('info', `login ok account=${account.key} role=${account.role}`)
-    // Warm the isolated DSH instance in the background. Errors surface on first workspace access.
-    this.instanceManager.ensure(account).catch(error => {
-      this.#log('warn', `account prewarm failed account=${account.key}: ${error instanceof Error ? error.message : String(error)}`)
-    })
+    // A control-plane login alone must not consume a DSH slot; allocate on authorized workspace access.
     redirect(res, 303, account.role === 'ADMIN' ? '/admin' : `/accounts/${account.key}/`)
   }
 

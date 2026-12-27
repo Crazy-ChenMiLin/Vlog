@@ -129,6 +129,10 @@ test('gateway enforces server-side account isolation, admin view and live roles'
   assert.match(aLogin.cookie, /^zg_dsh_sid=/u)
   assert.match(adminLogin.setCookie[0], /HttpOnly/u)
   assert.match(adminLogin.setCookie[0], /SameSite=Lax/u)
+  assert.equal((await get(base, '/admin', { cookie: adminLogin.cookie })).status, 200)
+  for (const key of ['u1001', 'u1002', 'u9001']) assert.equal(gateway.instanceManager.get(key), undefined)
+  assert.equal((await get(base, '/accounts/u1002/', { cookie: aLogin.cookie })).status, 403)
+  assert.equal(gateway.instanceManager.get('u1002'), undefined)
 
   const badLogin = await login(base, alice.identifier, 'wrong-password')
   assert.equal(badLogin.status, 401)
