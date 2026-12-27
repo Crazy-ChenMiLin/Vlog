@@ -464,7 +464,7 @@ export class DshGateway {
     }
     if (adminState === 'invalid') return { ok: false, status: 401, reason: 'unauthenticated' }
     if (adminState === 'unavailable') return { ok: false, status: 503, reason: 'auth_unavailable' }
-    if (adminState !== 'admin') return { ok: false, status: 403, reason: 'forbidden' }
+    if (adminState !== 'admin' || !this.config.allowFixtureAdminOwnerView) return { ok: false, status: 403, reason: 'forbidden' }
     return { ok: true, session, account: this.registry.get(mount.key), admin: true }
   }
 

@@ -56,6 +56,7 @@ const config = loadConfig({}, {
   accountStartupTimeoutMs: 60_000,
   authTimeoutMs: 10_000,
   modelMode: 'mock',
+  allowFixtureAdminOwnerView: true,
 })
 
 const gateway = new DshGateway(config, { logger: (level, message) => console.log(`[${level}] ${message}`) })

@@ -33,6 +33,8 @@ export function loadConfig(env = process.env, overrides = {}) {
     maxInstances: overrides.maxInstances ?? positiveInt(env.GATEWAY_MAX_INSTANCES, 3, 'GATEWAY_MAX_INSTANCES'),
     authTimeoutMs: overrides.authTimeoutMs ?? positiveInt(env.GATEWAY_AUTH_TIMEOUT_MS, 10_000, 'GATEWAY_AUTH_TIMEOUT_MS'),
     modelMode: overrides.modelMode ?? env.GATEWAY_MODEL_MODE ?? 'mock',
+    // Only the isolated fixture launcher may opt in; never via an environment variable.
+    allowFixtureAdminOwnerView: overrides.allowFixtureAdminOwnerView === true,
   }
   if (!Number.isSafeInteger(config.maxInstances) || config.maxInstances < 1 || config.maxInstances > 16) {
     throw new Error('GATEWAY_MAX_INSTANCES must be between 1 and 16')

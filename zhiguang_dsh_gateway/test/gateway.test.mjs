@@ -101,6 +101,7 @@ test('gateway enforces server-side account isolation, admin view and live roles'
     accountStartupTimeoutMs: 10_000,
     authTimeoutMs: 3000,
     modelMode: 'mock',
+    allowFixtureAdminOwnerView: true,
   })
   const gateway = new DshGateway(config, { logger: () => {} })
   await gateway.start()
@@ -315,6 +316,14 @@ test('gateway enforces server-side account isolation, admin view and live roles'
   assert.equal(full.status, 503)
   assert.deepEqual(await full.json(), { error: 'instance_capacity' })
   assert.equal(gateway.instanceManager.get('u1004'), undefined)
+  assert.equal((await get(base, '/accounts/u1001/echo', { cookie: aLogin.cookie })).status, 200)
+
+  // The normal entrypoint never grants cross-account access with an owner credential.
+  gateway.config.allowFixtureAdminOwnerView = loadConfig({}).allowFixtureAdminOwnerView
+  const lockedAdmin = await login(base, admin.identifier, admin.password)
+  assert.equal((await get(base, '/admin', { cookie: lockedAdmin.cookie })).status, 200)
+  assert.equal((await get(base, '/admin/view/u1001/', { cookie: lockedAdmin.cookie })).status, 403)
+  assert.notEqual((await openWebSocket(base, '/admin/view/u1001/api/remote.mux', { cookie: lockedAdmin.cookie })).status, 101)
   assert.equal((await get(base, '/accounts/u1001/echo', { cookie: aLogin.cookie })).status, 200)
 
   // Distinct per-account DSH homes, workspaces, keys, and model registrations.
