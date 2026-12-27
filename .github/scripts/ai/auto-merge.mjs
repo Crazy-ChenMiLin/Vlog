@@ -155,6 +155,7 @@ const main = async () => {
     return !names.includes("ai-stop")
       && !names.includes("do-not-merge")
       && !pr.draft
+      && !pr.head?.ref?.startsWith("ai/contract-regression/")
       && pr.head?.repo?.full_name === repo;
   });
   console.log(`scanning ${candidates.length} open PR(s)`);

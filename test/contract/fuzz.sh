@@ -23,16 +23,15 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SPEC="$ROOT/zhiguang_be/docs/API interface/openapi.json"
-OUT="$ROOT/.tmp/api-fuzz"
+OUT="${FUZZ_OUTPUT_DIR:-$ROOT/.tmp/api-fuzz}"
 
 BASE_URL="${FUZZ_BASE_URL:-http://127.0.0.1:18080}"
 MAX_TIME="${FUZZ_MAX_TIME:-120}"
 MODE="${FUZZ_MODE:-positive}"
 
 # 白名单：公开、GET、无副作用的接口（正则匹配 path）
-# ⚠ 正则不要以 `/` 开头：Git Bash（Windows）会把 `^/api/...` 当本地绝对路径改写掉。
-# 下面再用 --exclude-method 兜一层，保证不会打到任何非 GET 接口。
-DEFAULT_PATHS='api/v1/(comments|search|search/suggest|botposts/feed|botposts/channels|knowposts/feed)$'
+# 过滤契约文件本身。Schemathesis 的多个 include 条件是 OR，不适合做安全边界。
+DEFAULT_PATHS='^/api/v1/(comments|search|search/suggest|botposts/feed|botposts/channels|knowposts/feed)$'
 PATHS="${FUZZ_PATHS:-$DEFAULT_PATHS}"
 CHECKS="${FUZZ_CHECKS:-not_a_server_error}"
 
@@ -88,9 +87,20 @@ echo "════ 契约模糊测试：Schemathesis（mode=$MODE，上限 ${MAX
 echo "   base : $BASE_URL"
 echo "   paths: $PATHS"
 
-run_st run "$SPEC" --url "$BASE_URL" \
-  --include-path-regex "$PATHS" \
-  --exclude-method POST --exclude-method PATCH --exclude-method DELETE \
+extra_reports=()
+if [ -n "${FUZZ_PRIVATE_HAR:-}" ]; then
+  extra_reports+=(--report-har-path "$FUZZ_PRIVATE_HAR")
+fi
+
+filtered_spec=$(mktemp "$OUT/readonly.XXXXXX.json") || exit 2
+trap 'rm -f -- "$filtered_spec"' EXIT
+if ! "$PY" "$ROOT/test/contract/fuzz_followup.py" restrict-spec "$SPEC" "$filtered_spec" "$PATHS"; then
+  echo '✗ 无法生成受限的只读契约。'
+  exit 2
+fi
+
+run_st run "$filtered_spec" --url "$BASE_URL" \
+  --max-redirects 0 \
   --mode "$MODE" \
   --checks "$CHECKS" \
   --phases coverage,fuzzing \
@@ -99,7 +109,7 @@ run_st run "$SPEC" --url "$BASE_URL" \
   --request-timeout 10 \
   --max-failures 20 \
   --report-junit-path "$OUT/junit.xml" \
-  --report-html-path "$OUT/html" 2>&1 | tee "$OUT/run.log"
+  --report-html-path "$OUT/html" "${extra_reports[@]}" 2>&1 | tee "$OUT/run.log"
 status="${PIPESTATUS[0]}"
 
 # 白名单正则写错时，Schemathesis 也返回非 0，但这不是「发现 bug」，要区分开

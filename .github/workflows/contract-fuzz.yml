@@ -8,14 +8,19 @@ on:
 
 concurrency:
   group: contract-fuzz
-  cancel-in-progress: true
+  # Let the publisher finish branch/PR creation before another run can claim the finding.
+  cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
   api-fuzz:
     name: Contract / API · 契约模糊测试（Schemathesis）
     runs-on: self-hosted
     timeout-minutes: 20
-    continue-on-error: true
+    outputs:
+      finding: ${{ steps.confirm.outputs.finding }}
 
     steps:
       - name: Pick git mirror
@@ -71,16 +76,164 @@ jobs:
         run: python -m pip install --quiet "schemathesis==4.35.3"
 
       - name: Run contract fuzz (read-only endpoints only)
+        id: fuzz
+        continue-on-error: true
         env:
           FUZZ_BASE_URL: ${{ vars.BENCHMARK_BASE_URL || 'http://127.0.0.1:18080' }}
           FUZZ_MAX_TIME: "600"
-        run: bash test/contract/fuzz.sh --strict
+          FUZZ_OUTPUT_DIR: ${{ runner.temp }}/contract-fuzz-report-${{ github.run_id }}-${{ github.run_attempt }}
+          FUZZ_PRIVATE_HAR: ${{ runner.temp }}/contract-fuzz-${{ github.run_id }}-${{ github.run_attempt }}.har
+        run: |
+          umask 077
+          bash test/contract/fuzz.sh --strict
+
+      - name: Confirm an application failure with independent requests
+        id: confirm
+        if: steps.fuzz.outcome == 'failure'
+        env:
+          FUZZ_BASE_URL: ${{ vars.BENCHMARK_BASE_URL || 'http://127.0.0.1:18080' }}
+          FUZZ_PRIVATE_HAR: ${{ runner.temp }}/contract-fuzz-${{ github.run_id }}-${{ github.run_attempt }}.har
+        run: |
+          umask 077
+          evidence=$(mktemp)
+          trap 'rm -f "$evidence"' EXIT
+          python test/contract/fuzz_followup.py "$FUZZ_PRIVATE_HAR" \
+            'zhiguang_be/docs/API interface/openapi.json' "$evidence"
+          if [ -s "$evidence" ]; then
+            printf 'finding=%s\n' "$(cat "$evidence")" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Remove transient HTTP capture
+        if: always()
+        env:
+          FUZZ_PRIVATE_HAR: ${{ runner.temp }}/contract-fuzz-${{ github.run_id }}-${{ github.run_attempt }}.har
+        run: rm -f -- "$FUZZ_PRIVATE_HAR"
 
       - name: Upload fuzz report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: api-fuzz-report
-          path: .tmp/api-fuzz
+          path: ${{ runner.temp }}/contract-fuzz-report-${{ github.run_id }}-${{ github.run_attempt }}
           retention-days: 14
           if-no-files-found: ignore
+
+      - name: Remove the run-specific report after upload
+        if: always()
+        env:
+          REPORT_DIR: ${{ runner.temp }}/contract-fuzz-report-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          [[ "$REPORT_DIR" == "$RUNNER_TEMP"/contract-fuzz-report-* ]]
+          rm -rf -- "$REPORT_DIR"
+
+      - name: Preserve visible failure for the independent patrol
+        if: steps.fuzz.outcome == 'failure' && steps.confirm.outputs.finding == ''
+        run: |
+          echo '::warning::模糊测试未通过，但未确认到可自动跟踪的应用故障。查看报告；不创建代码 PR。'
+          exit 1
+
+  regression-proposal:
+    needs: api-fuzz
+    if: github.ref == 'refs/heads/main' && needs.api-fuzz.outputs.finding != ''
+    runs-on: self-hosted
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          clean: false
+          persist-credentials: false
+      - name: Reuse cached Node on the private runner
+        run: |
+          NODE_BIN=$(find "$RUNNER_WORKSPACE/../_tool/node" -maxdepth 3 -type d -path '*/x64/bin' 2>/dev/null | head -1)
+          if [ -z "$NODE_BIN" ] && command -v node >/dev/null 2>&1; then
+            NODE_BIN=$(dirname "$(command -v node)")
+          fi
+          test -n "$NODE_BIN"
+          echo "$NODE_BIN" >> "$GITHUB_PATH"
+      - name: Produce a bounded test and fix proposal (do not execute it)
+        id: propose
+        env:
+          FINDING: ${{ needs.api-fuzz.outputs.finding }}
+          GITHUB_TOKEN: ${{ github.token }}
+          NACOS_SERVER_ADDR: ${{ vars.NACOS_SERVER_ADDR || '100.83.242.114:8848' }}
+          NACOS_USERNAME: ${{ secrets.NACOS_USERNAME }}
+          NACOS_PASSWORD: ${{ secrets.NACOS_PASSWORD }}
+          NACOS_NAMESPACE: zhiguang-prod
+          NACOS_GROUP: ZHIGUANG_GROUP
+          NACOS_DATA_ID: zhiguang-ai-review.json
+        run: |
+          umask 077
+          dir=$(mktemp -d "$RUNNER_TEMP/contract-regression.XXXXXX")
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          printf '%s' "$FINDING" > "$dir/finding.json"
+          node .github/scripts/ai/fuzz-regression.mjs propose "$dir/finding.json" "$dir/stage.json"
+          state=$(node -p 'require(process.argv[1]).state' "$dir/stage.json")
+          [[ "$state" == candidate || "$state" == issue || "$state" == existing ]]
+          printf 'state=%s\n' "$state" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.propose.outputs.state != 'existing'
+        with:
+          name: contract-regression-proposal-${{ github.run_attempt }}
+          path: ${{ steps.propose.outputs.dir }}/stage.json
+          retention-days: 3
+          if-no-files-found: error
+      - name: Remove private proposal files
+        if: always() && steps.propose.outputs.dir != ''
+        env:
+          PROPOSAL_DIR: ${{ steps.propose.outputs.dir }}
+        run: rm -f -- "$PROPOSAL_DIR/finding.json" "$PROPOSAL_DIR/stage.json" && rmdir -- "$PROPOSAL_DIR"
+    outputs:
+      state: ${{ steps.propose.outputs.state }}
+
+  regression-verify:
+    needs: regression-proposal
+    if: needs.regression-proposal.outputs.state == 'candidate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 38
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: contract-regression-proposal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/contract-proposal
+      - name: Validate candidate paths and verify red, green and backend suite
+        run: |
+          node .github/scripts/ai/fuzz-regression.mjs plan "$RUNNER_TEMP/contract-proposal/stage.json" "$RUNNER_TEMP/plan.json"
+          python3 test/contract/verify_fuzz_regression.py "$RUNNER_TEMP/plan.json"
+
+  regression-publish:
+    needs: [regression-proposal, regression-verify]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && needs.regression-proposal.result == 'success' &&
+      (needs.regression-proposal.outputs.state == 'candidate' || needs.regression-proposal.outputs.state == 'issue')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: contract-regression-proposal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/contract-proposal
+      - name: Publish verified draft PR or one investigation issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PUSH_TOKEN: ${{ secrets.AUTO_DEV_TOKEN }}
+          VERIFICATION: ${{ needs.regression-verify.result }}
+        run: node .github/scripts/ai/fuzz-regression.mjs publish "$RUNNER_TEMP/contract-proposal/stage.json" "$VERIFICATION"

@@ -39,11 +39,18 @@ jobs:
           done
           echo "所有镜像都不可用，尝试直连"
 
-      - name: Checkout PR head
+      - name: Checkout trusted base commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 2
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 1
+
+      - name: Fetch PR head for diff only
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$HEAD_SHA"
 
       - name: Set up Node
         # 自托管 runner 已缓存 Node 20；直接用本地缓存，避免 codeload 下载超时
