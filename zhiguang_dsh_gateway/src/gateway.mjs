@@ -504,6 +504,10 @@ export class DshGateway {
     try {
       instance = await this.instanceManager.ensure(account)
     } catch (error) {
+      if (error?.code === 'INSTANCE_CAPACITY') {
+        sendJson(res, 503, { error: 'instance_capacity' })
+        return undefined
+      }
       this.#log('error', `instance unavailable account=${account.key}: ${error instanceof Error ? error.message : String(error)}`)
       sendHtml(res, 502, renderError({ status: 502, title: '工作区暂时不可用', message: '该账号的隔离 DSH 实例未能启动，请查看服务端日志。' }))
       return undefined
@@ -603,6 +607,10 @@ export class DshGateway {
     try {
       instance = await this.instanceManager.ensure(account)
     } catch (error) {
+      if (error?.code === 'INSTANCE_CAPACITY') {
+        writeSocketError(socket, 503, 'Service Unavailable')
+        return
+      }
       this.#log('warn', `upgrade instance unavailable account=${account.key}: ${error instanceof Error ? error.message : String(error)}`)
       writeSocketError(socket, 502, 'Bad Gateway')
       return

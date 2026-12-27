@@ -30,8 +30,12 @@ export function loadConfig(env = process.env, overrides = {}) {
     sessionTtlMs: overrides.sessionTtlMs ?? positiveInt(env.GATEWAY_SESSION_TTL_MS, 8 * 60 * 60 * 1000, 'GATEWAY_SESSION_TTL_MS'),
     adminRecheckMs: overrides.adminRecheckMs ?? positiveInt(env.GATEWAY_ADMIN_RECHECK_MS, 60_000, 'GATEWAY_ADMIN_RECHECK_MS'),
     accountStartupTimeoutMs: overrides.accountStartupTimeoutMs ?? positiveInt(env.GATEWAY_ACCOUNT_START_TIMEOUT_MS, 30_000, 'GATEWAY_ACCOUNT_START_TIMEOUT_MS'),
+    maxInstances: overrides.maxInstances ?? positiveInt(env.GATEWAY_MAX_INSTANCES, 3, 'GATEWAY_MAX_INSTANCES'),
     authTimeoutMs: overrides.authTimeoutMs ?? positiveInt(env.GATEWAY_AUTH_TIMEOUT_MS, 10_000, 'GATEWAY_AUTH_TIMEOUT_MS'),
     modelMode: overrides.modelMode ?? env.GATEWAY_MODEL_MODE ?? 'mock',
+  }
+  if (!Number.isSafeInteger(config.maxInstances) || config.maxInstances < 1 || config.maxInstances > 16) {
+    throw new Error('GATEWAY_MAX_INSTANCES must be between 1 and 16')
   }
   if (!['mock'].includes(config.modelMode)) throw new Error('GATEWAY_MODEL_MODE only supports "mock" in this isolated gateway build')
   if (config.publicOrigin) throw new Error('This acceptance build cannot use a public origin')

@@ -82,6 +82,8 @@ function openWebSocket(base, reqPath, { cookie, origin, keepOpen = false } = {})
 test('gateway enforces server-side account isolation, admin view and live roles', async t => {
   const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'zg-gateway-'))
   const accounts = makeTestAccounts()
+  const extra = { identifierType: 'EMAIL', identifier: 'extra@example.test', password: 'fixture-only', user: { id: 1004, role: 'USER', nickname: 'Extra' } }
+  accounts.push(extra)
   const sim = createZhiguangAuthSimulator({ accounts })
   await sim.start()
   const config = loadConfig({}, {
@@ -305,6 +307,15 @@ test('gateway enforces server-side account isolation, admin view and live roles'
     const deadline = setTimeout(() => reject(new Error('Gateway left an upgraded socket open after logout')), 1000)
     live.closed.then(() => { clearTimeout(deadline); resolve() })
   })
+
+  // A fourth identity cannot start another process; existing workspaces still work.
+  const extraLogin = await login(base, extra.identifier, extra.password)
+  assert.equal(extraLogin.location, '/accounts/u1004/')
+  const full = await get(base, '/accounts/u1004/', { cookie: extraLogin.cookie })
+  assert.equal(full.status, 503)
+  assert.deepEqual(await full.json(), { error: 'instance_capacity' })
+  assert.equal(gateway.instanceManager.get('u1004'), undefined)
+  assert.equal((await get(base, '/accounts/u1001/echo', { cookie: aLogin.cookie })).status, 200)
 
   // Distinct per-account DSH homes, workspaces, keys, and model registrations.
   const instanceA = gateway.instanceManager.get('u1001')

@@ -51,6 +51,7 @@
 | `GATEWAY_SESSION_TTL_MS` | 8 小时 | 网关会话有效期 |
 | `GATEWAY_ADMIN_RECHECK_MS` | 60000 | 管理员角色向 `/me` 复验的最大缓存时间（0 表示每次复验） |
 | `GATEWAY_MODEL_MODE` | `mock` | 当前构建仅支持验收 mock 模型 |
+| `GATEWAY_MAX_INSTANCES` | 3 | 封闭验收的实例配额（1–16，含保留的实例记录）；达到上限后新账号启用返回 503，既有实例继续工作。原型无自动回收，不适于公共流量。 |
 
 `main.mjs` 不包含验收测试账号；启动 `start-acceptance.mjs` 会写入 `acceptance.json`（0600），其中含一次性测试账号密码，禁止提交到仓库或用于真实账号。
 

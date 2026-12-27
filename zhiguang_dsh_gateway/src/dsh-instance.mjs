@@ -294,6 +294,11 @@ export class DshInstanceManager {
   async ensure(account) {
     let instance = this.#instances.get(account.key)
     if (!instance) {
+      if (this.#instances.size >= this.config.maxInstances) {
+        const error = new Error('No DSH capacity available')
+        error.code = 'INSTANCE_CAPACITY'
+        throw error
+      }
       instance = new DshInstance({
         config: this.config,
         account,
