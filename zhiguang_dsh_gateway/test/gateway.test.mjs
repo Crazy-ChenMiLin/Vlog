@@ -1,0 +1,250 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createHash, randomBytes } from 'node:crypto'
+import http from 'node:http'
+import fsp from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { loadConfig } from '../src/config.mjs'
+import { DshGateway } from '../src/gateway.mjs'
+import { createZhiguangAuthSimulator, makeTestAccounts } from './fixtures/mock-zhiguang-auth.mjs'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const FAKE_DSH = path.join(HERE, 'fixtures', 'fake-dsh.mjs')
+const GUARD = path.join(HERE, '..', 'dsh', 'account-guard.mjs')
+
+async function login(base, identifier, password) {
+  const response = await fetch(`${base}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ identifierType: 'EMAIL', identifier, password }),
+    redirect: 'manual',
+  })
+  const cookies = response.headers.getSetCookie()
+  return {
+    status: response.status,
+    location: response.headers.get('location'),
+    cookie: cookies.map(value => value.split(';')[0]).join('; '),
+    setCookie: cookies,
+  }
+}
+
+async function get(base, pathname, { cookie, headers = {}, redirect = 'manual' } = {}) {
+  return fetch(`${base}${pathname}`, {
+    headers: { ...(cookie ? { Cookie: cookie } : {}), ...headers },
+    redirect,
+  })
+}
+
+function openWebSocket(base, reqPath, { cookie, origin } = {}) {
+  return new Promise((resolve, reject) => {
+    const url = new URL(reqPath, base)
+    const key = randomBytes(16).toString('base64')
+    const request = http.request({
+      host: url.hostname,
+      port: url.port,
+      path: `${url.pathname}${url.search}`,
+      headers: {
+        Connection: 'Upgrade',
+        Upgrade: 'websocket',
+        'Sec-WebSocket-Version': '13',
+        'Sec-WebSocket-Key': key,
+        Origin: origin ?? base,
+        ...(cookie ? { Cookie: cookie } : {}),
+      },
+    })
+    request.on('upgrade', (response, socket, head) => {
+      const chunks = [head]
+      socket.on('data', chunk => chunks.push(chunk))
+      socket.on('error', () => {})
+      setTimeout(() => {
+        socket.destroy()
+        resolve({ status: response.statusCode, headers: response.headers, data: Buffer.concat(chunks).toString('utf8') })
+      }, 250)
+    })
+    request.on('response', response => {
+      response.resume()
+      resolve({ status: response.statusCode, headers: response.headers, data: '' })
+    })
+    request.on('error', error => {
+      if (error.code === 'ECONNRESET' || /socket hang up/iu.test(error.message)) resolve({ status: 0, error: error.code ?? error.message, data: '' })
+      else reject(error)
+    })
+    request.end()
+  })
+}
+
+test('gateway enforces server-side account isolation, admin view and live roles', async t => {
+  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'zg-gateway-'))
+  const accounts = makeTestAccounts()
+  const sim = createZhiguangAuthSimulator({ accounts })
+  await sim.start()
+  const config = loadConfig({}, {
+    host: '127.0.0.1',
+    port: 0,
+    publicOrigin: '',
+    authBaseUrl: sim.url,
+    runtimeRoot: tmp,
+    dshNode: process.execPath,
+    dshCli: FAKE_DSH,
+    expectedDshVersion: '0.3.0-rc.5',
+    guardPluginPath: GUARD,
+    sessionTtlMs: 60_000,
+    adminRecheckMs: 0,
+    accountStartupTimeoutMs: 10_000,
+    authTimeoutMs: 3000,
+    modelMode: 'mock',
+  })
+  const gateway = new DshGateway(config, { logger: () => {} })
+  await gateway.start()
+  t.after(async () => {
+    await gateway.close()
+    await sim.close()
+    await fsp.rm(tmp, { recursive: true, force: true })
+  })
+  const base = gateway.address
+  const [alice, bob, admin] = accounts
+
+  const health = await get(base, '/healthz')
+  assert.equal(health.status, 200)
+  const healthBody = await health.json()
+  assert.equal(healthBody.dshVersion, '0.3.0-rc.5')
+  assert.equal(healthBody.dshVersionVerified, true)
+
+  const aLogin = await login(base, alice.identifier, alice.password)
+  const bLogin = await login(base, bob.identifier, bob.password)
+  const adminLogin = await login(base, admin.identifier, admin.password)
+  assert.equal(aLogin.status, 303)
+  assert.equal(aLogin.location, '/accounts/u1001/')
+  assert.equal(bLogin.location, '/accounts/u1002/')
+  assert.equal(adminLogin.location, '/admin')
+  assert.match(aLogin.cookie, /^zg_dsh_sid=/u)
+  assert.match(adminLogin.setCookie[0], /HttpOnly/u)
+  assert.match(adminLogin.setCookie[0], /SameSite=Lax/u)
+
+  const badLogin = await login(base, alice.identifier, 'wrong-password')
+  assert.equal(badLogin.status, 401)
+  assert.equal(badLogin.setCookie.length, 0)
+
+  const aIndex = await get(base, '/accounts/u1001/', { cookie: aLogin.cookie })
+  assert.equal(aIndex.status, 200)
+  const aHtml = await aIndex.text()
+  assert.match(aHtml, /DeepSeek Harness/u)
+  assert.match(aHtml, /u1001\/dsh-home/u)
+  assert.equal(aIndex.headers.getSetCookie().length, 0)
+
+  const aEchoRes = await get(base, '/accounts/u1001/echo', { cookie: aLogin.cookie })
+  assert.equal(aEchoRes.status, 200)
+  assert.equal(aEchoRes.headers.getSetCookie().length, 0, 'upstream DSH cookies must not reach the browser')
+  const aEcho = await aEchoRes.json()
+  const bEcho = await (await get(base, '/accounts/u1002/echo', { cookie: bLogin.cookie })).json()
+  assert.match(aEcho.dshHome, /accounts\/u1001\/dsh-home$/u)
+  assert.match(bEcho.dshHome, /accounts\/u1002\/dsh-home$/u)
+  assert.notEqual(aEcho.dshHome, bEcho.dshHome)
+  assert.match(aEcho.workspace, /accounts\/u1001\/documents\/deepseek-harness\/default-workspace$/u)
+  assert.match(bEcho.workspace, /accounts\/u1002\/documents\/deepseek-harness\/default-workspace$/u)
+  assert.notEqual(aEcho.workspace, bEcho.workspace)
+  assert.notEqual(aEcho.keyFingerprint, bEcho.keyFingerprint)
+  assert.equal(aEcho.cookieSeen, true)
+  assert.equal(aEcho.host, `127.0.0.1:${gateway.instanceManager.get('u1001').port}`)
+  assert.equal(aEcho.origin, `http://${aEcho.host}`)
+
+  // Cross-account boundaries.
+  assert.equal((await get(base, '/accounts/u1002/echo', { cookie: aLogin.cookie })).status, 403)
+  assert.equal((await get(base, '/accounts/u1001/echo', { cookie: bLogin.cookie })).status, 403)
+  assert.equal((await get(base, '/accounts/u1002/', { cookie: aLogin.cookie })).status, 403)
+  assert.equal((await get(base, '/admin', { cookie: aLogin.cookie })).status, 403)
+  assert.equal((await get(base, '/admin/view/u1002/', { cookie: aLogin.cookie })).status, 403)
+  assert.equal((await get(base, '/api/remote.mux', { cookie: aLogin.cookie })).status, 404)
+  assert.equal((await get(base, '/accounts/u1001', { cookie: aLogin.cookie })).status, 308)
+  assert.equal((await get(base, '/accounts/u1001', { cookie: aLogin.cookie })).headers.get('location'), '/accounts/u1001/')
+
+  // Unauthenticated and forged client-side identity inputs.
+  assert.equal((await get(base, '/accounts/u1001/echo')).status, 401)
+  const noAuthIndex = await get(base, '/accounts/u1001/', { headers: { Accept: 'text/html' } })
+  assert.equal(noAuthIndex.status, 303)
+  assert.equal(noAuthIndex.headers.get('location'), '/login')
+  assert.equal((await get(base, '/accounts/u1001/echo', { cookie: 'zg_dsh_sid=forged' })).status, 401)
+  const forged = await get(base, '/accounts/u1001/echo?accountId=u1002', {
+    cookie: aLogin.cookie,
+    headers: {
+      'X-User-Id': '1002',
+      'X-Account-Id': 'u1002',
+      'X-Forwarded-User': 'admin',
+      'X-Forwarded-Host': 'evil.example',
+    },
+  })
+  assert.equal(forged.status, 200)
+  assert.equal((await forged.json()).dshHome, aEcho.dshHome)
+  const crossOrigin = await fetch(`${base}/accounts/u1001/echo`, {
+    method: 'POST',
+    headers: { Cookie: aLogin.cookie, Origin: 'https://evil.example' },
+  })
+  assert.equal(crossOrigin.status, 403)
+
+  // Admin is authorized by its server-side role and can view every account.
+  const adminPage = await get(base, '/admin', { cookie: adminLogin.cookie })
+  assert.equal(adminPage.status, 200)
+  const adminHtml = await adminPage.text()
+  assert.match(adminHtml, /验收用户A/u)
+  assert.match(adminHtml, /验收用户B/u)
+  assert.match(adminHtml, /验收管理员/u)
+  const adminViewA = await get(base, '/admin/view/u1001/echo', { cookie: adminLogin.cookie })
+  assert.equal(adminViewA.status, 200)
+  assert.match((await adminViewA.json()).dshHome, /accounts\/u1001\/dsh-home$/u)
+  const adminViewB = await get(base, '/admin/view/u1002/echo', { cookie: adminLogin.cookie })
+  assert.equal(adminViewB.status, 200)
+  assert.match((await adminViewB.json()).dshHome, /accounts\/u1002\/dsh-home$/u)
+  assert.equal((await get(base, '/admin/view/u1001', { cookie: adminLogin.cookie })).status, 308)
+  assert.equal((await get(base, '/accounts/u9001/echo', { cookie: adminLogin.cookie })).status, 200)
+
+  // WebSocket upgrade uses the injected DSH cookie and same server-side authorization.
+  const wsA = await openWebSocket(base, '/accounts/u1001/api/remote.mux', { cookie: aLogin.cookie })
+  assert.equal(wsA.status, 101)
+  assert.match(wsA.data, /accounts\/u1001\/dsh-home/u)
+  const wsCross = await openWebSocket(base, '/accounts/u1002/api/remote.mux', { cookie: aLogin.cookie })
+  assert.notEqual(wsCross.status, 101)
+  const wsAdmin = await openWebSocket(base, '/admin/view/u1002/api/remote.mux', { cookie: adminLogin.cookie })
+  assert.equal(wsAdmin.status, 101)
+  assert.match(wsAdmin.data, /accounts\/u1002\/dsh-home/u)
+
+  // Live role revalidation: a demoted admin loses the admin entry even with a still-valid cookie.
+  sim.setRole(admin.user.id, 'USER')
+  assert.equal((await get(base, '/admin', { cookie: adminLogin.cookie })).status, 403)
+  sim.setRole(admin.user.id, 'ADMIN')
+  const reloginAdmin = await login(base, admin.identifier, admin.password)
+  assert.equal(reloginAdmin.location, '/admin')
+  assert.equal((await get(base, '/admin', { cookie: reloginAdmin.cookie })).status, 200)
+
+  // Logout is CSRF-protected and invalidates the gateway session.
+  const adminFresh = await login(base, admin.identifier, admin.password)
+  const page = await (await get(base, '/admin', { cookie: adminFresh.cookie })).text()
+  const csrf = page.match(/name="csrf" value="([^"]+)"/u)?.[1]
+  assert.ok(csrf)
+  const noCsrf = await fetch(`${base}/auth/logout`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: adminFresh.cookie },
+    body: new URLSearchParams({ csrf: 'wrong' }),
+    redirect: 'manual',
+  })
+  assert.equal(noCsrf.status, 403)
+  const logout = await fetch(`${base}/auth/logout`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: adminFresh.cookie },
+    body: new URLSearchParams({ csrf }),
+    redirect: 'manual',
+  })
+  assert.equal(logout.status, 303)
+  assert.match(logout.headers.getSetCookie()[0], /Max-Age=0/u)
+  assert.equal((await get(base, '/admin', { cookie: adminFresh.cookie })).status, 303)
+
+  // Distinct per-account DSH homes, workspaces, keys, and model registrations.
+  const instanceA = gateway.instanceManager.get('u1001')
+  const instanceB = gateway.instanceManager.get('u1002')
+  assert.notEqual(instanceA.apiKey, instanceB.apiKey)
+  assert.notEqual(instanceA.port, instanceB.port)
+  assert.equal(instanceA.key, 'u1001')
+  assert.equal(instanceB.key, 'u1002')
+  assert.equal(gateway.model.statsFor('u1001').authFailures, 0)
+})

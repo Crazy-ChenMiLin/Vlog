@@ -1,0 +1,638 @@
+import http from 'node:http'
+import fs from 'node:fs'
+import path from 'node:path'
+import { AccountRegistry, normalizeRole } from './accounts.mjs'
+import { AuthUpstreamError, ZhiguangAuthClient } from './auth-client.mjs'
+import { DshInstanceManager } from './dsh-instance.mjs'
+import { renderAdmin, renderError, renderLogin } from './html.mjs'
+import { MockModelServer } from './mock-model.mjs'
+import { SessionStore, clearSessionCookieHeader, sessionCookieHeader } from './session-store.mjs'
+
+const HOP_BY_HOP = new Set([
+  'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
+  'te', 'trailer', 'transfer-encoding', 'upgrade',
+])
+
+function firstHeader(value) {
+  return Array.isArray(value) ? value[0] : value
+}
+
+function sendJson(res, status, value, extraHeaders = {}) {
+  const body = JSON.stringify(value)
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
+    'Cache-Control': 'no-store',
+    ...extraHeaders,
+  })
+  res.end(body)
+}
+
+function sendHtml(res, status, html, extraHeaders = {}) {
+  res.writeHead(status, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Length': Buffer.byteLength(html),
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    // Keep a real same-origin Origin header on form POSTs; no-referrer would turn it into "null".
+    'Referrer-Policy': 'same-origin',
+    ...extraHeaders,
+  })
+  res.end(html)
+}
+
+function redirect(res, status, location, extraHeaders = {}) {
+  res.writeHead(status, { Location: location, 'Cache-Control': 'no-store', ...extraHeaders })
+  res.end()
+}
+
+async function readBody(req, limit = 16 * 1024) {
+  const chunks = []
+  let total = 0
+  for await (const chunk of req) {
+    total += chunk.length
+    if (total > limit) {
+      const error = new Error('request body too large')
+      error.code = 'BODY_TOO_LARGE'
+      throw error
+    }
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks)
+}
+
+function parseMount(pathname) {
+  let match = pathname.match(/^\/accounts\/([A-Za-z0-9_-]+)(\/.*)?$/u)
+  if (match) return { kind: 'account', key: match[1], rest: match[2] ?? '' }
+  match = pathname.match(/^\/admin\/view\/([A-Za-z0-9_-]+)(\/.*)?$/u)
+  if (match) return { kind: 'admin-view', key: match[1], rest: match[2] ?? '' }
+  return null
+}
+
+function listWorkspaceFiles(instance) {
+  if (!instance) return []
+  try {
+    return fs.readdirSync(instance.workspace, { withFileTypes: true })
+      .filter(entry => entry.isFile())
+      .map(entry => entry.name)
+      .sort()
+      .slice(0, 20)
+  } catch {
+    return []
+  }
+}
+
+export class DshGateway {
+  constructor(config, deps = {}) {
+    this.config = config
+    this.registry = deps.registry ?? new AccountRegistry()
+    this.sessions = deps.sessionStore ?? new SessionStore({ ttlMs: config.sessionTtlMs })
+    this.auth = deps.authClient ?? new ZhiguangAuthClient({ baseUrl: config.authBaseUrl, timeoutMs: config.authTimeoutMs })
+    this.model = deps.model ?? new MockModelServer()
+    this.logger = deps.logger ?? ((level, message) => process.stderr.write(`[gateway] ${level} ${message}\n`))
+    this.ownsModel = !deps.model
+    this.instanceManager = deps.instanceManager
+    this.gatewayOrigin = config.publicOrigin || ''
+    this.server = http.createServer((req, res) => {
+      this.#handleRequest(req, res).catch(error => {
+        this.logger('error', `request failed: ${error instanceof Error ? error.message : String(error)}`)
+        if (!res.headersSent) {
+          const wantsJson = /\/api\//u.test(req.url ?? '') || req.headers.accept?.includes('application/json')
+          if (wantsJson) sendJson(res, 500, { error: 'internal_error' })
+          else sendHtml(res, 500, renderError({ status: 500, title: '服务异常', message: '请求处理失败，请稍后重试。' }))
+        } else res.end()
+      })
+    })
+    this.connectionSockets = new Set()
+    this.server.on('connection', socket => {
+      this.connectionSockets.add(socket)
+      socket.once('close', () => this.connectionSockets.delete(socket))
+    })
+    this.server.on('upgrade', (req, socket, head) => {
+      this.#handleUpgrade(req, socket, head).catch(error => {
+        this.logger('error', `upgrade failed: ${error instanceof Error ? error.message : String(error)}`)
+        try { socket.destroy() } catch {}
+      })
+    })
+    this.port = 0
+    this.started = false
+  }
+
+  get address() {
+    return `http://${this.config.host === '0.0.0.0' ? '127.0.0.1' : this.config.host}:${this.port}`
+  }
+
+  async start() {
+    if (this.started) return this
+    if (this.ownsModel && typeof this.model.start === 'function') {
+      await this.model.start()
+    }
+    if (typeof this.model.registerAccount !== 'function') {
+      throw new Error('Gateway requires a model service with registerAccount()')
+    }
+    await new Promise((resolve, reject) => {
+      this.server.once('error', reject)
+      this.server.listen(this.config.port, this.config.host, resolve)
+    })
+    this.port = this.server.address().port
+    this.gatewayOrigin = this.config.publicOrigin || `http://${this.config.host === '0.0.0.0' ? '127.0.0.1' : this.config.host}:${this.port}`
+    if (!this.instanceManager) {
+      this.instanceManager = new DshInstanceManager({
+        config: this.config,
+        model: this.model,
+        gatewayOrigin: this.gatewayOrigin,
+      })
+    }
+    this.started = true
+    return this
+  }
+
+  async close() {
+    if (!this.started && !this.server.listening) return
+    for (const socket of this.connectionSockets) {
+      try { socket.destroy() } catch {}
+    }
+    await new Promise(resolve => {
+      this.server.close(() => resolve())
+      this.server.closeAllConnections?.()
+    })
+    await this.instanceManager?.stopAll()
+    if (this.ownsModel) await this.model.close?.()
+    this.started = false
+  }
+
+  #isSecure(req) {
+    if (req.socket.encrypted) return true
+    return String(firstHeader(req.headers['x-forwarded-proto']) ?? '').split(',')[0].trim().toLowerCase() === 'https'
+  }
+
+  #allowedPublicHosts(req) {
+    const hosts = new Set()
+    const host = firstHeader(req.headers.host)
+    if (host) hosts.add(host.toLowerCase())
+    if (this.config.publicOrigin) {
+      try { hosts.add(new URL(this.config.publicOrigin).host.toLowerCase()) } catch {}
+    }
+    return hosts
+  }
+
+  #sameOrigin(req) {
+    const origin = firstHeader(req.headers.origin)
+    if (!origin) return true
+    let parsed
+    try { parsed = new URL(origin) } catch { return false }
+    return this.#allowedPublicHosts(req).has(parsed.host.toLowerCase())
+  }
+
+  #log(level, message) {
+    this.logger(level, message)
+  }
+
+  async #handleRequest(req, res) {
+    const url = new URL(req.url ?? '/', 'http://gateway.local')
+    const pathname = url.pathname
+    const method = req.method ?? 'GET'
+
+    if (pathname === '/healthz' && (method === 'GET' || method === 'HEAD')) {
+      sendJson(res, 200, {
+        ok: true,
+        service: 'zhiguang-dsh-gateway',
+        dshVersion: this.config.expectedDshVersion,
+        dshVersionVerified: true,
+        accountIsolation: 'server-session+per-account-dsh-instance',
+        modelMode: this.config.modelMode,
+      })
+      return
+    }
+
+    if (pathname === '/login') {
+      if (method !== 'GET' && method !== 'HEAD') return sendHtml(res, 405, renderError({ status: 405, title: '方法不允许', message: '登录页只接受 GET。' }))
+      const session = this.sessions.fromRequest(req)
+      if (session) return redirect(res, 303, session.role === 'ADMIN' ? '/admin' : `/accounts/${session.accountKey}/`)
+      sendHtml(res, 200, renderLogin())
+      return
+    }
+
+    if (pathname === '/auth/login' && method === 'POST') {
+      await this.#handleLogin(req, res)
+      return
+    }
+
+    if (pathname === '/auth/logout' && method === 'POST') {
+      await this.#handleLogout(req, res)
+      return
+    }
+
+    if (pathname === '/logout') {
+      redirect(res, 303, '/login')
+      return
+    }
+
+    if (pathname === '/') {
+      const session = this.sessions.fromRequest(req)
+      if (!session) return redirect(res, 303, '/login')
+      return redirect(res, 303, session.role === 'ADMIN' ? '/admin' : `/accounts/${session.accountKey}/`)
+    }
+
+    if (pathname === '/admin' || pathname === '/admin/') {
+      if (method !== 'GET' && method !== 'HEAD') return sendJson(res, 405, { error: 'method_not_allowed' })
+      await this.#handleAdmin(req, res)
+      return
+    }
+
+    const mount = parseMount(pathname)
+    if (mount) {
+      if (mount.rest === '') {
+        const auth = await this.#authorizeMount(req, mount)
+        if (!auth.ok) return this.#deny(req, res, auth)
+        return redirect(res, 308, `${pathname}/${url.search}`)
+      }
+      if (!this.#sameOrigin(req)) return sendJson(res, 403, { error: 'origin_rejected' })
+      await this.#proxyHttp(req, res, url, mount)
+      return
+    }
+
+    if (method === 'GET' || method === 'HEAD') {
+      sendHtml(res, 404, renderError({ status: 404, title: '页面不存在', message: '请求的入口不存在。' }))
+    } else {
+      sendJson(res, 404, { error: 'not_found' })
+    }
+  }
+
+  async #handleLogin(req, res) {
+    if (!this.#sameOrigin(req)) return sendHtml(res, 403, renderError({ status: 403, title: '来源被拒绝', message: '登录请求来源不匹配。' }))
+    const contentType = String(firstHeader(req.headers['content-type']) ?? '')
+    if (!contentType.toLowerCase().startsWith('application/x-www-form-urlencoded')) {
+      return sendHtml(res, 415, renderError({ status: 415, title: '请求格式不支持', message: '登录表单格式无效。' }))
+    }
+    let body
+    try {
+      body = await readBody(req)
+    } catch (error) {
+      return sendHtml(res, error.code === 'BODY_TOO_LARGE' ? 413 : 400, renderLogin({ error: '登录请求过大或格式无效' }))
+    }
+    const form = new URLSearchParams(body.toString('utf8'))
+    const identifierType = String(form.get('identifierType') ?? '').toUpperCase()
+    const identifier = String(form.get('identifier') ?? '').trim()
+    const password = String(form.get('password') ?? '')
+    if (!['EMAIL', 'PHONE'].includes(identifierType) || !identifier || identifier.length > 200 || !password || password.length > 200) {
+      return sendHtml(res, 400, renderLogin({ error: '请填写完整的账号和密码', identifierType, identifier }))
+    }
+    let result
+    try {
+      result = await this.auth.login({ identifierType, identifier, password })
+    } catch (error) {
+      const status = error instanceof AuthUpstreamError ? error.status : 502
+      const message = error instanceof AuthUpstreamError ? error.message : '知光认证服务暂时不可用'
+      return sendHtml(res, status, renderLogin({ error: message, identifierType, identifier }))
+    }
+    let account
+    try {
+      account = this.registry.touch(result.user)
+    } catch {
+      return sendHtml(res, 502, renderLogin({ error: '知光账号信息不完整', identifierType, identifier }))
+    }
+    const session = this.sessions.create(account, result.tokens)
+    const maxAgeSeconds = Math.floor(this.config.sessionTtlMs / 1000)
+    res.setHeader('Set-Cookie', sessionCookieHeader(session.sid, { secure: this.#isSecure(req), maxAgeSeconds }))
+    this.#log('info', `login ok account=${account.key} role=${account.role}`)
+    // Warm the isolated DSH instance in the background. Errors surface on first workspace access.
+    this.instanceManager.ensure(account).catch(error => {
+      this.#log('warn', `account prewarm failed account=${account.key}: ${error instanceof Error ? error.message : String(error)}`)
+    })
+    redirect(res, 303, account.role === 'ADMIN' ? '/admin' : `/accounts/${account.key}/`)
+  }
+
+  async #handleLogout(req, res) {
+    if (!this.#sameOrigin(req)) return sendHtml(res, 403, renderError({ status: 403, title: '来源被拒绝', message: '退出请求来源不匹配。' }))
+    const session = this.sessions.fromRequest(req)
+    if (!session) return redirect(res, 303, '/login')
+    const contentType = String(firstHeader(req.headers['content-type']) ?? '')
+    let csrf = ''
+    if (contentType.toLowerCase().startsWith('application/x-www-form-urlencoded')) {
+      try {
+        const form = new URLSearchParams((await readBody(req, 4096)).toString('utf8'))
+        csrf = String(form.get('csrf') ?? '')
+      } catch {}
+    }
+    if (csrf !== session.csrf) {
+      return sendHtml(res, 403, renderError({ status: 403, title: '请求被拒绝', message: '退出登录校验失败。' }))
+    }
+    this.sessions.delete(session.sid)
+    const refreshToken = session.tokens?.refreshToken
+    if (refreshToken) void this.auth.logout(refreshToken)
+    res.setHeader('Set-Cookie', clearSessionCookieHeader(this.#isSecure(req)))
+    redirect(res, 303, '/login')
+  }
+
+  async #refreshIdentity(session) {
+    let user
+    try {
+      user = await this.auth.me(session.tokens.accessToken)
+    } catch (error) {
+      if (error instanceof AuthUpstreamError && (error.unauthorized || error.status === 401)) {
+        try {
+          const refreshed = await this.auth.refresh(session.tokens.refreshToken)
+          session.tokens = { ...session.tokens, ...refreshed }
+          user = await this.auth.me(session.tokens.accessToken)
+        } catch (refreshError) {
+          refreshError.unauthorized = true
+          throw refreshError
+        }
+      } else {
+        throw error
+      }
+    }
+    const account = this.registry.touch(user)
+    session.accountKey = account.key
+    session.userId = account.userId
+    session.nickname = account.nickname
+    session.role = account.role
+    session.adminVerifiedAt = Date.now()
+    return { user, account }
+  }
+
+  async #isLiveAdmin(session) {
+    if (session.role !== 'ADMIN') return 'forbidden'
+    if (Date.now() - session.adminVerifiedAt < this.config.adminRecheckMs) return 'admin'
+    try {
+      const { account } = await this.#refreshIdentity(session)
+      return account.role === 'ADMIN' ? 'admin' : 'forbidden'
+    } catch (error) {
+      if (error?.unauthorized || (error instanceof AuthUpstreamError && error.status === 401)) {
+        this.sessions.delete(session.sid)
+        return 'invalid'
+      }
+      this.#log('warn', `admin identity recheck failed: ${error instanceof Error ? error.message : String(error)}`)
+      return 'unavailable'
+    }
+  }
+
+  async #handleAdmin(req, res) {
+    const session = this.sessions.fromRequest(req)
+    if (!session) return redirect(res, 303, '/login')
+    let adminState
+    try {
+      adminState = await this.#isLiveAdmin(session)
+    } catch {
+      adminState = 'unavailable'
+    }
+    if (adminState === 'invalid') return redirect(res, 303, '/login')
+    if (adminState === 'forbidden') return sendHtml(res, 403, renderError({ status: 403, title: '仅管理员可访问', message: '当前账号没有管理员权限。' }))
+    if (adminState !== 'admin') return sendHtml(res, 503, renderError({ status: 503, title: '管理员校验暂不可用', message: '无法向知光认证服务确认管理员角色，请稍后重试。' }))
+    const adminAccount = this.registry.get(session.accountKey)
+    const accounts = this.registry.list()
+    const html = renderAdmin({
+      admin: adminAccount ?? { key: session.accountKey, userId: session.userId, nickname: session.nickname },
+      accounts,
+      dshVersion: this.config.expectedDshVersion,
+      instanceManager: this.instanceManager,
+      model: this.model,
+      csrf: session.csrf,
+      workspaceFiles: key => listWorkspaceFiles(this.instanceManager.get(key)),
+    })
+    sendHtml(res, 200, html)
+  }
+
+  async #authorizeMount(req, mount, { upgrade = false } = {}) {
+    const session = this.sessions.fromRequest(req)
+    if (!session) return { ok: false, status: 401, reason: 'unauthenticated' }
+    if (mount.key === session.accountKey) {
+      return { ok: true, session, account: this.registry.get(session.accountKey) }
+    }
+    if (session.role !== 'ADMIN') return { ok: false, status: 403, reason: 'forbidden' }
+    let adminState
+    try {
+      adminState = await this.#isLiveAdmin(session)
+    } catch {
+      adminState = 'unavailable'
+    }
+    if (adminState === 'invalid') return { ok: false, status: 401, reason: 'unauthenticated' }
+    if (adminState === 'unavailable') return { ok: false, status: 503, reason: 'auth_unavailable' }
+    if (adminState !== 'admin') return { ok: false, status: 403, reason: 'forbidden' }
+    return { ok: true, session, account: this.registry.get(mount.key), admin: true }
+  }
+
+  #deny(req, res, auth, { html = true } = {}) {
+    if (auth.status === 401) {
+      const accept = String(firstHeader(req.headers.accept) ?? '')
+      const isApi = /\/api\//u.test(req.url ?? '')
+      if (!html || isApi || !accept.includes('text/html')) {
+        return sendJson(res, 401, { error: auth.reason })
+      }
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        return redirect(res, 303, '/login')
+      }
+      return sendJson(res, 401, { error: auth.reason })
+    }
+    if (auth.status === 503) {
+      return sendHtml(res, 503, renderError({ status: 503, title: '授权校验暂不可用', message: '无法向知光认证服务确认权限，请稍后重试。' }))
+    }
+    if (auth.status === 404) {
+      return sendHtml(res, 404, renderError({ status: 404, title: '账号不存在', message: '该账号尚未接入当前隔离网关。' }))
+    }
+    sendHtml(res, 403, renderError({ status: 403, title: '无权访问', message: '当前登录账号无权访问该工作区。' }))
+  }
+
+  async #resolveMountInstance(req, res, mount) {
+    const auth = await this.#authorizeMount(req, mount)
+    if (!auth.ok) {
+      this.#deny(req, res, auth)
+      return undefined
+    }
+    const account = this.registry.get(mount.key)
+    if (!account) {
+      this.#deny(req, res, { status: 404 })
+      return undefined
+    }
+    let instance
+    try {
+      instance = await this.instanceManager.ensure(account)
+    } catch (error) {
+      this.#log('error', `instance unavailable account=${account.key}: ${error instanceof Error ? error.message : String(error)}`)
+      sendHtml(res, 502, renderError({ status: 502, title: '工作区暂时不可用', message: '该账号的隔离 DSH 实例未能启动，请查看服务端日志。' }))
+      return undefined
+    }
+    return { auth, account, instance }
+  }
+
+  #upstreamHeaders(req, instance, upstreamPath) {
+    const headers = {}
+    for (const [name, value] of Object.entries(req.headers)) {
+      const lower = name.toLowerCase()
+      if (value === undefined) continue
+      if (lower === 'host' || lower === 'origin' || lower === 'cookie' || lower === 'referer') continue
+      if (HOP_BY_HOP.has(lower)) continue
+      if (lower === 'x-forwarded-for' || lower === 'x-forwarded-host' || lower === 'x-forwarded-proto' || lower === 'forwarded') continue
+      headers[lower] = value
+    }
+    const authority = `127.0.0.1:${instance.port}`
+    const origin = `http://${authority}`
+    headers.host = authority
+    headers.origin = origin
+    headers.cookie = instance.cookie
+    headers.referer = `${origin}${upstreamPath}`
+    return headers
+  }
+
+  async #proxyHttp(req, res, url, mount) {
+    const context = await this.#resolveMountInstance(req, res, mount)
+    if (!context) return
+    const { instance } = context
+    const upstreamPath = `${mount.rest}${url.search}`
+    const upstreamHeaders = this.#upstreamHeaders(req, instance, mount.rest)
+    const upstream = http.request({
+      host: '127.0.0.1',
+      port: instance.port,
+      method: req.method,
+      path: upstreamPath,
+      headers: upstreamHeaders,
+    }, upstreamRes => {
+      const headers = {}
+      const raw = upstreamRes.rawHeaders
+      for (let i = 0; i < raw.length; i += 2) {
+        const name = raw[i]
+        const value = raw[i + 1]
+        const lower = name.toLowerCase()
+        if (lower === 'set-cookie') continue
+        if (HOP_BY_HOP.has(lower)) continue
+        if (lower === 'location' && typeof value === 'string') {
+          const upstreamOrigin = `http://127.0.0.1:${instance.port}`
+          const gatewayPrefix = mount.kind === 'admin-view' ? `/admin/view/${mount.key}` : `/accounts/${mount.key}`
+          headers[name] = value.startsWith(upstreamOrigin)
+            ? `${gatewayPrefix}${value.slice(upstreamOrigin.length) || '/'}`
+            : value
+        } else if (Object.hasOwn(headers, lower)) {
+          headers[lower] = `${headers[lower]}, ${value}`
+        } else {
+          headers[lower] = value
+        }
+      }
+      res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.statusMessage, headers)
+      upstreamRes.pipe(res)
+      upstreamRes.on('error', () => { try { res.destroy() } catch {} })
+    })
+    upstream.on('error', error => {
+      this.#log('warn', `upstream http failed account=${instance.key}: ${error.message}`)
+      if (!res.headersSent) sendHtml(res, 502, renderError({ status: 502, title: '工作区连接失败', message: '隔离 DSH 实例暂时不可达。' }))
+      else res.end()
+    })
+    req.on('aborted', () => upstream.destroy())
+    req.pipe(upstream)
+  }
+
+  async #handleUpgrade(req, socket, head) {
+    const url = new URL(req.url ?? '/', 'http://gateway.local')
+    const mount = parseMount(url.pathname)
+    if (!mount || mount.rest === '') {
+      writeSocketError(socket, 404, 'Not Found')
+      return
+    }
+    if (!this.#sameOrigin(req)) {
+      writeSocketError(socket, 403, 'Forbidden')
+      return
+    }
+    const auth = await this.#authorizeMount(req, mount, { upgrade: true })
+    if (!auth.ok) {
+      writeSocketError(socket, auth.status, auth.reason === 'forbidden' ? 'Forbidden' : auth.status === 503 ? 'Service Unavailable' : 'Unauthorized')
+      return
+    }
+    const account = this.registry.get(mount.key)
+    if (!account) {
+      writeSocketError(socket, 404, 'Not Found')
+      return
+    }
+    let instance
+    try {
+      instance = await this.instanceManager.ensure(account)
+    } catch (error) {
+      this.#log('warn', `upgrade instance unavailable account=${account.key}: ${error instanceof Error ? error.message : String(error)}`)
+      writeSocketError(socket, 502, 'Bad Gateway')
+      return
+    }
+    const upstreamPath = `${mount.rest}${url.search}`
+    const headers = this.#upstreamHeaders(req, instance, mount.rest)
+    headers.connection = 'Upgrade'
+    headers.upgrade = req.headers.upgrade ?? 'websocket'
+
+    const upstream = http.request({
+      host: '127.0.0.1',
+      port: instance.port,
+      method: 'GET',
+      path: upstreamPath,
+      headers,
+    })
+    let settled = false
+    const fail = () => {
+      if (settled) return
+      settled = true
+      try { writeSocketError(socket, 502, 'Bad Gateway') } catch {}
+      try { socket.destroy() } catch {}
+    }
+    upstream.on('error', fail)
+    upstream.on('response', response => {
+      // Upstream refused the upgrade (for example 401/403/404). Relay a short HTTP error and close.
+      if (!settled) {
+        settled = true
+        try {
+          socket.write(`HTTP/1.1 ${response.statusCode} ${response.statusMessage ?? ''}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
+        } catch {}
+      }
+      response.resume()
+      try { socket.destroy() } catch {}
+    })
+    upstream.on('upgrade', (upstreamRes, upstreamSocket, upstreamHead) => {
+      if (settled) {
+        upstreamSocket.destroy()
+        return
+      }
+      settled = true
+      const raw = upstreamRes.rawHeaders
+      let responseHead = `HTTP/1.1 ${upstreamRes.statusCode} ${upstreamRes.statusMessage ?? 'Switching Protocols'}\r\n`
+      for (let i = 0; i < raw.length; i += 2) {
+        const name = raw[i]
+        const value = raw[i + 1]
+        if (name.toLowerCase() === 'set-cookie') continue
+        responseHead += `${name}: ${value}\r\n`
+      }
+      responseHead += '\r\n'
+      try {
+        socket.write(responseHead)
+        if (upstreamHead?.length) socket.write(upstreamHead)
+        if (head?.length) upstreamSocket.write(head)
+      } catch {
+        upstreamSocket.destroy()
+        socket.destroy()
+        return
+      }
+      socket.pipe(upstreamSocket)
+      upstreamSocket.pipe(socket)
+      const destroyBoth = () => {
+        try { socket.destroy() } catch {}
+        try { upstreamSocket.destroy() } catch {}
+      }
+      socket.on('error', destroyBoth)
+      upstreamSocket.on('error', destroyBoth)
+      socket.on('close', () => { try { upstreamSocket.destroy() } catch {} })
+      upstreamSocket.on('close', () => { try { socket.destroy() } catch {} })
+    })
+    upstream.end()
+  }
+
+  // Exposed for tests and diagnostics without exposing credentials.
+  describe() {
+    return {
+      url: this.address,
+      dshVersion: this.config.expectedDshVersion,
+      accounts: this.registry.list().map(account => ({ key: account.key, userId: account.userId, nickname: account.nickname, role: account.role })),
+      sessions: this.sessions.size,
+    }
+  }
+}
+
+function writeSocketError(socket, status, reason) {
+  try {
+    socket.write(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
+  } catch {}
+  try { socket.destroy() } catch {}
+}
