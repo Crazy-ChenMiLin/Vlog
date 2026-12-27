@@ -17,9 +17,9 @@ async function readPrivate(file, limit) {
 }
 
 // A separate trusted provisioner owns tenants. This gateway never starts Docker or shares workspace mounts.
-export async function loadProvisionedInstances(file) {
+export async function loadProvisionedInstances(file, { allowEmpty = false } = {}) {
   const rows = JSON.parse(await readPrivate(file, 64 * 1024))
-  if (!Array.isArray(rows) || rows.length < 1 || rows.length > 128) throw new Error('Invalid DSH tenant manifest')
+  if (!Array.isArray(rows) || (!allowEmpty && rows.length === 0) || rows.length > 128) throw new Error('Invalid DSH tenant manifest')
   const entries = new Map()
   const usedSockets = new Set()
   for (const row of rows) {

@@ -19,7 +19,8 @@ const config = loadConfig({}, {
 await fs.mkdir(config.runtimeRoot, { recursive: true, mode: 0o700 })
 const state = await fs.lstat(config.runtimeRoot)
 if (!state.isDirectory() || state.uid !== process.getuid() || (state.mode & 0o077)) throw new Error('DSH gateway state must be an owner-only directory')
-const instanceManager = await loadProvisionedInstances(ZG_NATIVE_TENANT_MANIFEST)
+// An empty inventory is explicit: dark deployment only, never admit ordinary accounts.
+const instanceManager = await loadProvisionedInstances(ZG_NATIVE_TENANT_MANIFEST, { allowEmpty: process.env.ZG_NATIVE_ALLOW_EMPTY === 'true' })
 const gateway = new DshGateway(config, {
   instanceManager, adminViewIssuer: createPrivateAdminViewIssuer(instanceManager.viewerEndpoints),
   model: { registerAccount() { throw new Error('Model must run in the isolated tenant') }, statsFor() { return { modelCalls: '—' } } },

@@ -225,6 +225,7 @@ export class DshGateway {
         dshVersionVerified: !this.config.provisionedSite,
         accountIsolation: this.config.provisionedSite ? 'server-session+preprovisioned-instance-routing' : 'server-session+per-account-dsh-instance',
         modelMode: this.config.modelMode,
+        ...(this.config.provisionedSite ? { provisionedTenants: this.instanceManager.keys().length } : {}),
       })
       return
     }

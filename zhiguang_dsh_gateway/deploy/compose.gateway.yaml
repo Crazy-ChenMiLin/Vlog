@@ -20,6 +20,7 @@ services:
       ZHIGUANG_AUTH_BASE_URL: ${ZHIGUANG_AUTH_BASE_URL:?trusted auth origin required}
       ZHIGUANG_DSH_RUNTIME_ROOT: /gateway/state
       ZG_NATIVE_TENANT_MANIFEST: /gateway/manifest.json
+      ZG_NATIVE_ALLOW_EMPTY: ${ZG_NATIVE_ALLOW_EMPTY:-false}
     volumes:
       - type: bind
         source: ${ZG_DSH_CODE_DIR:?absolute gateway source directory required}

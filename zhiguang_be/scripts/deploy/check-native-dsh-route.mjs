@@ -10,6 +10,7 @@ if (!health.ok || !health.headers.get('content-type')?.startsWith('application/j
 const status = await health.json()
 if (!status.ok || status.service !== 'zhiguang-dsh-gateway' || status.modelMode !== 'external-runtime'
     || status.accountIsolation !== 'server-session+preprovisioned-instance-routing') throw new Error('Expected provisioned native DSH gateway, not the local preview')
+if (!Number.isInteger(status.provisionedTenants) || status.provisionedTenants < 1) throw new Error('Native DSH has no provisioned tenants; keep the site entry disabled')
 const denied = await request('auth/exchange', { method: 'POST', headers: { Origin: origin, Accept: 'application/json' } })
 if (denied.status !== 401 || denied.headers.has('set-cookie') || !denied.headers.get('content-type')?.startsWith('application/json')
     || (await denied.json()).error !== 'unauthenticated') throw new Error('Native DSH exchange did not require site authentication')
