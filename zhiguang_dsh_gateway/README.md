@@ -59,6 +59,8 @@
 ```bash
 cd zhiguang_dsh_gateway
 node --test test/*.test.mjs
+# 用已安装的固定版本 DSH 验证原版 HTTP 页面以及账号网关；不是浏览器端到端验收。
+node scripts/smoke-native-http.mjs
 
 # 仅隔离验收：本地知光认证契约模拟器 + mock 模型 + 原版 DSH 0.3.0-rc.5
 ACCEPTANCE_ROOT=/tmp/zhiguang-dsh-acceptance \
