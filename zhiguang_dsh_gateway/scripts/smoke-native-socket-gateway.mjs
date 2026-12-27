@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { DshGateway } from '../src/gateway.mjs'
 import { loadConfig } from '../src/config.mjs'
 import { createPrivateAdminViewIssuer } from '../src/private-admin-view-issuer.mjs'
+import { loadProvisionedInstances } from '../src/provisioned-instances.mjs'
 
 const keys = ['u41', 'u42']
 const hits = []
@@ -19,29 +20,42 @@ for (const key of keys) {
   }
   assert.equal(ready, true, `fixture container ${key} not ready`)
 }
-const gateway = new DshGateway(loadConfig({}, { port: 0, runtimeRoot: '/tmp/zg-gateway' }), {
+const origin = 'https://zhiguang.fixture.test'
+const prefix = '/native-dsh'
+const root = await fs.mkdtemp('/tmp/zg-gateway-')
+const manifest = `${root}/accounts.json`
+await fs.writeFile(manifest, JSON.stringify(await Promise.all(keys.map(async key => {
+  const ownerCookieFile = `${root}/${key}.owner`
+  await fs.writeFile(ownerCookieFile, 'fixture_gateway=1', { mode: 0o600 })
+  return { key, ownerCookieFile, socketPath: `/fixtures/${key}/dsh.sock`, controlSocket: `/fixtures/${key}/control.sock` }
+}))), { mode: 0o600 })
+const instances = await loadProvisionedInstances(manifest)
+const gateway = new DshGateway(loadConfig({}, { port: 0, runtimeRoot: root, provisionedSite: true,
+  publicOrigin: origin, mountPath: prefix, modelMode: 'external-runtime', allowAccessTokenExchange: true }), {
   logger: () => {},
-  authClient: { login: async ({ identifier, password }) => {
-    if (!/^(4[12]|90)@fixture\.test$/u.test(identifier) || password !== 'fixture-only') throw new Error('Invalid fixture identity')
-    const id = identifier.slice(0, 2)
-    return { user: { id, role: id === '90' ? 'ADMIN' : 'USER' }, tokens: { accessToken: id } }
-  }, me: async id => ({ id, role: id === '90' ? 'ADMIN' : 'USER' }) },
-  adminViewIssuer: createPrivateAdminViewIssuer(keys.map(key => [key, `/fixtures/${key}/control.sock`])),
+  authClient: { me: async token => {
+    const id = token.match(/^fixture-(4[12]|90)$/u)?.[1]
+    assert.ok(id, 'only synthetic fixture identities are allowed')
+    return { id, role: id === '90' ? 'ADMIN' : 'USER' }
+  } },
+  model: { registerAccount() { throw new Error('provisioned gateway must not start a model') }, statsFor: () => ({ modelCalls: '—' }) },
+  adminViewIssuer: createPrivateAdminViewIssuer(instances.viewerEndpoints),
   instanceManager: {
-    ensure: async account => {
-      assert.ok(keys.includes(account.key))
+    ...instances,
+    ensure: async (account, options) => {
       hits.push(account.key)
-      return { key: account.key, socketPath: `/fixtures/${account.key}/dsh.sock`, cookie: 'fixture_gateway=1' }
+      return instances.ensure(account, options)
     },
-    stopAll: async () => {},
   },
 })
 try {
   await gateway.start()
-  const request = (route, options) => fetch(gateway.address + route, { signal: AbortSignal.timeout(10_000), redirect: 'manual', ...options })
-  const login = async (id) => {
-    const res = await request('/auth/login', { method: 'POST', body: new URLSearchParams({ identifierType: 'EMAIL', identifier: `${id}@fixture.test`, password: 'fixture-only' }) })
-    assert.equal(res.status, 303)
+  const request = (route, options) => fetch(gateway.address + prefix + route, { signal: AbortSignal.timeout(10_000), redirect: 'manual', ...options })
+  const login = async id => {
+    const res = await request('/auth/exchange', { method: 'POST', headers: { Origin: origin, Accept: 'application/json', Authorization: `Bearer fixture-${id}` } })
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { location: id === 90 ? '/admin' : `/accounts/u${id}/` })
+    assert.match(res.headers.getSetCookie()[0], /; Secure$/u)
     return res.headers.getSetCookie()[0].split(';')[0]
   }
   const get = (key, cookie) => request(`/accounts/${key}/`, { headers: { Cookie: cookie } })
@@ -57,8 +71,8 @@ try {
   assert.deepEqual(hits, keys)
   const upgrade = (key, cookie) => new Promise((resolve, reject) => {
     const challenge = randomBytes(16).toString('base64')
-    const req = http.get(`${gateway.address}/accounts/${key}/api/remote.mux`, { headers: {
-      Cookie: cookie, Origin: gateway.address, Connection: 'Upgrade', Upgrade: 'websocket',
+    const req = http.get(`${gateway.address}${prefix}/accounts/${key}/api/remote.mux`, { headers: {
+      Cookie: cookie, Origin: origin, Connection: 'Upgrade', Upgrade: 'websocket',
       'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': challenge,
     } })
     req.setTimeout(7000, () => req.destroy(new Error('native WebSocket handshake timed out')))
