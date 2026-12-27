@@ -27,11 +27,12 @@ OUT="${FUZZ_OUTPUT_DIR:-$ROOT/.tmp/api-fuzz}"
 
 BASE_URL="${FUZZ_BASE_URL:-http://127.0.0.1:18080}"
 MAX_TIME="${FUZZ_MAX_TIME:-120}"
-MODE="${FUZZ_MODE:-positive}"
+# Negative coverage can synthesize undefined HTTP methods; keep this job GET-only.
+MODE=positive
 
 # 白名单：公开、GET、无副作用的接口（正则匹配 path）
 # 过滤契约文件本身。Schemathesis 的多个 include 条件是 OR，不适合做安全边界。
-DEFAULT_PATHS='^/api/v1/(comments|search|search/suggest|botposts/feed|botposts/channels|knowposts/feed)$'
+DEFAULT_PATHS='^/api/v1/(comments|search|search/suggest|know-posts-bot/feed|know-posts-bot/channels|knowposts/feed)$'
 PATHS="${FUZZ_PATHS:-$DEFAULT_PATHS}"
 CHECKS="${FUZZ_CHECKS:-not_a_server_error}"
 
@@ -101,6 +102,7 @@ fi
 
 run_st run "$filtered_spec" --url "$BASE_URL" \
   --max-redirects 0 \
+  --generation-with-security-parameters false \
   --mode "$MODE" \
   --checks "$CHECKS" \
   --phases coverage,fuzzing \

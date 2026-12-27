@@ -52,9 +52,9 @@ test('deduplicates issues across pages even after relabeling or renaming', async
     if (request.includes('/pulls?')) return [];
     if (request.endsWith('page=1')) return Array.from({ length: 100 }, () => ({ title: 'other' }));
     assert.match(request, /state=all&per_page=100&page=2/);
-    return [{ title: 'renamed', body: `<!-- contract-fuzz-finding:${key} -->`, html_url: 'issue' }];
+    return [{ title: 'renamed', body: `<!-- contract-fuzz-finding:${key} -->`, html_url: 'issue', state: 'closed' }];
   } }, finding);
-  assert.deepEqual(found, { kind: 'issue', url: 'issue' });
+  assert.deepEqual(found, { kind: 'issue', url: 'issue', state: 'closed' });
 });
 
 function fakeGitHub() {

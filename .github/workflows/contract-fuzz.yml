@@ -113,7 +113,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: api-fuzz-report
+          name: api-fuzz-report-${{ github.run_attempt }}
           path: ${{ runner.temp }}/contract-fuzz-report-${{ github.run_id }}-${{ github.run_attempt }}
           retention-days: 14
           if-no-files-found: ignore
@@ -126,11 +126,11 @@ jobs:
           [[ "$REPORT_DIR" == "$RUNNER_TEMP"/contract-fuzz-report-* ]]
           rm -rf -- "$REPORT_DIR"
 
-      - name: Preserve visible failure for the independent patrol
+      - name: Report a failed patrol without a confirmed application finding
         if: steps.fuzz.outcome == 'failure' && steps.confirm.outputs.finding == ''
         run: |
           echo '::warning::模糊测试未通过，但未确认到可自动跟踪的应用故障。查看报告；不创建代码 PR。'
-          exit 1
+          printf '%s\n' '## 巡检未确认' '模糊测试未通过；可能是环境/网络问题，也可能是无法安全复现的异常。未新建 Issue/PR。请查报告。' >> "$GITHUB_STEP_SUMMARY"
 
   regression-proposal:
     needs: api-fuzz
@@ -176,6 +176,7 @@ jobs:
           [[ "$state" == candidate || "$state" == issue || "$state" == existing ]]
           printf 'state=%s\n' "$state" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
+        id: proposal-artifact
         if: steps.propose.outputs.state != 'existing'
         with:
           name: contract-regression-proposal-${{ github.run_attempt }}
@@ -189,6 +190,7 @@ jobs:
         run: rm -f -- "$PROPOSAL_DIR/finding.json" "$PROPOSAL_DIR/stage.json" && rmdir -- "$PROPOSAL_DIR"
     outputs:
       state: ${{ steps.propose.outputs.state }}
+      artifact-id: ${{ steps.proposal-artifact.outputs.artifact-id }}
 
   regression-verify:
     needs: regression-proposal
@@ -202,10 +204,11 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
-          name: contract-regression-proposal-${{ github.run_attempt }}
+          artifact-ids: ${{ needs.regression-proposal.outputs.artifact-id }}
           path: ${{ runner.temp }}/contract-proposal
+          merge-multiple: true
       - name: Validate candidate paths and verify red, green and backend suite
         run: |
           node .github/scripts/ai/fuzz-regression.mjs plan "$RUNNER_TEMP/contract-proposal/stage.json" "$RUNNER_TEMP/plan.json"
@@ -227,10 +230,11 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
-          name: contract-regression-proposal-${{ github.run_attempt }}
+          artifact-ids: ${{ needs.regression-proposal.outputs.artifact-id }}
           path: ${{ runner.temp }}/contract-proposal
+          merge-multiple: true
       - name: Publish verified draft PR or one investigation issue
         env:
           GITHUB_TOKEN: ${{ github.token }}

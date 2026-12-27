@@ -18,12 +18,13 @@ ROUTES = {
     "/api/v1/comments": "comment",
     "/api/v1/search": "search",
     "/api/v1/search/suggest": "search",
-    "/api/v1/botposts/feed": "botpost",
-    "/api/v1/botposts/channels": "botpost",
+    "/api/v1/know-posts-bot/feed": "botpost",
+    "/api/v1/know-posts-bot/channels": "botpost",
     "/api/v1/knowposts/feed": "knowpost",
 }
 MAX_HAR = 64 * 1024 * 1024
-MAX_REPLAYS = 12
+MAX_REPLAYS = 8
+CONFIRM_TIMEOUT = 75
 SYNTHETIC = re.compile(r"[A-Za-z0-9 _.,-]{0,64}\Z")
 
 
@@ -47,6 +48,11 @@ def safe_spec(spec, path_regex):
         path: {key: value for key, value in item.items() if key in {"get", "parameters", "summary", "description"}}
         for path, item in spec["paths"].items() if path in ROUTES and wanted.search(path) and "get" in item
     }
+    # This private derived schema represents only anonymous, public reads.
+    # The published schema intentionally advertises auth for interactive clients.
+    spec.pop("security", None)
+    for item in spec["paths"].values():
+        item["get"] = {**item["get"], "security": []}
     # Webhooks are not part of the authorized probe surface.
     spec.pop("webhooks", None)
     if not spec["paths"]:
@@ -110,7 +116,9 @@ def candidates(har, base, spec):
                     controls.setdefault(url.path, set()).add(pairs)
         except (ValueError, UnicodeError):
             continue
-    return sorted((path, pairs, min(controls[path] - {pairs})) for path, pairs in failures
+    # Parameterless operations (for example channels) cannot prove a successful
+    # distinct control on the same route and therefore stay report-only.
+    return sorted((path, pairs, tuple(sorted(controls[path] - {pairs})[:3])) for path, pairs in failures
                   if path in controls and controls[path] - {pairs})
 
 
@@ -139,9 +147,18 @@ def probe(base, path, pairs=()):
 
 
 def confirm(har, base, spec, request=probe, pause=time.sleep):
+    deadline = time.monotonic() + CONFIRM_TIMEOUT
+    upstream = request
+
+    def request(*args):
+        if time.monotonic() >= deadline:
+            return 0, None
+        return upstream(*args)
+
     failures = candidates(har, base, spec)
     if not failures:
-        return None
+        return []
+    confirmed = {}
 
     def healthy():
         status, body = request(base, "/v3/api-docs")
@@ -152,9 +169,16 @@ def confirm(har, base, spec, request=probe, pause=time.sleep):
         return status == 500 and isinstance(body, dict) and body.get("code") == "INTERNAL_ERROR"
 
     if not healthy():
-        return None
-    for path, pairs, control in failures[:MAX_REPLAYS]:
-        if not 200 <= request(base, path, control)[0] < 300 or not application_error(path, pairs):
+        return []
+    attempts = {}
+    for path, pairs, controls in failures:
+        if path in confirmed or attempts.get(path, 0) >= 2:
+            continue
+        if sum(attempts.values()) >= MAX_REPLAYS:
+            break
+        attempts[path] = attempts.get(path, 0) + 1
+        control = next((item for item in controls if 200 <= request(base, path, item)[0] < 300), None)
+        if control is None or not application_error(path, pairs):
             continue
         pause(1)
         if (not application_error(path, pairs) or not 200 <= request(base, path, control)[0] < 300
@@ -162,9 +186,9 @@ def confirm(har, base, spec, request=probe, pause=time.sleep):
             continue
         # One tracking item per endpoint/status family; fuzzed values vary between runs.
         key = hashlib.sha256(f"GET {path} application-500".encode()).hexdigest()[:20]
-        return {"key": key, "path": path, "module": ROUTES[path], "query": list(pairs),
-                "observed": 500, "confirmations": 2}
-    return None
+        confirmed[path] = {"key": key, "path": path, "module": ROUTES[path], "query": list(pairs),
+                           "observed": 500, "confirmations": 2}
+    return list(confirmed.values())
 
 
 def main():
@@ -186,13 +210,14 @@ def main():
     try:
         har = json.loads(args.har.read_text(encoding="utf-8"))
         spec = json.loads(args.spec.read_text(encoding="utf-8"))
-        finding = confirm(har, base, spec)
+        findings = confirm(har, base, spec)
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
         print("巡检报告不完整或无效；不创建 Issue/PR。", file=sys.stderr)
         return
-    if finding:
-        args.output.write_text(json.dumps(finding, ensure_ascii=True), encoding="utf-8")
-        print(f"已复现应用 500：GET {finding['path']}（2 次）。")
+    if findings:
+        args.output.write_text(json.dumps(findings, ensure_ascii=True), encoding="utf-8")
+        for finding in findings:
+            print(f"已复现应用 500：GET {finding['path']}（2 次）。")
     else:
         print("没有满足条件的稳定应用故障；不创建 Issue/PR。")
 

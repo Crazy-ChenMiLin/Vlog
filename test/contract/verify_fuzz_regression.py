@@ -62,12 +62,14 @@ def maven(work, dependencies, flags=(), *, offline=False):
     parts = ["docker", "run", "--rm", "--cap-drop=ALL", "--security-opt=no-new-privileges",
              "--memory", "4g", "--cpus", "2", "--pids-limit", "256", "--user", f"{os.getuid()}:{os.getgid()}",
              "--tmpfs", "/tmp:rw,nosuid,nodev,size=512m", "-e", "HOME=/tmp", "-e", "MAVEN_CONFIG=/tmp",
+             "-e", "JAVA_TOOL_OPTIONS=-Duser.home=/tmp",
              "-v", f"{work}:/workspace", "-v", f"{dependencies}:/dependencies:{'ro' if offline else 'rw'}",
              "-w", "/workspace/zhiguang_be"]
     if offline:
         parts += ["--network", "none", "--read-only"]
     command = [*parts, "--entrypoint", "mvn", IMAGE, "-B", "-ntp", "-Dmaven.repo.local=/dependencies",
-               "-Dtest.excludedGroups=pipeline,integration", *(["-o"] if offline else []), *flags, "test"]
+               "-Dtest.excludedGroups=pipeline,integration", "-DfailIfNoTests=true",
+               *(["-o"] if offline else []), *flags, "test"]
     # Candidate stdout can contain Actions workflow commands; do not forward it to the runner.
     return subprocess.run(command, timeout=600, check=False,
                           stdout=subprocess.DEVNULL if offline else None,
@@ -84,7 +86,7 @@ def apply(work, edit, *, new):
     target.write_text(edit["content"], encoding="utf-8", newline="\n")
 
 
-def verify(plan):
+def verify(plan, *, checkout_snapshot=snapshot):
     selector = plan["selector"]
     match = SELECTOR.fullmatch(selector)
     if not match:
@@ -97,7 +99,7 @@ def verify(plan):
         dependencies.mkdir()
         baseline, red, green, suite = (root / name for name in ("baseline", "red", "green", "suite"))
         baseline.mkdir()
-        snapshot(baseline)
+        checkout_snapshot(baseline)
         for copy in (red, green, suite):
             shutil.copytree(baseline, copy)
         if maven(baseline, dependencies) != 0:

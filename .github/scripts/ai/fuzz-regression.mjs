@@ -1,7 +1,7 @@
 // Trusted control plane for functional API regressions. It never runs a model's code.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { callAi, loadAiConfig, makeApi, parseJsonObject, sanitize } from './ai-core.mjs';
 
@@ -9,7 +9,7 @@ const sourceRoot = 'zhiguang_be/src/main/java/com/tongji/';
 const testRoot = 'zhiguang_be/src/test/java/com/tongji/';
 const modules = new Map([
   ['/api/v1/comments', 'comment'], ['/api/v1/search', 'search'], ['/api/v1/search/suggest', 'search'],
-  ['/api/v1/botposts/feed', 'botpost'], ['/api/v1/botposts/channels', 'botpost'], ['/api/v1/knowposts/feed', 'knowpost'],
+  ['/api/v1/know-posts-bot/feed', 'botpost'], ['/api/v1/knowposts/feed', 'knowpost'],
 ]);
 const shaPattern = /^[0-9a-f]{40}$/;
 const component = '[a-z][a-z0-9]*';
@@ -79,18 +79,25 @@ export async function lookup(api, finding) {
   const branch = regressionBranch(finding);
   const owner = api.repo.split('/')[0];
   const pulls = await list(api, `/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}&base=main&per_page=100`);
-  if (pulls.length) return { kind: 'pr', url: pulls[0].html_url };
+  if (pulls.length) return { kind: 'pr', url: pulls[0].html_url, state: pulls[0].state };
   // Search indexes lag behind creation. Scan the live list; labels/titles can be edited later.
   const marker = `<!-- contract-fuzz-finding:${finding.key} -->`;
   for (let page = 1; ; page += 1) {
     const items = await list(api, `/issues?state=all&per_page=100&page=${page}`);
     const issue = items.find((item) => !item.pull_request &&
       (item.body?.includes(marker) || item.title === endpointTitle(finding)));
-    if (issue) return { kind: 'issue', url: issue.html_url };
+    if (issue) return { kind: 'issue', url: issue.html_url, state: issue.state };
     if (items.length < 100) return null;
   }
 }
 
+const reportExisting = (existing) => {
+  const url = existing.url;
+  if (typeof url !== 'string' || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull)\/\d+$/.test(url)) return;
+  const note = existing.state === 'closed' ? '疑似再次回归（已有跟踪项已关闭，未自动重开）' : '已跟踪（未重复建单）';
+  console.log(`${note}：${url}`);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${note}：[查看原记录](${url})\n`);
+};
 const workflowUrl = () => `https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
 const evidence = (finding) => [
   `- 接口：\`GET ${finding.path}\``,
@@ -100,17 +107,23 @@ const evidence = (finding) => [
 ].join('\n');
 
 async function propose(findingPath, stagePath) {
-  const finding = validatedFinding(json(findingPath));
+  const findings = json(findingPath);
+  if (!Array.isArray(findings) || findings.length < 1 || findings.length > modules.size) throw new Error('invalid replay evidence list');
+  findings.forEach(validatedFinding);
   const pinned = base();
+  const api = makeApi({ repo: process.env.GITHUB_REPOSITORY, readToken: process.env.GITHUB_TOKEN });
+  let finding;
+  for (const item of findings) {
+    const existing = await lookup(api, item);
+    if (existing) reportExisting(existing);
+    else { finding = item; break; }
+  }
+  if (!finding) {
+    write(stagePath, { state: 'existing' });
+    return;
+  }
   write(stagePath, { state: 'issue', finding, base: pinned });
   try {
-    const api = makeApi({ repo: process.env.GITHUB_REPOSITORY, readToken: process.env.GITHUB_TOKEN });
-    const existing = await lookup(api, finding);
-    if (existing) {
-      console.log(`已跟踪：${existing.url}`);
-      write(stagePath, { state: 'existing', finding, base: pinned });
-      return;
-    }
     const config = await loadAiConfig();
     if (!config) throw new Error('model configuration unavailable');
     const prefix = `${sourceRoot}${finding.module}/`;
@@ -145,16 +158,13 @@ async function propose(findingPath, stagePath) {
 export async function publishFinding(stage, verification, {
   issueApi, pushApi, checkoutBase = base, readSource = blob, pathExists = existsSync,
 }) {
-  const finding = validatedFinding(stage.finding);
   if (stage.state === 'existing') return;
+  const finding = validatedFinding(stage.finding);
   if (!['candidate', 'issue'].includes(stage.state)) throw new Error('invalid proposal state');
   const existing = await lookup(issueApi, finding);
-  if (existing) return console.log(`已跟踪：${existing.url}`);
+  if (existing) return reportExisting(existing);
 
-  if (stage.state !== 'candidate' || verification !== 'success' || !pushApi) {
-    const status = stage.state !== 'candidate' ? '尚未定位到可安全修复的明确原因。'
-      : verification !== 'success' ? '候选未通过独立红绿验证，未发布代码。'
-        : '缺少用于创建草稿 PR 并触发正常检查的 AUTO_DEV_TOKEN，未发布代码。';
+  const openIssue = async (status) => {
     const root = `/repos/${issueApi.repo}`;
     try { await issueApi.read(`${root}/labels/contract-fuzz-finding`); }
     catch (error) {
@@ -166,15 +176,21 @@ export async function publishFinding(stage, verification, {
       body: `<!-- contract-fuzz-finding:${finding.key} -->\n## 复现证据\n${evidence(finding)}\n\n${status} 请先人工定位。此 Issue 不触发自动开发或自动合并。`,
     });
     if (!issue.labels.some((label) => label.name === 'contract-fuzz-finding')) throw new Error('issue created without required dedup label');
-    return console.log(`已创建待人工定位的 Issue：${issue.html_url}`);
-  }
+    console.log(`已创建待人工定位的 Issue：${issue.html_url}`);
+  };
+  if (stage.state !== 'candidate') return openIssue('尚未定位到可安全修复的明确原因。');
+  if (verification !== 'success') return openIssue('候选未通过独立红绿验证，未发布代码。');
+  if (!pushApi) return openIssue('缺少用于创建草稿 PR 并触发正常检查的 AUTO_DEV_TOKEN，未发布代码。');
 
   const candidate = stage.candidate;
   if (candidate.base !== checkoutBase() || candidate.base !== stage.base ||
       JSON.stringify(candidate.finding) !== JSON.stringify(finding)) throw new Error('candidate evidence or base mismatch');
   const api = pushApi;
   const main = await list(api, '/git/ref/heads/main');
-  if (main.object.sha !== candidate.base) throw new Error('main changed during validation; next patrol must revalidate');
+  if (main.object.sha !== candidate.base) {
+    console.warn('main 已在验证期间前进，不发布旧基线代码；下次巡检可重新验证。');
+    return;
+  }
   const plan = materialize(candidate, readSource);
   if (pathExists(plan.test.path)) throw new Error('test must be newly added');
   const { tree: baseTree } = await list(api, `/git/commits/${candidate.base}`);
@@ -188,7 +204,7 @@ export async function publishFinding(stage, verification, {
   if (ref) {
     const commit = await list(api, `/git/commits/${ref.object.sha}`);
     if (commit.tree.sha !== tree.sha || commit.parents.length !== 1 || commit.parents[0].sha !== candidate.base) {
-      throw new Error('existing branch has other changes; refusing to overwrite');
+      return openIssue(`已有未交付分支 \`${branch}\`，其内容与本次验证不一致。为保留已有改动，不覆盖、不自动开 PR。`);
     }
   } else {
     const commit = await post(api, '/git/commits', { message: `fix: add regression for ${finding.path}`,

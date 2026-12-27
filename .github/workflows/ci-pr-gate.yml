@@ -34,6 +34,11 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: 契约巡检路由、复现和发布回归测试
+        run: |
+          node --test .github/scripts/ai/fuzz-regression.test.mjs
+          python -m unittest discover -s test/contract -p test_fuzz_followup.py -v
+
       - name: Install contract tooling
         working-directory: test/contract
         run: npm ci --no-audit --no-fund
@@ -68,6 +73,18 @@ jobs:
       - name: Backend unit tests (Maven)
         working-directory: zhiguang_be
         run: mvn -B -ntp -Dtest.excludedGroups=pipeline,integration test
+
+      - name: Validate isolated fuzz regression runner with a synthetic fixture
+        env:
+          CHANGED_BEFORE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ -n "$CHANGED_BEFORE" ]]; then
+            [[ "$CHANGED_BEFORE" =~ ^[0-9a-f]{40}$ ]]
+            git fetch --no-tags --depth=1 origin "$CHANGED_BEFORE"
+            files=$(git diff --name-only "$CHANGED_BEFORE" HEAD -- test/contract/verify_fuzz_regression.py test/contract/smoke_fuzz_regression.py .github/workflows/ci-pr-gate.yml)
+            [[ -n "$files" ]] || exit 0
+          fi
+          python3 test/contract/smoke_fuzz_regression.py
 
   ci-frontend:
     name: CI / Frontend · 类型检查与构建单测

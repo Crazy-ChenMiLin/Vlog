@@ -26,9 +26,10 @@ def har(*entries):
 
 class ReplayTest(unittest.TestCase):
     def test_physically_removes_write_methods_and_nonallowlisted_paths(self):
-        spec = {"paths": {PATH: {"get": {}, "post": {}, "put": {}, "$ref": "ignored"},
-                          "/api/v1/unlisted": {"get": {}}}, "webhooks": {"write": {"post": {}}}}
-        self.assertEqual(safe_spec(spec, ".*"), {"paths": {PATH: {"get": {}}}})
+        spec = {"paths": {PATH: {"get": {"security": [{"bearerAuth": []}]}, "post": {}, "put": {}, "$ref": "ignored"},
+                          "/api/v1/unlisted": {"get": {}}}, "webhooks": {"write": {"post": {}}},
+                "security": [{"bearerAuth": []}]}
+        self.assertEqual(safe_spec(spec, ".*"), {"paths": {PATH: {"get": {"security": []}}}})
         with self.assertRaises(ValueError):
             safe_spec({"paths": {PATH: {"get": {}}}}, "unlisted")
 
@@ -43,14 +44,14 @@ class ReplayTest(unittest.TestCase):
                 return 200, {}
             return 500, {"code": "INTERNAL_ERROR", "message": "not forwarded"}
 
-        a = confirm(har(entry(), entry(size="1", status=200)), BASE, SPEC, app, lambda _: None)
+        [a] = confirm(har(entry(), entry(size="1", status=200)), BASE, SPEC, app, lambda _: None)
         self.assertEqual(a["query"], [("q", "sample"), ("size", "-1")])
         self.assertEqual(a["confirmations"], 2)
         self.assertEqual(a["module"], "search")
         self.assertNotIn("message", a)
         self.assertEqual(calls.count((PATH, tuple(a["query"]))), 2)
         self.assertEqual(calls.count((PATH, (("q", "sample"), ("size", "1")))), 2)
-        b = confirm(har(entry(q="another"), entry(size="1", status=200)), BASE, SPEC, app, lambda _: None)
+        [b] = confirm(har(entry(q="another"), entry(size="1", status=200)), BASE, SPEC, app, lambda _: None)
         self.assertEqual(a["key"], b["key"])
 
     def test_does_not_replay_infra_unsafe_or_unconfirmed_records(self):
@@ -79,7 +80,7 @@ class ReplayTest(unittest.TestCase):
                     return health, {"openapi": "3.1.0"}
                 return (control, {}) if dict(pairs)["size"] == "1" else next(stream)
 
-            self.assertIsNone(confirm(har(entry(), entry(size="1", status=200)), BASE, SPEC, app, lambda _: None))
+            self.assertEqual(confirm(har(entry(), entry(size="1", status=200)), BASE, SPEC, app, lambda _: None), [])
 
 
 class ReportTest(unittest.TestCase):
