@@ -16,10 +16,13 @@ else
 fi
 
 FE_TREE="$(git rev-parse HEAD:zhiguang_fe 2>/dev/null || echo none)"
-if [ ! -f dist/index.html ] || [ "$(cat dist/.fe-tree 2>/dev/null || true)" != "$FE_TREE" ]; then
+export VITE_NATIVE_DSH_ENTRY_ENABLED="${VITE_NATIVE_DSH_ENTRY_ENABLED:-false}"
+case "$VITE_NATIVE_DSH_ENTRY_ENABLED" in true|false) ;; *) echo 'Invalid native DSH frontend flag' >&2; exit 1 ;; esac
+FE_BUILD_KEY="$FE_TREE:native-dsh=$VITE_NATIVE_DSH_ENTRY_ENABLED"
+if [ ! -f dist/index.html ] || [ "$(cat dist/.fe-tree 2>/dev/null || true)" != "$FE_BUILD_KEY" ]; then
   echo "构建前端 dist（源码变化或缓存不存在）"
   npm run build
-  printf '%s\n' "$FE_TREE" > dist/.fe-tree
+  printf '%s\n' "$FE_BUILD_KEY" > dist/.fe-tree
 else
   echo "Reuse cached zhiguang_fe/dist"
 fi

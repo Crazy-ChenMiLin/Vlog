@@ -1068,7 +1068,14 @@ jobs:
 
       - name: Prepare frontend dist (reuse/build on self-hosted runner)
         if: needs.changes.outputs.frontend == 'true'
-        run: bash zhiguang_be/scripts/ci/frontend-dist.sh
+        env:
+          VITE_NATIVE_DSH_ENTRY_ENABLED: ${{ vars.ZG_NATIVE_DSH_ENTRY_ENABLED == 'true' && 'true' || 'false' }}
+          CLOUD_SITE_DOMAIN: ${{ vars.CLOUD_SITE_DOMAIN || 'web.chenmilin.xyz' }}
+        run: |
+          if [[ "$VITE_NATIVE_DSH_ENTRY_ENABLED" == true ]]; then
+            node zhiguang_be/scripts/deploy/check-native-dsh-route.mjs "$CLOUD_SITE_DOMAIN"
+          fi
+          bash zhiguang_be/scripts/ci/frontend-dist.sh
 
       - name: Deploy frontend to cloud gateway
         if: needs.changes.outputs.frontend == 'true'
