@@ -57,7 +57,14 @@ export async function loadProvisionedInstances(file, { allowEmpty = false, socke
         const stat = await fs.lstat(socket)
         if (!stat.isSocket() || stat.uid !== process.getuid() || (stat.mode & 0o022)) throw new Error('Unsafe DSH socket ownership or permissions')
       }
-      if (ownerCookieFile !== path.posix.join(dir, 'owner.cookie')) throw new Error('DSH owner credential is outside its dedicated account directory')
+      // Existing manifests may keep private owner cookies in a separate operator-managed directory.
+      // The file is still opened without following the final symlink and must be gateway-owned 0600.
+      if (ownerCookieFile !== path.posix.join(dir, 'owner.cookie')) {
+        for (let parent = path.posix.dirname(ownerCookieFile); ; parent = path.posix.dirname(parent)) {
+          await checkDirectory(parent)
+          if (parent === '/') break
+        }
+      }
     }
     entries.set(key, { key, socketPath, controlSocket, ownerCookieFile })
   }

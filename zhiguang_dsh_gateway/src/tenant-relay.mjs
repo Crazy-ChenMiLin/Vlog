@@ -4,8 +4,8 @@ import { once } from 'node:events'
 export async function openTenantRelay(instance, socketPath) {
   function nativeHeaders(req) {
     const headers = { ...req.headers, host: `127.0.0.1:${instance.port}`, origin: `http://127.0.0.1:${instance.port}` }
-    // Drop ambient cookies. Only the private gateway's explicit owner credential can be promoted.
-    const owner = headers['x-zhiguang-tenant-owner']
+    // This Unix-only relay accepts only the exact cookie selected by the gateway for this tenant.
+    const owner = headers.cookie
     delete headers.cookie
     delete headers['x-zhiguang-tenant-owner']
     if (!headers['x-zhiguang-admin-view'] && typeof owner === 'string' && owner && owner === instance.cookie) {

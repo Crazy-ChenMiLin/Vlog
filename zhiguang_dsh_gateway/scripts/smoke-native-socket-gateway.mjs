@@ -122,7 +122,11 @@ try {
   }
   assert.notEqual(sessions.get(keys[0]).sessionId, sessions.get(keys[1]).sessionId)
   for (const key of keys) {
-    const viewer = await request(`/admin/view/${key}/`, { headers: { Cookie: admin } })
+    // Present a real owner credential through an untrusted public header: viewer must remain non-owner.
+    const forged = (await fs.readFile(`/fixtures/${key}/owner.cookie`, 'utf8')).trim()
+    const viewer = await request(`/admin/view/${key}/`, { headers: {
+      Cookie: `${admin}; ${forged}`, 'X-Zhiguang-Tenant-Owner': forged,
+    } })
     assert.equal(viewer.status, 200)
     assert.equal(viewer.headers.getSetCookie().length, 0)
     const html = await viewer.text()

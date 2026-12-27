@@ -644,10 +644,8 @@ export class DshGateway {
     const { authority, origin } = transport
     headers.host = authority
     headers.origin = origin
-    if (credentials.cookie) {
-      if (this.config.provisionedSite) headers['x-zhiguang-tenant-owner'] = credentials.cookie
-      else headers.cookie = credentials.cookie
-    }
+    // This header is freshly constructed from the private credential, never copied from the browser.
+    if (credentials.cookie) headers.cookie = credentials.cookie
     if (credentials['x-zhiguang-admin-view']) headers['x-zhiguang-admin-view'] = credentials['x-zhiguang-admin-view']
     headers.referer = `${origin}${upstreamPath}`
     return headers

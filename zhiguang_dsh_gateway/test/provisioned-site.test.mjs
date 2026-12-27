@@ -5,7 +5,7 @@ import { DshGateway } from '../src/gateway.mjs'
 import { AccountRegistry } from '../src/accounts.mjs'
 import { proxyRequest } from './fixtures/loopback-proxy-request.mjs'
 
-const publicOrigin = 'https://site.example.test'
+const publicOrigin = 'https://site.example.test:8443'
 const settings = { port: 0, provisionedSite: true, publicOrigin, mountPath: '/native-dsh', allowAccessTokenExchange: true, modelMode: 'external-runtime' }
 
 test('site gateway refuses to start without isolation or with preview configuration', () => {

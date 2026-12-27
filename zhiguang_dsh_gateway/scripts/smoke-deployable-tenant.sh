@@ -41,7 +41,7 @@ for (let i = 0; i < 120 && !cookie; i++) {
 assert.ok(cookie, 'tenant failed to publish owner credential')
 assert.ok((await fs.lstat('/tenant/sockets/view.sock')).isSocket())
 const page = await new Promise((resolve, reject) => {
-  http.get({ socketPath, path: '/', headers: { 'X-Zhiguang-Tenant-Owner': cookie }, signal: AbortSignal.timeout(5000) }, res => {
+  http.get({ socketPath, path: '/', headers: { Cookie: cookie }, signal: AbortSignal.timeout(5000) }, res => {
     res.setEncoding('utf8'); let body = ''
     res.on('data', part => { body += part }); res.on('end', () => resolve({ status: res.statusCode, body }))
     res.on('error', reject)
@@ -53,7 +53,7 @@ const rpc = async (method, args) => {
   const body = JSON.stringify({ type: 'client-request', rpcId: 'tenant-restart-fixture', method, payload: { args } })
   const result = await new Promise((resolve, reject) => {
     const req = http.request({ socketPath, path: '/api/' + method, method: 'POST', signal: AbortSignal.timeout(5000),
-      headers: { 'X-Zhiguang-Tenant-Owner': cookie, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
+      headers: { Cookie: cookie, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
     }, res => {
       assert.equal(res.statusCode, 200)
       res.setEncoding('utf8'); let data = ''
