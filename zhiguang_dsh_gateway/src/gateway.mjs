@@ -320,17 +320,19 @@ export class DshGateway {
     let account
     try { account = this.registry.touch(user) } catch { return sendJson(res, 502, { error: 'invalid_identity' }) }
     // Deliberately do not acquire or adopt the site's refresh credential. Revalidate this access token.
-    this.#issueSession(req, res, account, { accessToken: token, exchangeOnly: true })
+    this.#issueSession(req, res, account, { accessToken: token, exchangeOnly: true }, { json: req.headers.accept === 'application/json' })
   }
 
-  #issueSession(req, res, account, tokens) {
+  #issueSession(req, res, account, tokens, { json = false } = {}) {
     const previous = this.sessions.fromRequest(req)
     if (previous) this.#invalidateSession(previous.sid)
     const session = this.sessions.create(account, tokens)
     const maxAgeSeconds = Math.floor(this.config.sessionTtlMs / 1000)
     res.setHeader('Set-Cookie', sessionCookieHeader(session.sid, { secure: this.#isSecure(req), maxAgeSeconds }))
     this.#log('info', `login ok account=${account.key} role=${account.role}`)
-    redirect(res, 303, account.role === 'ADMIN' ? '/admin' : `/accounts/${account.key}/`)
+    const location = account.role === 'ADMIN' ? '/admin' : `/accounts/${account.key}/`
+    if (json) return sendJson(res, 200, { location })
+    redirect(res, 303, location)
   }
 
   async #handleLogout(req, res) {
