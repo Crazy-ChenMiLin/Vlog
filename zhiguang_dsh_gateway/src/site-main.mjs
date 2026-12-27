@@ -15,6 +15,7 @@ const config = loadConfig({}, {
   publicOrigin: ZG_NATIVE_SITE_ORIGIN, provisionedSite: true, mountPath: '/native-dsh', allowAccessTokenExchange: true,
   port: 18091, authBaseUrl: ZHIGUANG_AUTH_BASE_URL, runtimeRoot: ZHIGUANG_DSH_RUNTIME_ROOT,
   modelMode: 'external-runtime',
+  releaseRevision: /^[a-f0-9]{40}$/u.test(process.env.ZG_NATIVE_RELEASE_SHA ?? '') ? process.env.ZG_NATIVE_RELEASE_SHA : undefined,
 })
 await fs.mkdir(config.runtimeRoot, { recursive: true, mode: 0o700 })
 const state = await fs.lstat(config.runtimeRoot)
