@@ -668,8 +668,9 @@ jobs:
           REPO="${GITHUB_REPOSITORY:?missing GITHUB_REPOSITORY}"
           SHA="${GITHUB_SHA:?missing GITHUB_SHA}"
           BASE=""
-          DIRECT_FETCH_TIMEOUT="${GIT_AI_GATE_DIRECT_TIMEOUT:-12}"
-          MIRROR_FETCH_TIMEOUT="${GIT_AI_GATE_MIRROR_TIMEOUT:-12}"
+          # Try both routes quickly first, then allow a full fetch window on retry.
+          direct_timeouts=("${GIT_AI_GATE_DIRECT_TIMEOUT:-12}" "${GIT_AI_GATE_DIRECT_RETRY_TIMEOUT:-45}")
+          mirror_timeouts=("${GIT_AI_GATE_MIRROR_TIMEOUT:-12}" "${GIT_AI_GATE_MIRROR_RETRY_TIMEOUT:-15}")
           MIRROR="https://gh-proxy.com/https://github.com/"
 
           valid_sha() {
@@ -784,7 +785,7 @@ jobs:
           }
 
           fetch_exact() {
-            local commit destination route round url limit
+            local commit destination route round url limit timeout_index
             local -a refspecs=()
             for commit in "$@"; do
               if ! have_commit "$commit"; then
@@ -806,10 +807,14 @@ jobs:
             fi
 
             for round in 1 2; do
+              timeout_index=$((round - 1))
               for route in "${routes[@]}"; do
                 url="https://github.com/${REPO}.git"
-                limit="$DIRECT_FETCH_TIMEOUT"
-                if [ "$route" = mirror ]; then url="${MIRROR}${REPO}.git"; limit="$MIRROR_FETCH_TIMEOUT"; fi
+                limit="${direct_timeouts[timeout_index]}"
+                if [ "$route" = mirror ]; then
+                  url="${MIRROR}${REPO}.git"
+                  limit="${mirror_timeouts[timeout_index]}"
+                fi
                 echo "AI checkout fetch: round=$round route=$route timeout=${limit}s inputs=${#refspecs[@]}"
                 if "${fetch_env[@]}" timeout --kill-after=2 "$limit" git --git-dir="$fetch_root/git" \
                   -c http.version=HTTP/1.1 fetch --no-tags --no-recurse-submodules --depth=1 "$url" "${refspecs[@]}"; then
