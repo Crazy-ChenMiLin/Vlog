@@ -38,6 +38,7 @@ export function loadConfig(env = process.env, overrides = {}) {
     // Enabled only by a trusted deployment that supplies an audited same-origin entrypoint.
     allowAccessTokenExchange: overrides.allowAccessTokenExchange === true,
     mountPath: overrides.mountPath ?? '',
+    localSiteOrigin: overrides.localSiteOrigin ?? '',
   }
   if (!Number.isSafeInteger(config.maxInstances) || config.maxInstances < 1 || config.maxInstances > 16) {
     throw new Error('GATEWAY_MAX_INSTANCES must be between 1 and 16')
@@ -45,6 +46,12 @@ export function loadConfig(env = process.env, overrides = {}) {
   if (!['mock'].includes(config.modelMode)) throw new Error('GATEWAY_MODEL_MODE only supports "mock" in this isolated gateway build')
   if (!['', '/native-dsh'].includes(config.mountPath)) throw new Error('Invalid native DSH mount path')
   if (config.publicOrigin) throw new Error('This acceptance build cannot use a public origin')
+  if (config.localSiteOrigin) {
+    const url = new URL(config.localSiteOrigin)
+    if (url.origin !== config.localSiteOrigin || url.protocol !== 'http:' || url.hostname !== '127.0.0.1') {
+      throw new Error('The local acceptance site origin must be exact loopback HTTP')
+    }
+  }
   if (config.host !== '127.0.0.1') throw new Error('This acceptance build must bind only to 127.0.0.1')
   return config
 }

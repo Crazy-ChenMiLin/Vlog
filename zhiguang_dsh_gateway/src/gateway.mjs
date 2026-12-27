@@ -139,7 +139,7 @@ export class DshGateway {
       this.server.listen(this.config.port, this.config.host, resolve)
     })
     this.port = this.server.address().port
-    this.gatewayOrigin = this.config.publicOrigin || `http://${this.config.host === '0.0.0.0' ? '127.0.0.1' : this.config.host}:${this.port}`
+    this.gatewayOrigin = this.config.localSiteOrigin || this.config.publicOrigin || this.address
     if (!this.instanceManager) {
       this.instanceManager = new DshInstanceManager({
         config: this.config,

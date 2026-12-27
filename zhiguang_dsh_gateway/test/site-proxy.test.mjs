@@ -38,7 +38,7 @@ test('same-origin proxy preserves DSH mount, asset routing and account boundary'
     req.pipe(upstream)
   })
   const siteOrigin = `http://127.0.0.1:${site.address().port}`
-  gateway = new DshGateway(loadConfig({}, { port: 0, mountPath: '/native-dsh', allowAccessTokenExchange: true }), {
+  gateway = new DshGateway(loadConfig({}, { port: 0, mountPath: '/native-dsh', localSiteOrigin: siteOrigin, allowAccessTokenExchange: true }), {
     logger: () => {}, registry: new AccountRegistry(),
     authClient: { async me() { return { id: '41', role: 'USER' } } },
     instanceManager: { async stopAll() {}, async ensure(account) {
@@ -48,8 +48,6 @@ test('same-origin proxy preserves DSH mount, asset routing and account boundary'
   })
   t.after(() => gateway.close())
   await gateway.start()
-  // Set the browser origin explicitly for the disposable reverse proxy fixture.
-  gateway.gatewayOrigin = siteOrigin
   const exchange = await fetch(`${siteOrigin}/native-dsh/auth/exchange`, { method: 'POST', redirect: 'error', headers: {
     Origin: siteOrigin, Accept: 'application/json', Authorization: 'Bearer fixture-access',
   } })
