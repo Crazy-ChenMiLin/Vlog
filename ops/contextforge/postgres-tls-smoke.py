@@ -19,7 +19,7 @@ def main():
     parser.add_argument('--openssl', default='openssl')
     args = parser.parse_args()
     prefix = 'cf-pg-tls-' + secrets.token_hex(6)
-    network, server = prefix + '-net', prefix + '-db'
+    network, server, gateway = prefix + '-net', prefix + '-db', prefix + '-gateway'
     password = secrets.token_hex(24)
 
     def docker(*cmd, **kwargs):
@@ -95,7 +95,42 @@ def main():
             if plaintext.returncode != 1 or 'FAIL: PostgreSQL readiness check failed (OperationalError)' not in plaintext.stdout:
                 raise RuntimeError('TLS-only fixture did not reject plaintext transport')
             print('PASS: native TLS/SCRAM accepts the correct identity and rejects wrong CA, hostname, password and plaintext.')
+            # Run the unmodified gateway startup/migrations using the same verified
+            # connection path. No host port, production secrets or network egress.
+            tls_url = (f'postgresql+psycopg://contextforge_app:{password}@fixture-db/contextforge'
+                       '?sslmode=verify-full&sslrootcert=/fixture/trusted.pem')
+            # This file holds only a generated password for the temporary cluster.
+            env_file = root / 'fixture.env'
+            with os.fdopen(os.open(env_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w', encoding='ascii') as file:
+                file.write('DATABASE_URL=' + tls_url + '\n')
+            starter = ('import os,secrets; '
+                       'os.environ.update({k:"Aa!7"+secrets.token_hex(32) for k in '
+                       '("JWT_SECRET_KEY","AUTH_ENCRYPTION_SECRET","PLATFORM_ADMIN_PASSWORD","DEFAULT_USER_PASSWORD")}); '
+                       'os.execv("./docker-entrypoint.sh",["./docker-entrypoint.sh"])')
+            docker('run', '-d', '--pull', 'never', '--name', gateway, '--network', network,
+                   '--env-file', str(env_file), '--mount', mounts['trusted.pem'], '--entrypoint', 'python3',
+                   '-e', 'HOST=127.0.0.1', '-e', 'CACHE_TYPE=memory', '-e', 'GUNICORN_WORKERS=1',
+                   '-e', 'MCP_REQUIRE_AUTH=true', '-e', 'AUTH_REQUIRED=true', '-e', 'EMAIL_AUTH_ENABLED=true',
+                   '-e', 'PLATFORM_ADMIN_EMAIL=fixture@example.invalid', CLIENT, '-c', starter,
+                   text=True, capture_output=True)
+            health = ('import json,urllib.request; r=urllib.request.urlopen("http://127.0.0.1:4444/health",timeout=2); '
+                      'assert json.load(r)["status"]=="healthy"')
+            for _ in range(35):
+                check = subprocess.run(['docker', 'exec', gateway, 'python3', '-c', health],
+                                       capture_output=True, timeout=4)
+                if check.returncode == 0:
+                    break
+                time.sleep(1)
+            else:
+                raise RuntimeError('Actual gateway did not become healthy with the verified database connection')
+            session = docker(*sql, '-At', input="SELECT count(*)>0 FROM pg_stat_activity a JOIN pg_stat_ssl s USING (pid) "
+                                             "WHERE a.usename='contextforge_app' AND a.datname='contextforge' AND s.ssl;\n",
+                             text=True, capture_output=True)
+            if session.stdout.strip() != 't':
+                raise RuntimeError('No live gateway database connection using native TLS was observed')
+            print('PASS: real ContextForge startup and database sessions use verified native PostgreSQL TLS.')
         finally:
+            subprocess.run(['docker', 'rm', '-f', '-v', gateway], timeout=15, capture_output=True)
             subprocess.run(['docker', 'rm', '-f', '-v', server], timeout=15, capture_output=True)
             subprocess.run(['docker', 'network', 'rm', network], timeout=15, capture_output=True)
 
