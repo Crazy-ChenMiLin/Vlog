@@ -158,6 +158,17 @@ def read_counts(directory, since=None, actor_expected=None, require_success=Fals
     return counts, (len(sources), attributed, missing_identity, restricted, invalid_shape)
 
 
+def read_expected_actor(source):
+    raw = source.read(257)
+    actor = raw.removesuffix(b'\r\n') if raw.endswith(b'\r\n') else raw.removesuffix(b'\n')
+    if not 0 < len(actor) <= 254:
+        raise ValueError('Invalid actor filter')
+    value = actor.decode('utf-8')
+    if value == 'anonymous' or any(ch.isspace() or not ch.isprintable() for ch in value):
+        raise ValueError('Invalid actor filter')
+    return value
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
@@ -167,8 +178,9 @@ def main():
     parser.add_argument('--expect-route', type=route_expectation, action='append', default=[],
                         help='Require a matching tool and virtual-server ID on the same span (TOOL=ID)')
     parser.add_argument('--since', help='Only count records at or after this ISO 8601 instant with timezone')
-    parser.add_argument('--actor-stdin', action='store_true',
-                        help='Require expected tools for the exact authenticated actor supplied over stdin')
+    actor_input = parser.add_mutually_exclusive_group()
+    actor_input.add_argument('--actor-stdin', action='store_true', help='Read the exact expected actor from stdin')
+    actor_input.add_argument('--actor-file', type=Path, help='Read the exact expected actor from a protected text file')
     parser.add_argument('--require-success', action='store_true',
                         help='Require an explicit OTLP OK span for each expected tool, not an error or unset status')
     parser.add_argument('--strict-fields', action='store_true',
@@ -188,13 +200,17 @@ def main():
     if len(routes) != len(args.expect_route):
         parser.error('Each route expectation must have a unique tool name')
     expected = set(args.expect_tool) | routes.keys()
-    if args.require_success and not expected:
-        parser.error('--require-success needs at least one --expect-tool')
+    if (args.require_success or args.actor_stdin or args.actor_file) and not expected:
+        parser.error('Actor and success filters need --expect-tool or --expect-route')
     try:
-        actor = sys.stdin.read(256).rstrip('\r\n') if args.actor_stdin else None
-        if args.actor_stdin and (not actor or len(actor) > 254 or any(c.isspace() for c in actor)
-                                 or actor == 'anonymous' or not expected):
-            raise ValueError('Invalid actor filter or no expected tools')
+        actor = None
+        if args.actor_stdin:
+            actor = read_expected_actor(sys.stdin.buffer)
+        elif args.actor_file:
+            if args.actor_file.is_symlink() or not args.actor_file.is_file():
+                raise ValueError('Expected a regular protected actor file')
+            with args.actor_file.open('rb') as file:
+                actor = read_expected_actor(file)
         counts, stats = read_counts(args.directory, args.since, actor, args.require_success, args.strict_fields,
                                    stdin=sys.stdin.buffer if args.audit_stdin else None, routes=routes,
                                    owner_only=args.owner_only, reject_acl=args.reject_extended_acl)

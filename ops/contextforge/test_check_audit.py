@@ -32,6 +32,12 @@ class CheckAuditTests(unittest.TestCase):
             attributes.append({'key': 'user.email', 'value': {'stringValue': actor}})
         return {'name': 'tool.invoke', 'startTimeUnixNano': '1', 'attributes': attributes, **extra}
 
+    def test_actor_input_accepts_one_bounded_line_only(self):
+        self.assertEqual(audit.read_expected_actor(io.BytesIO(b'fixture@example.invalid\r\n')), 'fixture@example.invalid')
+        for raw in (b'', b'fixture\n\n', b'fixture\x00', b'anonymous', b'a' * 255, b'\xff'):
+            with self.subTest(raw=raw[:16]), self.assertRaises(ValueError):
+                audit.read_expected_actor(io.BytesIO(raw))
+
     def test_route_must_match_on_the_same_successful_span(self):
         server = 'a' * 32
         wrong = self.span(status={'code': 1})
