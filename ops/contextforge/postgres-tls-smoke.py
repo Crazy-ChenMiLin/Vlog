@@ -2,6 +2,7 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import tempfile
@@ -21,6 +22,7 @@ def main():
     prefix = 'cf-pg-tls-' + secrets.token_hex(6)
     network, server, gateway = prefix + '-net', prefix + '-db', prefix + '-gateway'
     password = secrets.token_hex(24)
+    admin_password = 'Aa!7' + secrets.token_hex(24)
 
     def docker(*cmd, **kwargs):
         return subprocess.run(['docker', *cmd], timeout=30, check=True, **kwargs)
@@ -102,16 +104,17 @@ def main():
             # This file holds only a generated password for the temporary cluster.
             env_file = root / 'fixture.env'
             with os.fdopen(os.open(env_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w', encoding='ascii') as file:
-                file.write('DATABASE_URL=' + tls_url + '\n')
+                file.write('DATABASE_URL=' + tls_url + '\nPLATFORM_ADMIN_PASSWORD=' + admin_password + '\n')
             starter = ('import os,secrets; '
                        'os.environ.update({k:"Aa!7"+secrets.token_hex(32) for k in '
-                       '("JWT_SECRET_KEY","AUTH_ENCRYPTION_SECRET","PLATFORM_ADMIN_PASSWORD","DEFAULT_USER_PASSWORD")}); '
+                       '("JWT_SECRET_KEY","AUTH_ENCRYPTION_SECRET","DEFAULT_USER_PASSWORD")}); '
                        'os.execv("./docker-entrypoint.sh",["./docker-entrypoint.sh"])')
             docker('run', '-d', '--pull', 'never', '--name', gateway, '--network', network,
                    '--env-file', str(env_file), '--mount', mounts['trusted.pem'], '--entrypoint', 'python3',
                    '-e', 'HOST=127.0.0.1', '-e', 'CACHE_TYPE=memory', '-e', 'GUNICORN_WORKERS=1',
                    '-e', 'MCP_REQUIRE_AUTH=true', '-e', 'AUTH_REQUIRED=true', '-e', 'EMAIL_AUTH_ENABLED=true',
-                   '-e', 'PLATFORM_ADMIN_EMAIL=fixture@example.invalid', CLIENT, '-c', starter,
+                   '-e', 'MCPGATEWAY_ADMIN_API_ENABLED=true', '-e', 'MCP_CLIENT_AUTH_ENABLED=true',
+                   '-e', 'PLATFORM_ADMIN_EMAIL=fixture@example.com', CLIENT, '-c', starter,
                    text=True, capture_output=True)
             health = ('import json,urllib.request; r=urllib.request.urlopen("http://127.0.0.1:4444/health",timeout=2); '
                       'assert json.load(r)["status"]=="healthy"')
@@ -123,11 +126,36 @@ def main():
                 time.sleep(1)
             else:
                 raise RuntimeError('Actual gateway did not become healthy with the verified database connection')
-            session = docker(*sql, '-At', input="SELECT count(*)>0 FROM pg_stat_activity a JOIN pg_stat_ssl s USING (pid) "
-                                             "WHERE a.usename='contextforge_app' AND a.datname='contextforge' AND s.ssl;\n",
+            gateway_check = '''import json,sys,urllib.request,urllib.error
+base = 'http://127.0.0.1:4444'
+payload = json.dumps({'email': 'fixture@example.com', 'password': sys.stdin.readline().strip()}).encode()
+with urllib.request.urlopen(urllib.request.Request(base+'/auth/email/login', data=payload,
+                            headers={'Content-Type':'application/json'}), timeout=5) as response:
+    token = json.load(response)['access_token']
+assert token
+with urllib.request.urlopen(urllib.request.Request(base+'/servers',
+                            headers={'Authorization':'Bearer '+token}), timeout=5) as response:
+    data = json.load(response)
+    assert isinstance(data,(dict,list))
+request = urllib.request.Request(base+'/mcp', data=b'{"jsonrpc":"2.0","id":1,"method":"initialize"}',
+                                 headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream'})
+try:
+    with urllib.request.urlopen(request, timeout=5):
+        raise RuntimeError('Anonymous MCP request unexpectedly allowed')
+except urllib.error.HTTPError as exc:
+    assert exc.code in (401,403)
+'''
+            operations = subprocess.run(['docker', 'exec', '-i', gateway, 'python3', '-c', gateway_check],
+                                        input=admin_password + '\n', text=True, capture_output=True, timeout=20)
+            if operations.returncode:
+                statuses = re.findall(r'HTTP Error [0-9]{3}', operations.stderr)
+                raise RuntimeError('Gateway requests failed: ' + (statuses[-1] if statuses else 'unexpected response'))
+            session = docker(*sql, '-At', input="SELECT count(*)>0 AND bool_and(COALESCE(s.ssl,false)) "
+                             "FROM pg_stat_activity a LEFT JOIN pg_stat_ssl s USING (pid) "
+                             "WHERE a.usename='contextforge_app' AND a.datname='contextforge';\n",
                              text=True, capture_output=True)
             if session.stdout.strip() != 't':
-                raise RuntimeError('No live gateway database connection using native TLS was observed')
+                raise RuntimeError('Expected every live gateway database session to use native TLS')
             print('PASS: real ContextForge startup and database sessions use verified native PostgreSQL TLS.')
         finally:
             subprocess.run(['docker', 'rm', '-f', '-v', gateway], timeout=15, capture_output=True)
