@@ -44,7 +44,8 @@ def strict_fields(resource, scope, span):
 def reject_extended_acl(path, names):
     for name in names:
         try:
-            value = os.getxattr(path, name, follow_symlinks=False)
+            value = (os.getxattr(path, name) if isinstance(path, int)
+                     else os.getxattr(path, name, follow_symlinks=False))
         except OSError as exc:
             if exc.errno == errno.ENODATA:
                 continue
@@ -76,7 +77,25 @@ def audit_files(directory, owner_only=False, reject_acl=False):
             raise ValueError('Audit file mode, owner or link count is unexpected')
         if reject_acl:
             reject_extended_acl(path, ('system.posix_acl_access',))
-    return paths
+    return [(path, directory_stat.st_uid) for path in paths]
+
+
+def read_protected_file(path, directory_uid, owner_only, reject_acl):
+    # Revalidate the opened object; rotations or path replacement may occur
+    # after enumeration. O_NONBLOCK prevents a substituted FIFO from hanging.
+    flags = os.O_RDONLY | getattr(os, 'O_BINARY', 0)
+    if os.name == 'posix':
+        flags |= os.O_NOFOLLOW | os.O_NONBLOCK
+    fd = os.open(path, flags)
+    with os.fdopen(fd, 'rb') as file:
+        st = os.fstat(file.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_SIZE:
+            raise ValueError('Opened audit entry is not a bounded regular file')
+        if owner_only and (stat.S_IMODE(st.st_mode) != 0o600 or st.st_uid != directory_uid or st.st_nlink != 1):
+            raise ValueError('Opened audit file mode, owner or link count is unexpected')
+        if reject_acl:
+            reject_extended_acl(file.fileno(), ('system.posix_acl_access',))
+        return file.read(MAX_SIZE + 1)
 
 
 def route_expectation(value):
@@ -96,8 +115,8 @@ def read_counts(directory, since=None, actor_expected=None, require_success=Fals
     missing_identity = restricted = invalid_shape = 0
     for source in sources:
         if stdin is None:
-            with source.open('rb') as file:
-                data = file.read(MAX_SIZE + 1)
+            path, owner = source
+            data = read_protected_file(path, owner, owner_only, reject_acl)
         else:
             data = source.read(MAX_SIZE + 1)
         if len(data) > MAX_SIZE:

@@ -70,6 +70,25 @@ class CheckAuditTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit.read_counts(self.root, owner_only=True)
 
+    @unittest.skipUnless(os.name == 'posix', 'POSIX no-follow file open')
+    def test_open_revalidates_a_file_replaced_after_listing(self):
+        entry = self.write([self.span()])
+        self.root.chmod(0o700)
+        entry.chmod(0o600)
+        [(path, owner)] = audit.audit_files(self.root, owner_only=True)
+        path.chmod(0o644)
+        with self.assertRaises(ValueError):
+            audit.read_protected_file(path, owner, True, False)
+        other = self.write([self.span()], 'disposable-other')
+        path.unlink()
+        path.symlink_to(other)
+        with self.assertRaises(OSError):
+            audit.read_protected_file(path, owner, True, False)
+        path.unlink()
+        os.mkfifo(path, 0o600)
+        with self.assertRaises(ValueError):
+            audit.read_protected_file(path, owner, True, False)
+
     def test_stdin_is_equivalent_to_one_bounded_file(self):
         file = self.write([self.span(status={'code': 1})])
         data = io.BytesIO(file.read_bytes())
