@@ -32,6 +32,8 @@ async def check_routes(args, token, tls):
     origin = urlunsplit((url.scheme, url.netloc, '', '', ''))
     async with httpx2.AsyncClient(timeout=8, follow_redirects=False, trust_env=False, verify=tls) as client:
         async with client.stream('POST', args.url, json=INIT, headers=MCP_HEADERS) as response:
+            if args.require_auth_challenge and response.status_code != 401:
+                raise CanaryError(f'Expected ingress to reach the authentication layer (HTTP {response.status_code})')
             if response.status_code not in (401, 403):
                 raise CanaryError(f'Anonymous virtual-server connection was not rejected (HTTP {response.status_code})')
         for path in BLOCKED_PATHS:
@@ -163,6 +165,8 @@ def main():
     parser.add_argument('--allow-local-http', action='store_true', help='Allow the isolated Compose ingress fixture only')
     parser.add_argument('--token-stdin', action='store_true', help='Read bearer token from stdin instead of a terminal prompt')
     parser.add_argument('--ca-file', help='Explicit trusted CA for the pilot HTTPS endpoint')
+    parser.add_argument('--require-auth-challenge', action='store_true',
+                        help='Require anonymous HTTP 401 on an approved route; a source-level 403 does not pass')
     parser.add_argument('--call-timeout', type=int, choices=range(1, 61), default=45, metavar='SECONDS',
                         help='SDK request timeout; allow the gateway time to return its own bounded error (default: 45)')
     parser.add_argument('--approved-call-budget', type=int, choices=range(1, 61), metavar='SECONDS',

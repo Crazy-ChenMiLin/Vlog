@@ -2,18 +2,21 @@
 import ast
 import asyncio
 import json
+from contextlib import asynccontextmanager
 from pathlib import Path
 import re
 import secrets
 from types import SimpleNamespace
 import unittest
+from urllib.parse import urlsplit, urlunsplit
 
 
 def reporting_helpers():
     tree = ast.parse(Path(__file__).with_name('sdk-canary.py').read_text(encoding='utf-8'))
-    names = {'CanaryError', 'classify_tool_failure', 'failure_label', 'is_visibility_denial', 'approved_call', 'trace_hook'}
+    names = {'CanaryError', 'classify_tool_failure', 'failure_label', 'is_visibility_denial', 'approved_call', 'trace_hook', 'check_routes'}
     module = ast.Module(body=[node for node in tree.body if getattr(node, 'name', None) in names], type_ignores=[])
-    scope = {'re': re, 'asyncio': asyncio, 'json': json, 'secrets': secrets}
+    scope = {'re': re, 'asyncio': asyncio, 'json': json, 'secrets': secrets, 'urlsplit': urlsplit,
+             'urlunsplit': urlunsplit, 'INIT': {}, 'MCP_HEADERS': {}, 'BLOCKED_PATHS': ('/mcp',)}
     exec(compile(module, 'sdk-canary reporting helpers', 'exec'), scope)
     return scope
 
@@ -22,6 +25,27 @@ def reporting_helpers():
 class SdkDiagnosticsTests(unittest.TestCase):
     def setUp(self):
         self.helpers = reporting_helpers()
+
+    def test_source_level_denial_does_not_pass_auth_challenge_gate(self):
+        seen = []
+
+        class Client:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                pass
+
+            @asynccontextmanager
+            async def stream(self, method, url, **kwargs):
+                seen.append(kwargs['headers'])
+                yield SimpleNamespace(status_code=403)
+
+        self.helpers['httpx2'] = SimpleNamespace(AsyncClient=lambda **kwargs: Client())
+        args = SimpleNamespace(url='https://fixture.invalid/servers/example/mcp', require_auth_challenge=True)
+        with self.assertRaisesRegex(self.helpers['CanaryError'], 'Expected ingress to reach the authentication layer'):
+            asyncio.run(self.helpers['check_routes'](args, 'fixture-token', None))
+        self.assertEqual(seen, [{}])
 
     def test_classification_returns_only_fixed_labels(self):
         for message, expected in [('Unknown tool: fixture', 'tool_lookup'), ('deadline exceeded', 'timeout'),

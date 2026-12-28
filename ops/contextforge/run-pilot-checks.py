@@ -84,6 +84,8 @@ def canary_failure_category(stderr):
         tool_error = re.fullmatch(r'Read-only call failed: (tool_lookup|timeout|authorization|empty_result|tool_error) \(\d+\.\d{2}s\)', detail)
         if tool_error:
             return tool_error[1]
+        if detail == 'Expected ingress to reach the authentication layer (HTTP 403)':
+            return 'auth_layer_not_reached'
         if detail == 'Approved call exceeded the client wall-clock budget':
             return 'client_call_budget'
         if detail == 'Advertised tool set differs from the approved set':
@@ -167,7 +169,7 @@ def run():
                    '--mount', f'type=bind,source={root / "sdk-canary.py"},target=/tmp/canary.py,readonly',
                    '--mount', f'type=bind,source={ca},target=/tmp/ca.pem,readonly',
                    '--entrypoint', 'python3', SDK_IMAGE, '/tmp/canary.py', endpoint,
-                   '--ca-file', '/tmp/ca.pem', '--token-stdin', '--tool', called, '--expect-denied', excluded]
+                   '--ca-file', '/tmp/ca.pem', '--require-auth-challenge', '--token-stdin', '--tool', called, '--expect-denied', excluded]
         if args.approved_call_budget is not None:
             command.extend(['--approved-call-budget', str(args.approved_call_budget)])
         trace_id = secrets.token_hex(16) if args.trace_audit else None

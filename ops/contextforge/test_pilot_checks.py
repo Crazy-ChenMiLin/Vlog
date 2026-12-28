@@ -153,6 +153,7 @@ class ManifestPolicyTests(unittest.TestCase):
     def test_failure_category_only_persists_fixed_labels(self):
         for message, expected in (
                 ('MCPError,ReadTimeout', 'read_timeout'), ('ConnectTimeout', 'connect_timeout'),
+                ('Expected ingress to reach the authentication layer (HTTP 403)', 'auth_layer_not_reached'),
                 ('Read-only call failed: tool_lookup (2.10s)', 'tool_lookup'),
                 ('Advertised tool set differs from the approved set', 'catalog_mismatch'),
                 ('An excluded diagnostic tool did not return the expected visibility denial', 'visibility_denial_missing'),
