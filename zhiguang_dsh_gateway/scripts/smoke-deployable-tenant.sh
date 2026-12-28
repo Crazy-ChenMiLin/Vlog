@@ -23,7 +23,7 @@ docker run -d "${common[@]}" --name "$name" --user 1000:1000 \
   --mount "type=bind,source=$root,target=/work,readonly" -w /work \
   -e DSH_INSTALL_DIR=/app/node_modules/@deepseek-ai/dsh -e ZG_DSH_TENANT_KEY=u41 \
   -e ZG_DSH_SITE_ORIGIN=https://fixture.invalid -e ZG_DSH_MODEL_URL=https://model.fixture.invalid \
-  -e ZG_DSH_MODEL_KEY_FILE=/run/secrets/model-key --entrypoint sh "$image" \
+  -e ZG_DSH_MODEL_KEY_FILE=/run/secrets/model-key -e ZG_DSH_MODEL_ID=fixture-model/v1 --entrypoint sh "$image" \
   -c 'umask 077; printf fixture-key >/run/secrets/model-key && exec node src/tenant-main.mjs' >/dev/null
 }
 check_tenant() {

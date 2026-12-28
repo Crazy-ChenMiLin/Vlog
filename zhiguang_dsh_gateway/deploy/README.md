@@ -13,7 +13,7 @@
 
 ### 启动单账号容器
 
-在固定版本镜像、独立非 root 容器内运行 `node src/tenant-main.mjs`，提供 `ZG_DSH_TENANT_KEY`、`ZG_DSH_SITE_ORIGIN`、`DSH_INSTALL_DIR`、`ZG_DSH_MODEL_URL`、`ZG_DSH_MODEL_ID` 与 `ZG_DSH_MODEL_KEY_FILE=/run/secrets/model-key`。Compose 要求明确设置经批准的模型 ID；例如只有在批准使用 Magpie Auto 后才填 `auto/deepseek-v4.1-flash`，不会改现有管理员 DSH 的模型配置。模型地址必须是 HTTPS，给每个容器分配单独凭据，仅允许访问批准的模型上游。挂载独立的 `0700` 持久状态 `/tenant/state` 和独立的 `0700` 运行目录 `/tenant/sockets`；每次重新创建容器要用新的运行目录，不能复用残留的 socket 或 owner Cookie。网关只读挂载运行目录或使用可信的宿主发布机制，保持 owner Cookie 和 socket 权限匹配；不得把租户状态挂到网关。运行目录不得包含其他租户数据，容器不发布对外端口。按租户配置 CPU、内存、PID 限额并禁用额外 capabilities 和提权。
+在固定版本镜像、独立非 root 容器内运行 `node src/tenant-main.mjs`，提供 `ZG_DSH_TENANT_KEY`、`ZG_DSH_SITE_ORIGIN`、`DSH_INSTALL_DIR`、`ZG_DSH_MODEL_URL`、`ZG_DSH_MODEL_ID` 与 `ZG_DSH_MODEL_KEY_FILE=/run/secrets/model-key`。Compose 和直接运行租户入口都要求明确设置已经批准的模型 ID。`deepseek-official` 在这里是 DSH 的 DeepSeek 协议适配器，实际地址由 `ZG_DSH_MODEL_URL` 指定；模型 ID 必须由该端点和该租户凭据实际接受。若批准 Magpie Auto，才填 `auto/deepseek-v4.1-flash`，并在开放前以该租户凭据执行一次真实完成请求。不可达地址的验收只证明配置和隔离，不证明模型可用。不会改现有管理员 DSH 的模型配置。模型地址必须是 HTTPS，给每个容器分配单独凭据，仅允许访问批准的模型上游。挂载独立的 `0700` 持久状态 `/tenant/state` 和独立的 `0700` 运行目录 `/tenant/sockets`；每次重新创建容器要用新的运行目录，不能复用残留的 socket 或 owner Cookie。网关只读挂载运行目录或使用可信的宿主发布机制，保持 owner Cookie 和 socket 权限匹配；不得把租户状态挂到网关。运行目录不得包含其他租户数据，容器不发布对外端口。按租户配置 CPU、内存、PID 限额并禁用额外 capabilities 和提权。
 
 ### Compose 启动与接线
 
