@@ -3,6 +3,7 @@ import argparse
 from datetime import datetime, timedelta, timezone
 import http.client
 import json
+import os
 from pathlib import Path
 import secrets
 import subprocess
@@ -46,8 +47,10 @@ def main():
         return file
 
     stale, recent = seed_backup(15), seed_backup(13)
+    # Linux bind mounts preserve numeric ownership; the exporter creates 0600 files.
+    fixture_user = f'{os.getuid()}:{os.getgid()}' if hasattr(os, 'getuid') else '0:0'
     try:
-        docker('run', '-d', '--name', name, '-p', '127.0.0.1::4318', '--user', '0:0',
+        docker('run', '-d', '--name', name, '-p', '127.0.0.1::4318', '--user', fixture_user,
                '--mount', f'type=bind,source={data_dir},target=/var/audit',
                '--mount', f'type=bind,source={config},target=/etc/otelcol/audit.yaml,readonly',
                image, '--config=/etc/otelcol/audit.yaml')

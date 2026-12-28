@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import string
 import subprocess
 import time
 import urllib.error
@@ -12,6 +13,17 @@ from urllib.parse import quote
 import urllib.request
 
 from preflight import probe
+
+
+def fixture_password():
+    # Alternating letters and digits prevents sequential runs. Unique values
+    # within each group also prevent repeated adjacent pairs in the vendor policy.
+    rng = secrets.SystemRandom()
+    uppercase = rng.sample(string.ascii_uppercase, 5)
+    lowercase = rng.sample(string.ascii_lowercase, 5)
+    digits = rng.sample(string.digits, 10)
+    return '!'.join(''.join(letter + digit for letter, digit in zip(group, numbers))
+                    for group, numbers in ((uppercase, digits[:5]), (lowercase, digits[5:])))
 
 
 def main():
@@ -102,7 +114,7 @@ def main():
         admin = api('/auth/email/login', {'email': env['PLATFORM_ADMIN_EMAIL'],
                                           'password': env['PLATFORM_ADMIN_PASSWORD']})['access_token']
         def create_reader(email):
-            password = 'Aa!7Zx-Q3_' + secrets.token_urlsafe(32)
+            password = fixture_password()
             api('/auth/email/admin/users', {'email': email, 'password': password, 'is_admin': False}, admin)
             return password
 
@@ -240,10 +252,9 @@ def main():
             subprocess.run(command, cwd=root, env=env, input=reader + '\n', text=True, check=True, timeout=60)
         except subprocess.SubprocessError:
             raise RuntimeError('Official SDK acceptance check failed') from None
-        if args.rotate_reader:
-            verify_reader_rotation(reader, team_id, path, allowed['name'], headers)
+        rotation = verify_reader_rotation(reader, team_id, path, allowed['name'], headers) if args.rotate_reader else None
         removal_path = f'/teams/{team_id}/members/{quote(email, safe="")}'
-        before_removal = dump_database() if args.restore else None
+        before_removal = (rotation[0] if rotation else dump_database()) if args.restore else None
         removed, _, _ = request(removal_path, token=admin, http_method='DELETE')
         if not 200 <= removed < 300:
             raise RuntimeError(f'Team removal failed (HTTP {removed})')
@@ -311,7 +322,7 @@ def main():
             raise RuntimeError('Tool invocation attribution is required for this acceptance run')
         if args.restore:
             verify_restore(path, allowed['name'], expected_names, team_id, email, password, reader,
-                           outsider_email, outsider_password, before_removal, removal_path)
+                           outsider_email, outsider_password, before_removal, removal_path, rotation)
 
     def verify_reader_rotation(session_token, team_id, path, tool, headers):
         def issue(name):
@@ -332,7 +343,9 @@ def main():
         new_id, new = issue('Disposable reader replacement')
         if old_id == new_id or old == new or not successful(old) or not successful(new):
             raise RuntimeError('Reader credentials did not both work during overlap')
-        revoked, _, _ = request('/tokens/' + quote(str(old_id), safe=''), token=session_token, http_method='DELETE')
+        token_path = '/tokens/' + quote(str(old_id), safe='')
+        archive = dump_database() if args.restore else None
+        revoked, _, _ = request(token_path, token=session_token, http_method='DELETE')
         if revoked != 204:
             raise RuntimeError(f'Expected old Reader token revocation HTTP 204, received {revoked}')
         status, payload, _ = call(old)
@@ -341,6 +354,7 @@ def main():
         if not successful(new):
             raise RuntimeError('Replacement Reader credential failed after old token revocation')
         print('PASS: Reader rotation preserved overlap, rejected the revoked token, and kept its replacement working.')
+        return archive, token_path, old, new
 
     def dump_database():
         archive = subprocess.check_output([*compose, 'exec', '-T', 'smoke-db', 'pg_dump', '-Fc',
@@ -351,7 +365,7 @@ def main():
         return archive
 
     def verify_restore(path, tool, expected_names, team_id, removed_email, removed_password, old_token,
-                       outsider_email, outsider_password, before_removal, removal_path):
+                       outsider_email, outsider_password, before_removal, removal_path, rotation):
         # All commands run inside the disposable smoke database container. The archive
         # stays in process memory and neither database URL nor SQL results are printed.
         db = [*compose, 'exec', '-T', 'smoke-db']
@@ -421,10 +435,25 @@ def main():
         restore('contextforge_before_removal', before_removal)
         start_from('contextforge_before_removal')
         restored_admin = login(env['PLATFORM_ADMIN_EMAIL'], env['PLATFORM_ADMIN_PASSWORD'])
-        code, result, _ = rpc(path, 'tools/call', {'name': tool, 'arguments': {}}, old_token,
-                              {'MCP-Protocol-Version': init['protocolVersion']}, base=ingress)
-        if code != 200 or not result or not result.get('result', {}).get('content') or result['result'].get('isError'):
+        def can_invoke(token):
+            code, result, _ = rpc(path, 'tools/call', {'name': tool, 'arguments': {}}, token,
+                                  {'MCP-Protocol-Version': init['protocolVersion']}, base=ingress)
+            payload = (result or {}).get('result', {})
+            return code == 200 and bool(payload.get('content')) and not payload.get('isError')
+
+        if not can_invoke(old_token):
             raise RuntimeError('Pre-removal snapshot did not demonstrate stale reader access')
+        if rotation:
+            _, token_path, revoked_token, replacement = rotation
+            if not can_invoke(revoked_token) or not can_invoke(replacement):
+                raise RuntimeError('Pre-revocation snapshot did not recreate both Reader credentials')
+            owner_session = login(removed_email, removed_password)
+            revoked, _, _ = request(token_path, token=owner_session, http_method='DELETE')
+            if revoked != 204 or rpc(path, 'initialize', init, revoked_token, base=ingress)[0] not in (401, 403):
+                raise RuntimeError('Restored Reader token was not explicitly rejected after revocation replay')
+            if not can_invoke(replacement):
+                raise RuntimeError('Replayed token revocation unexpectedly blocked the replacement')
+            print('PASS: restoring before token revocation revived the old token; replay blocked it without affecting the replacement.')
         replay, _, _ = request(removal_path, token=restored_admin, http_method='DELETE')
         if not 200 <= replay < 300:
             raise RuntimeError(f'Restored membership removal failed (HTTP {replay})')
@@ -434,7 +463,7 @@ def main():
         # Prove the negatives above are policy decisions, not a universally broken fixture.
         # Grant a new account only in the restored disposable database; never re-add the removed reader.
         verifier = 'restore-verifier@example.com'
-        password = 'Aa!7Zx-Q3_' + secrets.token_urlsafe(32)
+        password = fixture_password()
         api('/auth/email/admin/users', {'email': verifier, 'password': password, 'is_admin': False}, restored_admin)
         api(f'/teams/{team_id}/members', {'email': verifier, 'role': 'member'}, restored_admin)
         token = login(verifier, password)
