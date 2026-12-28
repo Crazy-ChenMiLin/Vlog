@@ -21,6 +21,8 @@
 ├── .idea/
 ├── .workbuddy/
 │   └── memory/
+├── dsh-zhiguang-ui/
+│   └── locale/
 ├── news_collect/   # 资讯采集：Cloudflare Worker + D1 拉取脚本
 │   └── cf-worker/
 ├── test/   # E2E / 契约 / 集成测试，按业务域分子目录
@@ -41,6 +43,14 @@
 ├── zhiguang_cli/
 │   ├── examples/
 │   ├── lib/
+│   └── test/
+├── zhiguang_dsh_gateway/   # 原版 DSH Web 的账号授权与实例路由验收原型；不用于生产隔离
+│   ├── deploy/
+│   ├── dsh/
+│   ├── scripts/
+│   ├── src/
+│   └── test/
+├── zhiguang_dsh_worker/
 │   └── test/
 └── zhiguang_fe/   # React 前端
     ├── docs/
@@ -113,12 +123,13 @@
 ## 后端模块
 
 <!-- AUTO:backend-modules -->
-共 24 个业务包、24 个 Controller、363 个 Java 文件。
+共 26 个业务包、27 个 Controller、423 个 Java 文件。
 
 | 包 | Java 文件 | 职责 | 对外路径前缀 |
 | --- | --- | --- | --- |
 | `admin` | 8 | 管理员后台接口：知文商品分页检索与软删除 | `/api/v1/admin/know-posts` |
 | `agent` | 12 | 「@知光」评论触发的 Agent Run：调 AgentOS 取回答后以 AGENT 评论写回，另提供内部只读帖子接口 | `/api/internal/agent` |
+| `agentworkspace` | 34 | 个人 Agent 会话与消息的账号隔离、受限 DSH 调用和管理员只读审计 | `/api/v1/agent-workspace` |
 | `auth` | 62 | 注册登录、JWT 签发与刷新、验证码、OAuth/OIDC 多渠道登录、登录审计 | `/api/v1/auth`<br>`/api/v1/auth/campus`<br>`/api/v1/auth/github`<br>`/api/v1/auth/oauth` |
 | `benchmark` | 8 | RAG 评测内部接口，供评测脚本与 CI 调用固定 Gold 题 | `/api/internal/rag-benchmark` |
 | `botpost` | 17 | 资讯机器帖：采集结果落库与公开 Feed 读取 | `/api/v1/know-posts-bot`<br>`/api/internal/know-posts-bot` |
@@ -129,13 +140,14 @@
 | `counter` | 22 | 点赞/收藏位图与 SDS 定长计数：Lua 原子 toggle + Kafka 增量聚合 | `/api/v1/counter`<br>`/api/v1/action` |
 | `feedback` | 9 | 站内反馈提交，按用户限流后转成 GitHub issue | `/api/v1/feedback` |
 | `geo` | 2 | 面向搜索引擎与生成式引擎的公开内容端点：Sitemap、llms.txt、知文 Markdown 与爬虫直出 HTML | `/api/v1`<br>`/llms.txt`<br>`/sitemap.xml` |
-| `knowpost` | 21 | 知文核心域：草稿、预签名直传确认、元数据、发布状态机、详情与列表、首页 Feed | `/api/v1/knowposts` |
+| `knowpost` | 23 | 知文核心域：草稿、预签名直传确认、元数据、发布状态机、详情与列表、首页 Feed | `/api/v1/knowposts` |
 | `limit` | 2 | AI 问答三道限流：Redisson 全局令牌桶 + 分布式信号量 + 每用户滑动窗口 | — |
 | `llm` | 69 | 大模型与 RAG 全部能力：Agent 式编排、混合召回与 RRF 融合、HyDE、查询改写、多轮记忆、图谱增强、证据校验 | — |
 | `market` | 8 | 知文单篇付费市集：上架申请 → 审批网关回调 → 上架 → 下单 → 支付回调 → 永久阅读权益，含站内消息 | `/api/v1` |
 | `mcp` | 3 | MCP（模型上下文协议）服务：公开只读工具，供外部 AI 客户端检索知文、读取详情/Markdown、Feed 与资讯 | `/api/v1/mcp` |
 | `payment` | 2 | 支付宝 Vibe 会员：商品信息与当前用户购买权益查询 | `/api/v1/payment` |
 | `profile` | 5 | 用户资料与头像 | `/api/v1/profile` |
+| `recommendation` | 10 | 首页知文推荐：按关注关系、收藏标签、热度和发布时间排序，按批次分页 | `/api/v1/knowposts/feed` |
 | `relation` | 10 | 关注/取关、粉丝与关注列表，Outbox + Canal + Kafka 异步同步 | `/api/v1/relation` |
 | `search` | 8 | Elasticsearch 索引、全文检索与输入联想，索引由 canal-outbox 事件驱动 | `/api/v1/search` |
 | `sites` | 7 | 站长生态站点目录：分类、数量与关键词搜索（公开只读） | `/api/v1/sites` |
@@ -156,6 +168,8 @@
 | `市集 · 商品与订单` | `/api/v1` | MarketController | 知文商品的上架申请、订单与审批回调接口 |
 | `计数 · 互动写入` | `/api/v1/action` | CounterWriteController | 登录用户对实体的点赞、取消点赞、收藏、取消收藏写入接口 |
 | `后台 · 商品管理` | `/api/v1/admin/know-posts` | AdminProductController | 管理员对知文商品的分页检索与删除接口 |
+| `智能工作台 · 会话` | `/api/v1/agent-workspace` | WorkspaceConversationController | 管理个人智能工作台会话与管理员只读审计查询 |
+| `智能工作台 · 项目` | `/api/v1/agent-workspace` | WorkspaceProjectController | 管理个人工作台项目和文本产物，支持管理员只读审计查询 |
 | `认证 · 登录与令牌` | `/api/v1/auth` | AuthController | 验证码、注册、登录、令牌刷新/登出与当前用户信息查询 |
 | `认证 · 校园账号登录` | `/api/v1/auth/campus` | CampusOAuthController | CQUT-Auth OIDC 校园账号授权登录（兼容旧接口） |
 | `认证 · GitHub 登录` | `/api/v1/auth/github` | GitHubOAuthController | GitHub OAuth 授权登录（兼容旧接口，新渠道请用通用 OAuth 接口） |
@@ -166,6 +180,7 @@
 | `资讯 · 抓取 Feed` | `/api/v1/know-posts-bot` | BotPostController | 机器人抓取资讯的公开 Feed 与来源频道列表 |
 | `知文 · 创作与发布` | `/api/v1/knowposts` | KnowPostController | 知文草稿、内容确认、元数据、发布与详情查询接口 |
 | `知文 · RAG 问答` | `/api/v1/knowposts` | KnowPostRagController | 知文检索增强问答、检索调试与向量索引重建接口 |
+| `推荐 · 知文发现` | `/api/v1/knowposts/feed` | RecommendationController | 首页个性化知文推荐与分页 |
 | `MCP · 模型上下文协议` | `/api/v1/mcp` | McpController | 面向外部 AI 客户端的 MCP 服务：知文搜索、详情、Markdown、Feed 与资讯读取 |
 | `支付 · 权益查询` | `/api/v1/payment` | VibePayController | 支付宝 Vibe 商品信息与当前用户购买权益的查询接口 |
 | `用户资料 · 个人主页` | `/api/v1/profile` | ProfileController | 当前登录用户资料的部分更新与头像上传 |
@@ -189,6 +204,7 @@
 | `/learn` | `LearningPage` | 公开 |
 | `/sites` | `SitesPage` | 公开 |
 | `/mcp` | `McpServicesPage` | 公开 |
+| `/cli` | `CliToolsPage` | 公开 |
 | `/developers` | `DeveloperDocsPage` | 公开 |
 | `/developers/api` | `ApiDocsPage` | 公开 |
 | `/profile` | `ProfilePage` | 需登录 |
@@ -199,7 +215,11 @@
 | `/applications` | `MyApplicationsPage` | 需登录 |
 | `/orders` | `MyOrdersPage` | 需登录 |
 | `/messages` | `MyMessagesPage` | 需登录 |
+| `/my-agent` | `NativeDshEntryPage` | 需登录 |
+| `/my-agent/conversations` | `MyAgentPage` | 需登录 |
 | `/admin/products` | `AdminProductsPage` | 管理员 |
+| `/admin/agent-workspace` | `AdminAgentProjectsPage` | 管理员 |
+| `/admin/agent-workspace/conversations` | `AdminAgentWorkspacePage` | 管理员 |
 | `/vip` | `VipPage` | 公开 |
 | `/login` | `LoginPage` | 公开 |
 | `/register` | `RegisterPage` | 公开 |
@@ -284,7 +304,7 @@ npm run dev
 | `ci-pr-gate.yml` | CI/CD · PR 门禁（PR Gate） | pull_request / workflow_dispatch | ubuntu-latest / self-hosted |
 | `cli-ci.yml` | CLI · 命令行测试（Test） | pull_request / push / workflow_dispatch | ubuntu-latest |
 | `contract-annotations.yml` | Contract / API · Swagger 注解与文档巡检 | schedule `30 20 * * *` / workflow_dispatch | ubuntu-latest |
-| `contract-fuzz.yml` | Contract / API · 契约模糊测试（Schemathesis） | schedule `0 20 * * *` / workflow_dispatch | self-hosted |
+| `contract-fuzz.yml` | Contract / API · 契约模糊测试（Schemathesis） | schedule `0 20 * * *` / workflow_dispatch | self-hosted / ubuntu-latest |
 | `data-news-sync.yml` | Data · 资讯同步（Sync News · CF D1 → MySQL） | schedule `*/15 * * * *` / workflow_dispatch | self-hosted |
 | `data-tg-collect.yml` | Data · Telegram 采集（TG Collect） | workflow_dispatch | ubuntu-latest |
 | `docs-api.yml` | Docs · API（API 文档同步） | schedule `0 20 * * *` / workflow_dispatch | self-hosted |
@@ -306,7 +326,7 @@ npm run dev
 | 目录 | 文件数 | 用途 |
 | --- | --- | --- |
 | `.github/scripts/(根级脚本)` | 1 | — |
-| `.github/scripts/ai` | 12 | AI 开发链路脚本：issue→PR、自动修复、PR 审查、部署门禁；成功部署后的耗时复盘（CD Reflect） |
+| `.github/scripts/ai` | 16 | AI 开发链路脚本：issue→PR、自动修复、PR 审查、部署门禁；成功部署后的耗时复盘（CD Reflect） |
 | `.github/scripts/docs` | 9 | 文档生成与提交脚本（OpenAPI 快照、README 事实同步） |
 | `news_collect/(根级脚本)` | 6 | D1 拉取入库、TG 会话采集与探活脚本 |
 | `news_collect/cf-worker` | 7 | Cloudflare Worker：抓取 TG 频道写入 D1 |
@@ -316,19 +336,19 @@ npm run dev
 | `test/benchmark` | 5 | 评测域测试 |
 | `test/botpost` | 1 | 资讯机器帖后端测试 |
 | `test/comment` | 1 | 评论域后端测试 |
-| `test/contract` | 12 | 契约测试：Spectral、路由与 Swagger 注解对齐、类型生成、破坏性变更 |
+| `test/contract` | 16 | 契约测试：Spectral、路由与 Swagger 注解对齐、类型生成、破坏性变更 |
 | `test/create` | 1 | 发布创建流程 E2E |
-| `test/detail` | 5 | 内容详情页 E2E 与后端测试 |
+| `test/detail` | 8 | 内容详情页 E2E 与后端测试 |
 | `test/feed` | 1 | 首页 Feed E2E |
-| `test/market` | 6 | 市集与支付域测试 |
+| `test/market` | 7 | 市集与支付域测试 |
 | `test/pipeline_test` | 3 | 交易全链路集成测试 |
-| `test/platform` | 8 | 平台能力测试（缓存、限流、存储、地理） |
+| `test/platform` | 9 | 平台能力测试（缓存、限流、存储、地理） |
 | `test/sale-application` | 1 | 商品上架申请 E2E |
 | `test/search` | 1 | 搜索 E2E |
 | `zhiguang_be/scripts/(根级脚本)` | 4 | 造数脚本：内容、关系、热度、点赞计数等 |
 | `zhiguang_be/scripts/AUTO_Benchwork` | 39 | RAG Benchmark：五场景数据集、检索漏斗与答案裁判 |
 | `zhiguang_be/scripts/ci` | 6 | CI 辅助脚本（测试结果汇总等） |
-| `zhiguang_be/scripts/deploy` | 4 | 内网后端、公网前端与 Nacos 配置的部署脚本 |
+| `zhiguang_be/scripts/deploy` | 6 | 内网后端、公网前端与 Nacos 配置的部署脚本 |
 | `zhiguang_be/scripts/graph` | 3 | 关系图数据构建与导入工具 |
 | `zhiguang_be/scripts/intent-classifier` | 1 | — |
 | `zhiguang_be/scripts/rag-eval` | 19 | RAG / Graph A/B 评测工具与题库 |
@@ -339,44 +359,50 @@ npm run dev
 <!-- AUTO:docs -->
 | 文档 | 标题 |
 | --- | --- |
+| `zhiguang_be/docs/API interface/API文档页面说明.md` | API 文档页面说明（OpenAPI / Swagger UI） |
 | `zhiguang_be/docs/API interface/公共约定.md` | 公共约定 |
+| `zhiguang_be/docs/API interface/模块说明_mcp.md` | MCP 模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_反馈.md` | 反馈 模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_市场.md` | 市场（市集 · 商品与订单）模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_推荐.md` | 推荐模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_智能工作台.md` | 智能工作台模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_用户关系.md` | 用户关系 模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_知文.md` | 知文模块说明 |
+| `zhiguang_be/docs/API interface/模块说明_站点.md` | 站点 模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_计数.md` | 计数 模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_认证.md` | 认证 模块说明 |
-| `zhiguang_be/docs/API interface/模块说明_市场.md` | 市场（市集 · 商品与订单）模块说明 |
-| `zhiguang_be/docs/API interface/模块说明_用户关系.md` | 用户关系 模块说明 |
-| `zhiguang_be/docs/API interface/模块说明_站点.md` | 站点 模块说明 |
-| `zhiguang_be/docs/API interface/模块说明_知文.md` | 知文模块说明 |
 | `zhiguang_be/docs/API interface/模块说明_资讯.md` | 资讯模块说明 |
-| `zhiguang_be/docs/API interface/模块说明_mcp.md` | MCP 模块说明 |
 | `zhiguang_be/docs/API interface/自动生成_API接口总览.md` | 知光知识社区 API 接口文档 |
-| `zhiguang_be/docs/API interface/API文档页面说明.md` | API 文档页面说明（OpenAPI / Swagger UI） |
-| `zhiguang_be/docs/architecture design/计数系统设计方案.md` | 计数系统设计方案（位图 + 事件聚合 + SDS） |
-| `zhiguang_be/docs/architecture design/接口文档策略.md` | 接口文档策略：注解即契约（ADR） |
-| `zhiguang_be/docs/architecture design/用户关系设计方案.md` | 知光APP用户关系模块技术方案 |
-| `zhiguang_be/docs/architecture design/知光知识社区_全库RAG问答改造计划.md` | 知光知识社区：全库 RAG 问答改造计划 |
 | `zhiguang_be/docs/architecture design/Agent接入AgentOS.md` | 知光 Agent 接入 AgentOS |
 | `zhiguang_be/docs/architecture design/nacos配置.md` | AI 问答（RAG）配置排障指南 |
 | `zhiguang_be/docs/architecture design/oauth-providers.md` | 第三方登录（配置化 OAuth / OIDC） |
 | `zhiguang_be/docs/architecture design/RAG多轮记忆改造方案.md` | RAG 多轮记忆改造方案 |
 | `zhiguang_be/docs/architecture design/vibe-pay设计方案.md` | Vibe Pay 买断接入 |
+| `zhiguang_be/docs/architecture design/接口文档策略.md` | 接口文档策略：注解即契约（ADR） |
+| `zhiguang_be/docs/architecture design/智能工作台会话写入一致性.md` | 智能工作台：会话写入一致性 |
+| `zhiguang_be/docs/architecture design/用户关系设计方案.md` | 知光APP用户关系模块技术方案 |
+| `zhiguang_be/docs/architecture design/知光知识社区_全库RAG问答改造计划.md` | 知光知识社区：全库 RAG 问答改造计划 |
+| `zhiguang_be/docs/architecture design/计数系统设计方案.md` | 计数系统设计方案（位图 + 事件聚合 + SDS） |
+| `zhiguang_be/docs/architecture design/首页推荐模块边界.md` | 首页推荐模块边界 |
 | `zhiguang_be/docs/CICD/ci-cd-runbook.md` | CI/CD 排障手册 |
-| `zhiguang_fe/docs/产品设计/表单设计skills.md` | 表单设计规范 |
-| `zhiguang_fe/docs/产品设计/查询规范.md` | 查询规范 |
-| `zhiguang_fe/docs/产品设计/导航栏设计.md` | 导航栏与全局常显入口设计规范 |
-| `zhiguang_fe/docs/产品设计/列表与页面设计.md` | 列表与页面设计规范 |
-| `zhiguang_fe/docs/产品设计/上传组件设计规范.md` | 上传组件设计规范 |
-| `zhiguang_fe/docs/产品设计/README.md` | 产品设计规范（前端必读） |
+| `zhiguang_fe/docs/API interface/API文档页面.md` | 前端：API 接口文档与 CLI / MCP 开发者文档入口 |
+| `zhiguang_fe/docs/API interface/模块说明_Agent 工作台.md` | Agent 工作台模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_反馈.md` | 反馈 模块说明（前端对接视角） |
-| `zhiguang_fe/docs/API interface/模块说明_计数.md` | 计数 模块说明（前端对接视角） |
-| `zhiguang_fe/docs/API interface/模块说明_认证.md` | 认证与验证码 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_市场.md` | 市场（市集 · 商品与订单）模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_推荐.md` | 推荐模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_搜索.md` | 搜索 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_用户关系.md` | 用户关系 模块说明（前端对接视角） |
-| `zhiguang_fe/docs/API interface/模块说明_站点.md` | 站点 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_知文.md` | 知文 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_站点.md` | 站点 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_计数.md` | 计数 模块说明（前端对接视角） |
+| `zhiguang_fe/docs/API interface/模块说明_认证.md` | 认证与验证码 模块说明（前端对接视角） |
 | `zhiguang_fe/docs/API interface/模块说明_资讯.md` | 资讯 模块说明（前端对接视角） |
-| `zhiguang_fe/docs/API interface/API文档页面.md` | 前端：API 接口文档与 CLI / MCP 开发者文档入口 |
+| `zhiguang_fe/docs/产品设计/README.md` | 产品设计规范（前端必读） |
+| `zhiguang_fe/docs/产品设计/上传组件设计规范.md` | 上传组件设计规范 |
+| `zhiguang_fe/docs/产品设计/列表与页面设计.md` | 列表与页面设计规范 |
+| `zhiguang_fe/docs/产品设计/导航栏设计.md` | 导航栏与全局常显入口设计规范 |
+| `zhiguang_fe/docs/产品设计/查询规范.md` | 查询规范 |
+| `zhiguang_fe/docs/产品设计/表单设计skills.md` | 表单设计规范 |
 <!-- /AUTO:docs -->
 
 ## 给 AI 协作者
