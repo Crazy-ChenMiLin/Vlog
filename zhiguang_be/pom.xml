@@ -20,7 +20,7 @@
     <properties>
         <java.version>21</java.version>
         <!-- 显式定义Spring AI版本，确保兼容性 -->
-        <spring-ai.version>1.0.3</spring-ai.version>
+        <spring-ai.version>2.1.1</spring-ai.version>
         <!-- Compatible with Spring Boot 3.2.x / Spring Cloud 2023.0.x. -->
         <spring-cloud-alibaba.version>2023.0.1.0</spring-cloud-alibaba.version>
         <test.excludedGroups>pipeline,integration</test.excludedGroups>
