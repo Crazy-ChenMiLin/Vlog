@@ -294,6 +294,23 @@ def main():
             subprocess.run(command, cwd=root, env=env, input=reader + '\n', text=True, check=True, timeout=60)
         except subprocess.SubprocessError:
             raise RuntimeError('Official SDK acceptance check failed') from None
+        if args.lifecycle:
+            # Exercise the actual SDK wrapper, not just a fake session. Keep the
+            # strict successful control above; inject only one read-only test call.
+            budget_command = [*command, '--approved-call-budget', '1']
+            budget_command[budget_command.index('--tool') + 1] = tools['lifecycle_probe']['name']
+            marker = '/tmp/stack-lifecycle'
+            docker('exec', '-T', 'smoke-lifecycle', 'touch', marker)
+            try:
+                result = subprocess.run(budget_command, cwd=root, env=env, input=reader + '\n',
+                                        text=True, capture_output=True, timeout=30)
+            finally:
+                docker('exec', '-T', 'smoke-lifecycle', 'rm', marker)
+            if (result.returncode != 1 or 'PASS: exact tool list' not in result.stdout
+                    or 'MCP canary failed: Approved call exceeded the client wall-clock budget' not in result.stderr.splitlines()
+                    or 'PASS: approved read-only call' in result.stdout):
+                raise RuntimeError('SDK did not distinguish client budget from gateway or catalog failure')
+            print('PASS: official SDK reports the client call deadline after a valid handshake and catalog.')
         rotation = verify_reader_rotation(reader, team_id, path, allowed['name'], headers) if args.rotate_reader else None
         removal_path = f'/teams/{team_id}/members/{quote(email, safe="")}'
         before_removal = (rotation[0] if rotation else dump_database()) if args.restore else None
