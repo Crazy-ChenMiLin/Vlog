@@ -93,12 +93,15 @@ jobs:
           echo "Detected scopes: backend=$backend frontend=$frontend e2e=$e2e native_dsh=$native_dsh"
 
       - name: Prepare exact Git objects for native gateway release
+        id: native_pack
         if: steps.filter.outputs.native_dsh == 'true'
+        continue-on-error: true # Optional transport only; both consumers still verify exact Git inputs.
         env:
           PUSH_BEFORE: ${{ github.event.before }}
         run: bash zhiguang_be/scripts/ci/package-deploy-inputs.sh "$RUNNER_TEMP/native-release.pack"
       - name: Upload exact deployment inputs
-        if: steps.filter.outputs.native_dsh == 'true'
+        if: steps.native_pack.outcome == 'success'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: native-release-git-${{ github.sha }}
@@ -699,6 +702,8 @@ jobs:
     steps:
       - name: Download verified-input candidate from this workflow
         if: needs.changes.outputs.native_dsh == 'true'
+        id: native_download
+        continue-on-error: true # A missing artifact falls back to the existing exact fetch.
         uses: actions/download-artifact@v5
         with:
           name: native-release-git-${{ github.sha }}
@@ -707,7 +712,7 @@ jobs:
       - name: Checkout（自托管直连/镜像，不依赖 actions/checkout）
         id: approval_checkout
         env:
-          NATIVE_DSH: ${{ needs.changes.outputs.native_dsh }}
+          NATIVE_PACK_READY: ${{ steps.native_download.outcome == 'success' }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
@@ -908,7 +913,12 @@ jobs:
             echo "Verified and imported exact Git snapshots from this run"
           )
 
-          if [[ "$NATIVE_DSH" == true ]]; then import_native_pack; fi
+          if [[ "$NATIVE_PACK_READY" == true ]]; then
+            # A separate Bash preserves errexit even when the caller handles a failed import.
+            export SHA PUSH_BEFORE
+            bash -e -o pipefail -c "$(declare -f file_open_by_process ensure_no_git_lock import_native_pack); import_native_pack" ||
+              echo '::warning::Native Git snapshot rejected; falling back to exact network fetch'
+          fi
 
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             fetch_exact "$SHA"
@@ -977,6 +987,8 @@ jobs:
     steps:
       - name: Download verified-input candidate from this workflow
         if: needs.changes.outputs.native_dsh == 'true'
+        id: native_download
+        continue-on-error: true # A missing artifact falls back to the existing exact fetch.
         uses: actions/download-artifact@v5
         with:
           name: native-release-git-${{ github.sha }}
@@ -984,7 +996,7 @@ jobs:
       # 必须运行在仓库脚本可用之前，因此无法引用仓库内共享脚本，只能内联。
       - name: Checkout（自托管直连/镜像，不依赖 actions/checkout）
         env:
-          NATIVE_DSH: ${{ needs.changes.outputs.native_dsh }}
+          NATIVE_PACK_READY: ${{ steps.native_download.outcome == 'success' }}
           PUSH_BEFORE: ${{ github.event.before }}
           FETCH_DEPTH: "1"
         run: |
@@ -1141,12 +1153,16 @@ jobs:
             echo "Verified and imported exact Git snapshots from this run"
           )
 
-          if [[ "$NATIVE_DSH" == true ]]; then import_native_pack; fi
-
-          if [[ "$NATIVE_DSH" == true ]]; then
-            checked_out=true
-          else
-            checked_out=false
+          checked_out=false
+          if [[ "$NATIVE_PACK_READY" == true ]]; then
+            export SHA PUSH_BEFORE
+            if bash -e -o pipefail -c "$(declare -f file_open_by_process ensure_no_git_lock import_native_pack); import_native_pack"; then
+              checked_out=true
+            else
+              echo '::warning::Native Git snapshot rejected; falling back to exact network fetch'
+            fi
+          fi
+          if [[ "$checked_out" != true ]]; then
             for round in 1 2 3; do
               echo "checkout 第 ${round}/3 轮..."
               if probe_and_fetch; then

@@ -12,7 +12,7 @@ esac
 [[ "$base" =~ ^[0-9a-f]{40}$ && ! "$base" =~ ^0+$ ]]
 out=${1:?artifact path required}
 work=$(mktemp -d)
-trap 'rm -f -- "$work/boundary"; rmdir -- "$work"' EXIT
+trap 'rm -f -- "$work/boundary" "$work/objects.pack"; rmdir -- "$work"' EXIT
 for sha in "$head" "$base"; do
   [[ $(git cat-file -t "$sha") == commit ]]
   git cat-file -e "$sha^{tree}"
@@ -22,5 +22,7 @@ printf '%s\n' "$head" "$base" | sort -u > "$work/boundary"
 {
   cat "$work/boundary"
   for sha in "$head" "$base"; do git rev-list --objects "$(git rev-parse "$sha^{tree}")"; done
-} | cut -d' ' -f1 | sort -u | git pack-objects --stdout > "$out"
+} | cut -d' ' -f1 | sort -u | git pack-objects --stdout > "$work/objects.pack"
+[[ $(stat -c %s "$work/objects.pack") -le 67108864 ]] || { echo 'Snapshot exceeds optional artifact budget' >&2; exit 1; }
+mv -- "$work/objects.pack" "$out"
 printf 'Pack prepared for verified approval head=%s base=%s\n' "$head" "$base"
