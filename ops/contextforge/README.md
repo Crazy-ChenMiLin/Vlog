@@ -26,7 +26,7 @@ docker compose up -d --wait --wait-timeout 180 gateway
 curl -fsS http://127.0.0.1:4444/health
 ```
 
-[部署预检](preflight.py) 使用网关镜像从容器网络连数据库，但不启动网关或运行迁移。它用只读事务核对库名 `contextforge`、当前角色的高危权限、主库状态和当前 schema 的建表权限；如启用 Redis，只做专用凭证的 `PING`，不写 key。TLS 是否生效会提示，证书校验、跨库权限、已有表的所有权和 Redis ACL 仍需管理员另行确认。
+[部署预检](preflight.py) 使用网关镜像从容器网络连数据库，但不启动网关或运行迁移。它用只读事务核对库名 `contextforge`、当前角色的高危权限、主库状态和当前 schema 的建表权限；如果库仍允许 `PUBLIC CONNECT`（包括 PostgreSQL 默认授权），预检失败；如启用 Redis，只做专用凭证的 `PING`，不写 key。TLS 是否生效会提示，证书校验、跨库权限、已有表的所有权和 Redis ACL 仍需管理员另行确认。
 
 健康检查只证明网关进程报告健康，不代表认证、上游工具、审计均已通过。启动失败先查容器日志、PG 私网连通性及专用库迁移权限。停止试点用 `docker compose stop gateway`，不会停止外部 PG/Redis；升级前备份独立库并准备数据库兼容回滚，不假定切回旧镜像就能逆转迁移。
 

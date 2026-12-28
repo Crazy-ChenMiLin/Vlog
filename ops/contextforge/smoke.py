@@ -531,6 +531,11 @@ def main():
         if probe(compose, env) != 1:
             raise RuntimeError('Preflight should reject the fixture bootstrap superuser')
         env['DATABASE_URL'] = 'postgresql+psycopg://contextforge_app:smoke-app-only@smoke-db:5432/contextforge'
+        if probe(compose, env) != 1:
+            raise RuntimeError('Preflight should reject default PUBLIC CONNECT even with a dedicated role')
+        subprocess.run([*compose, 'exec', '-T', 'smoke-db', 'psql', '-v', 'ON_ERROR_STOP=1',
+                        '-U', 'contextforge', '-d', 'contextforge', '-c',
+                        'REVOKE CONNECT ON DATABASE contextforge FROM PUBLIC'], cwd=root, env=env, check=True)
         if probe(compose, env) != 0:
             raise RuntimeError('Preflight rejected the dedicated fixture role')
         try:
