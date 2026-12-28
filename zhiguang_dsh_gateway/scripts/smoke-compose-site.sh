@@ -8,7 +8,7 @@ scratch=$(mktemp -d "/tmp/$id.XXXXXXXX")
 chmod 0755 "$scratch"
 export ZG_DSH_IMAGE="$image" ZG_DSH_UID=1000 ZG_DSH_GID=1000 ZG_DSH_CODE_DIR="$root"
 export ZG_DSH_SITE_ORIGIN=https://fixture.invalid ZG_NATIVE_SITE_ORIGIN=https://fixture.invalid
-export ZG_DSH_MODEL_URL=https://model.fixture.invalid ZG_DSH_TENANT_EGRESS_NETWORK="$id-egress"
+export ZG_DSH_MODEL_URL=https://model.fixture.invalid ZG_DSH_MODEL_ID=fixture-model/v1 ZG_DSH_TENANT_EGRESS_NETWORK="$id-egress"
 projects=()
 cleanup() {
   for key in "${projects[@]}"; do docker compose --env-file "$scratch/$key.env" -p "$id-$key" -f "$root/deploy/compose.tenant.yaml" down >/dev/null 2>&1 || true; done

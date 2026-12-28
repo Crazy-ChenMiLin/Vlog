@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import net from 'node:net'
 import path from 'node:path'
+import { tenantModelOverlay } from './tenant-model.mjs'
 
 const DISABLED_PLUGIN_IDS = [
   'tool-plugin-manager',
@@ -44,6 +45,7 @@ function buildOverlay(config, account, workspaceRoot, documentsDirectory) {
     '  config:',
     `    documentsDirectory: ${JSON.stringify(documentsDirectory)}`,
   ]
+  lines.push(...tenantModelOverlay(config.tenantDefaultModel))
   for (const id of DISABLED_PLUGIN_IDS) {
     lines.push(`- id: ${id}`, '  disabled: true')
   }
