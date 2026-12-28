@@ -311,6 +311,29 @@ def main():
                     or 'PASS: approved read-only call' in result.stdout):
                 raise RuntimeError('SDK did not distinguish client budget from gateway or catalog failure')
             print('PASS: official SDK reports the client call deadline after a valid handshake and catalog.')
+            marker = '/tmp/observe-cancel'
+            docker('exec', '-T', 'smoke-lifecycle', 'touch', marker)
+            try:
+                result = subprocess.run(budget_command, cwd=root, env=env, input=reader + '\n',
+                                        text=True, capture_output=True, timeout=30)
+                if (result.returncode != 1 or 'PASS: exact tool list' not in result.stdout
+                        or 'MCP canary failed: Approved call exceeded the client wall-clock budget' not in result.stderr.splitlines()):
+                    raise RuntimeError('Expected client deadline during the held fixture call')
+                docker('exec', '-T', 'smoke-lifecycle', 'test', '-f', '/tmp/call-started')
+                docker('exec', '-T', 'smoke-lifecycle', 'test', '!', '-e', '/tmp/call-finished')
+                # Release only after the client has returned. A marker is written
+                # by the fixture's handler even if delivery to the client fails.
+                docker('exec', '-T', 'smoke-lifecycle', 'touch', '/tmp/release-call')
+                docker('exec', '-T', 'smoke-lifecycle', 'python3', '-c',
+                       'import time; from pathlib import Path\n'
+                       'for _ in range(40):\n'
+                       ' if Path("/tmp/call-finished").exists(): break\n'
+                       ' time.sleep(.05)\n'
+                       'else: raise SystemExit(1)')
+                print('PASS: the synthetic upstream handler finished after the SDK had already stopped waiting.')
+            finally:
+                docker('exec', '-T', 'smoke-lifecycle', 'rm', '-f', marker, '/tmp/call-started',
+                       '/tmp/call-finished', '/tmp/release-call')
         rotation = verify_reader_rotation(reader, team_id, path, allowed['name'], headers) if args.rotate_reader else None
         removal_path = f'/teams/{team_id}/members/{quote(email, safe="")}'
         before_removal = (rotation[0] if rotation else dump_database()) if args.restore else None

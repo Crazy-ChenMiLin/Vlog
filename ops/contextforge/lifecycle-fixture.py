@@ -52,6 +52,13 @@ class Handler(BaseHTTPRequestHandler):
             result = {'tools': [{'name': 'lifecycle_probe', 'description': 'Read-only fixture',
                                  'inputSchema': {'type': 'object', 'properties': {}}}]}
         elif method == 'tools/call':
+            if Path('/tmp/observe-cancel').exists():
+                Path('/tmp/call-started').touch()
+                deadline = time.monotonic() + 8
+                while not Path('/tmp/release-call').exists() and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                if Path('/tmp/release-call').exists():
+                    Path('/tmp/call-finished').touch()
             delay('call')
             result = {'content': [{'type': 'text', 'text': 'fixture'}], 'isError': False}
         elif 'id' not in data:
