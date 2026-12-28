@@ -32,7 +32,9 @@ def verify_compose(data):
         drift.append('loopback_port_binding')
     if gateway.get('image') != 'ghcr.io/ibm/mcp-context-forge:v1.1.4@' + IMAGES['gateway']:
         drift.append('gateway_image')
-    if gateway.get('privileged') or gateway.get('network_mode') == 'host':
+    if (gateway.get('privileged') or gateway.get('network_mode') == 'host' or gateway.get('pid') == 'host'
+            or gateway.get('ipc') == 'host' or gateway.get('cap_add') or gateway.get('devices')
+            or gateway.get('volumes') or gateway.get('volumes_from')):
         drift.append('gateway_runtime_limits')
     return drift
 
@@ -52,7 +54,12 @@ def verify(data):
     drift = [key for key, expected in POLICY.items() if rows[key] != [expected]]
     if container.get('Image') != IMAGES['gateway']:
         drift.append('gateway_image')
-    bindings = container['HostConfig'].get('PortBindings') or {}
+    host = container['HostConfig']
+    if (container['Config'].get('User') != '10001:10001' or host.get('Privileged') is not False
+            or any(host.get(key) == 'host' for key in ('NetworkMode', 'PidMode', 'IpcMode'))
+            or host.get('CapAdd') or host.get('Devices') or container.get('Mounts')):
+        drift.append('gateway_runtime_limits')
+    bindings = host.get('PortBindings') or {}
     if set(bindings) != {'4444/tcp'} or bindings['4444/tcp'] != [{'HostIp': '127.0.0.1', 'HostPort': '4444'}]:
         drift.append('loopback_port_binding')
     if container['State'].get('Health', {}).get('Status') != 'healthy':

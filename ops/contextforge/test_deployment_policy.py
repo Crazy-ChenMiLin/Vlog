@@ -11,9 +11,19 @@ class DeploymentPolicyTests(unittest.TestCase):
     def fixture(self):
         return [{'Image': policy.IMAGES['gateway'], 'Config': {'Labels': {'com.docker.compose.project': 'zhiguang-contextforge',
                                        'com.docker.compose.service': 'gateway'},
-                            'Env': [f'{k}={v}' for k, v in policy.POLICY.items()] + ['SECRET=ignored']},
-                 'HostConfig': {'PortBindings': {'4444/tcp': [{'HostIp': '127.0.0.1', 'HostPort': '4444'}]}},
+                            'User': '10001:10001', 'Env': [f'{k}={v}' for k, v in policy.POLICY.items()] + ['SECRET=ignored']},
+                 'HostConfig': {'Privileged': False, 'PortBindings': {'4444/tcp': [{'HostIp': '127.0.0.1', 'HostPort': '4444'}]}},
                  'State': {'Health': {'Status': 'healthy'}}}]
+
+    def test_privileged_or_mounted_gateway_rejected(self):
+        for mutation in (lambda d: d['HostConfig'].update(Privileged=True),
+                         lambda d: d['HostConfig'].update(PidMode='host'),
+                         lambda d: d['HostConfig'].update(Devices=['fixture']),
+                         lambda d: d.update(Mounts=[{'Destination': '/unapproved'}]),
+                         lambda d: d['Config'].update(User='0:0')):
+            data = self.fixture()
+            mutation(data[0])
+            self.assertEqual(policy.verify(data), ['gateway_runtime_limits'])
 
     def test_expected_image_tag_cannot_mask_wrong_running_image(self):
         data = self.fixture()
