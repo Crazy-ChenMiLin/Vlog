@@ -52,7 +52,14 @@ def audit_files(directory):
     return paths
 
 
-def read_counts(directory, since=None, actor_expected=None, require_success=False, strict=False, *, stdin=None):
+def route_expectation(value):
+    tool, separator, server = value.partition('=')
+    if not separator or not re.fullmatch(r'[A-Za-z0-9_.-]{1,254}', tool) or not re.fullmatch(r'[a-f0-9]{32}', server):
+        raise argparse.ArgumentTypeError('Expected TOOL=VIRTUAL_SERVER_ID')
+    return tool, server
+
+
+def read_counts(directory, since=None, actor_expected=None, require_success=False, strict=False, *, stdin=None, routes=None):
     sources = [stdin] if stdin is not None else audit_files(directory)
     counts = Counter()
     attributed = 0
@@ -95,8 +102,11 @@ def read_counts(directory, since=None, actor_expected=None, require_success=Fals
                         attributed += 1
                         status = (span.get('status') or {}).get('code')
                         succeeded = type(status) in (int, str) and status in (1, 'STATUS_CODE_OK')
+                        tool = values['tool.name']
+                        if routes and tool in routes and values.get('server_id') != routes[tool]:
+                            continue
                         if not require_success or succeeded:
-                            counts[values['tool.name']] += 1
+                            counts[tool] += 1
     return counts, (len(sources), attributed, missing_identity, restricted, invalid_shape)
 
 
@@ -106,6 +116,8 @@ def main():
     source.add_argument('directory', type=Path, nargs='?')
     source.add_argument('--audit-stdin', action='store_true', help='Read a single bounded audit file without a local copy')
     parser.add_argument('--expect-tool', action='append', default=[], help='Require an attributable record for this tool')
+    parser.add_argument('--expect-route', type=route_expectation, action='append', default=[],
+                        help='Require a matching tool and virtual-server ID on the same span (TOOL=ID)')
     parser.add_argument('--since', help='Only count records at or after this ISO 8601 instant with timezone')
     parser.add_argument('--actor-stdin', action='store_true',
                         help='Require expected tools for the exact authenticated actor supplied over stdin')
@@ -116,19 +128,23 @@ def main():
     args = parser.parse_args()
     if args.audit_stdin and args.actor_stdin:
         parser.error('Audit input and actor input cannot both use stdin')
-    if args.require_success and not args.expect_tool:
+    routes = dict(args.expect_route)
+    if len(routes) != len(args.expect_route):
+        parser.error('Each route expectation must have a unique tool name')
+    expected = set(args.expect_tool) | routes.keys()
+    if args.require_success and not expected:
         parser.error('--require-success needs at least one --expect-tool')
     try:
         actor = sys.stdin.read(256).rstrip('\r\n') if args.actor_stdin else None
         if args.actor_stdin and (not actor or len(actor) > 254 or any(c.isspace() for c in actor)
-                                 or actor == 'anonymous' or not args.expect_tool):
+                                 or actor == 'anonymous' or not expected):
             raise ValueError('Invalid actor filter or no expected tools')
         counts, stats = read_counts(args.directory, args.since, actor, args.require_success, args.strict_fields,
-                                   stdin=sys.stdin.buffer if args.audit_stdin else None)
+                                   stdin=sys.stdin.buffer if args.audit_stdin else None, routes=routes)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         raise SystemExit('Audit verification failed: malformed files, unexpected retention bounds, or insufficient access.') from None
     files, attributed, unattributed, restricted, invalid = stats
-    missing = sum(1 for tool in set(args.expect_tool) if not counts[tool])
+    missing = sum(1 for tool in expected if not counts[tool])
     print(f'files={files} attributed={attributed} missing_identity={unattributed} '
           f'restricted_spans={restricted} invalid_spans={invalid} missing_expected_tools={missing}')
     raise SystemExit(0 if attributed and not (unattributed or restricted or invalid or missing) else 1)

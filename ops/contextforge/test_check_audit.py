@@ -29,6 +29,19 @@ class CheckAuditTests(unittest.TestCase):
             attributes.append({'key': 'user.email', 'value': {'stringValue': actor}})
         return {'name': 'tool.invoke', 'startTimeUnixNano': '1', 'attributes': attributes, **extra}
 
+    def test_route_must_match_on_the_same_successful_span(self):
+        server = 'a' * 32
+        wrong = self.span(status={'code': 1})
+        right_failed = self.span(status={'code': 2})
+        right_failed['attributes'].append({'key': 'server_id', 'value': {'stringValue': server}})
+        self.write([wrong, right_failed])
+        counts, _ = audit.read_counts(self.root, require_success=True, routes={'approved': server})
+        self.assertEqual(counts, {})
+        right_failed['status']['code'] = 1
+        self.write([wrong, right_failed])
+        counts, _ = audit.read_counts(self.root, require_success=True, routes={'approved': server})
+        self.assertEqual(counts, {'approved': 1})
+
     def test_stdin_is_equivalent_to_one_bounded_file(self):
         file = self.write([self.span(status={'code': 1})])
         data = io.BytesIO(file.read_bytes())
