@@ -1,5 +1,6 @@
 """Exercise the audit checker with synthetic positive and negative cases."""
 import importlib.util
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -27,6 +28,14 @@ class CheckAuditTests(unittest.TestCase):
         if actor is not None:
             attributes.append({'key': 'user.email', 'value': {'stringValue': actor}})
         return {'name': 'tool.invoke', 'startTimeUnixNano': '1', 'attributes': attributes, **extra}
+
+    def test_stdin_is_equivalent_to_one_bounded_file(self):
+        file = self.write([self.span(status={'code': 1})])
+        data = io.BytesIO(file.read_bytes())
+        self.assertEqual(audit.read_counts(None, require_success=True, stdin=data),
+                         audit.read_counts(self.root, require_success=True))
+        with self.assertRaises(ValueError):
+            audit.read_counts(None, stdin=io.BytesIO(b' ' * (audit.MAX_SIZE + 1)))
 
     def test_counts_across_active_and_rotated_files(self):
         self.write([self.span()])
