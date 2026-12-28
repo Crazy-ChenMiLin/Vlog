@@ -13,5 +13,6 @@ test('the overlay validates again and leaves non-tenant previews unchanged', () 
   assert.deepEqual(tenantModelOverlay(undefined), [])
   assert.throws(() => tenantModelOverlay('bad model'), /explicit, valid tenant model ID/u)
   assert.deepEqual(tenantModelOverlay('fixture-model/v1'), ['- id: agent-default-model', '  config:',
-    '    provider: deepseek-official', '    model: "fixture-model/v1"'])
+    '    provider: deepseek-official', '    model: "fixture-model/v1"',
+    '- id: llm-deepseek', '  config:', '    models:', '      - id: "fixture-model/v1"'])
 })

@@ -11,5 +11,8 @@ export function tenantModelOverlay(model) {
   if (model === undefined) return [] // Non-tenant preview retains its existing profile.
   const selection = tenantModelSelection(model)
   return ['- id: agent-default-model', '  config:',
-    `    provider: ${selection.provider}`, `    model: ${JSON.stringify(selection.model)}`]
+    `    provider: ${selection.provider}`, `    model: ${JSON.stringify(selection.model)}`,
+    // For non-official endpoints this pinned adapter uses its configured catalog, not upstream discovery.
+    '- id: llm-deepseek', '  config:', '    models:',
+    `      - id: ${JSON.stringify(selection.model)}`]
 }

@@ -84,6 +84,12 @@ const rpc = async (method, args) => {
   assert.equal(result.ok, true, JSON.stringify(result.error))
   return result.value
 }
+const catalog = await rpc('models/catalog', {})
+assert.equal(catalog.default.provider, 'deepseek-official')
+assert.equal(catalog.default.model, 'fixture-model/v1')
+assert.ok(catalog.groups.find(group => group.id === catalog.default.provider)?.models.some(model => model.id === catalog.default.model),
+  'the browser model catalog must include the configured default')
+console.log('Native browser model catalog contains the configured tenant default')
 const state = '/tenant/state'
 const idFile = state + '/fixture-session-id'
 if (process.argv[2] === 'seed') {
