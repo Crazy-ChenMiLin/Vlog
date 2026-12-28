@@ -48,8 +48,17 @@ const dump = execFileSync(process.execPath, ['--expose-internals', process.env.D
   encoding: 'utf8', timeout: 15000,
 })
 const defaultRow = dump.match(/^[ \t]*-[ \t]+id:[ \t]+agent-default-model[ \t]*\r?\n(?:(?!^[ \t]*-[ \t]+id:)[\s\S])*/mu)?.[0]
-assert.ok(defaultRow?.includes('provider: deepseek-official') && defaultRow.includes('model: fixture-model/v1'),
-  `pinned DSH must compose the expected default model row; fixture clues: ${JSON.stringify(dump.split('\n').filter(s => /agent-default-model|fixture-model/.test(s)).slice(0, 8))}`)
+assert.ok(defaultRow, 'pinned DSH must compose the default model row')
+// --dump-config reserializes the parsed tree. Compare scalar values exactly, not YAML quoting style.
+const scalar = (field) => {
+  const raw = defaultRow.match(new RegExp(`^[ \\t]+${field}:[ \\t]+([^\\r\\n]+)$`, 'mu'))?.[1]?.trim()
+  if (raw?.startsWith('"') && raw.endsWith('"')) return JSON.parse(raw)
+  if (raw?.startsWith("'") && raw.endsWith("'")) return raw.slice(1, -1).replaceAll("''", "'")
+  return raw
+}
+assert.equal(scalar('provider'), 'deepseek-official')
+assert.equal(scalar('model'), 'fixture-model/v1')
+console.log('Pinned DSH composed the exact tenant provider and model values')
 const page = await new Promise((resolve, reject) => {
   http.get({ socketPath, path: '/', headers: { Cookie: cookie }, signal: AbortSignal.timeout(5000) }, res => {
     res.setEncoding('utf8'); let body = ''
