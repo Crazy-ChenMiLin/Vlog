@@ -33,12 +33,14 @@ done
 printf '%s\n' 'PASS: nginx forwards the exact approved MCP path and returns 404 for all unapproved paths.'
 
 # Exercise only the disposable loopback proxy. A stub upstream always returns 204.
-large=$(head -c 270336 /dev/zero | tr '\000' 'x')
-# BusyBox wget --post-file avoids OS argv limits on payload size.
-printf '%s' "$large" >/tmp/large-mcp-body
+# Send actual fixture bytes here, never to a deployed service. Check the
+# exact inclusive boundary and reject a request just one byte larger.
+head -c 262144 /dev/zero | tr '\000' 'x' >/tmp/large-mcp-body
+wget -q -O /dev/null --post-file /tmp/large-mcp-body "http://127.0.0.1:8080$allowed"
+printf x >>/tmp/large-mcp-body
 out=$(wget -S -O /dev/null --post-file /tmp/large-mcp-body "http://127.0.0.1:8080$allowed" 2>&1 || true)
 case "$out" in
-    *'413 Request Entity Too Large'*) ;;
+    *'413 Request Entity Too Large'*) echo 'PASS: 256 KiB is accepted and 256 KiB plus one byte is rejected.' ;;
     *) echo 'FAIL: expected HTTP 413 for oversized input'; exit 1 ;;
 esac
 
