@@ -67,9 +67,17 @@ def main():
                                "CREATE DATABASE contextforge OWNER contextforge_app;\n"
                                "REVOKE CONNECT ON DATABASE contextforge FROM PUBLIC;\n",
                    text=True, capture_output=True)
-            for host, root_cert, expected in (('fixture-db', 'trusted.pem', 0),
-                                             ('fixture-db', 'other.pem', 1), ('wrong-db', 'trusted.pem', 1)):
-                url = (f'postgresql+psycopg://contextforge_app:{password}@{host}/contextforge'
+            # Replace bootstrap trust once the fixture role exists: local
+            # maintenance uses the socket, TCP requires both TLS and SCRAM.
+            docker('exec', '-i', '--user', 'postgres', server, 'sh', '-ec',
+                   'cat > "$PGDATA/pg_hba.conf"; pg_ctl reload -D "$PGDATA" -s',
+                   input='local all all trust\nhostssl all all all scram-sha-256\nhostnossl all all all reject\n',
+                   text=True, capture_output=True)
+            time.sleep(.5)
+            for host, root_cert, credential, expected in (('fixture-db', 'trusted.pem', password, 0),
+                    ('fixture-db', 'other.pem', password, 1), ('wrong-db', 'trusted.pem', password, 1),
+                    ('fixture-db', 'trusted.pem', 'incorrect-fixture-password', 1)):
+                url = (f'postgresql+psycopg://contextforge_app:{credential}@{host}/contextforge'
                        f'?sslmode=verify-full&sslrootcert=/fixture/{root_cert}')
                 r = subprocess.run(['docker', 'run', '--rm', '-i', '--pull', 'never', '--network', network,
                                     '--mount', mounts[root_cert], '--entrypoint', 'python3', CLIENT,
@@ -79,7 +87,14 @@ def main():
                 if r.returncode != expected or marker not in r.stdout:
                     raise RuntimeError('Expected TLS identity case did not match preflight result: ' +
                                        str(r.returncode) + ' ' + r.stdout.strip())
-            print('PASS: strict preflight negotiates native TLS with the trusted CA and rejects wrong CA and hostname.')
+            plaintext = subprocess.run(['docker', 'run', '--rm', '-i', '--pull', 'never', '--network', network,
+                                       '--entrypoint', 'python3', CLIENT, '-c', client_code],
+                                       input=(f'postgresql+psycopg://contextforge_app:{password}@fixture-db/contextforge'
+                                              '?sslmode=disable\n' + preflight.PROBE),
+                                       text=True, capture_output=True, timeout=20)
+            if plaintext.returncode != 1 or 'FAIL: PostgreSQL readiness check failed (OperationalError)' not in plaintext.stdout:
+                raise RuntimeError('TLS-only fixture did not reject plaintext transport')
+            print('PASS: native TLS/SCRAM accepts the correct identity and rejects wrong CA, hostname, password and plaintext.')
         finally:
             subprocess.run(['docker', 'rm', '-f', '-v', server], timeout=15, capture_output=True)
             subprocess.run(['docker', 'network', 'rm', network], timeout=15, capture_output=True)
