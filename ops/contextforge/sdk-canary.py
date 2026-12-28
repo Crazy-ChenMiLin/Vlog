@@ -64,6 +64,15 @@ def failure_label(exc):
     return type(exc).__name__
 
 
+def is_visibility_denial(result, tool_name):
+    # The pinned ContextForge transport emits this exact error before invocation.
+    # Other tool failures (including timeouts) are not evidence for this check.
+    content = getattr(result, 'content', None)
+    return (getattr(result, 'is_error', False) is True and bool(content) and len(content) == 1
+            and getattr(content[0], 'type', None) == 'text'
+            and getattr(content[0], 'text', None) == f'Unknown tool: {tool_name}')
+
+
 async def check(args, token):
     tls = ssl.create_default_context(cafile=args.ca_file)
     await check_routes(args, token, tls)
@@ -103,8 +112,8 @@ async def check(args, token):
                 print(f'PASS: approved read-only call in {elapsed:.2f}s.', flush=True)
                 for tool_name in args.expect_denied:
                     denied = await session.call_tool(tool_name, {})
-                    if not getattr(denied, 'is_error', False):
-                        raise CanaryError('An excluded diagnostic tool did not return an MCP tool error')
+                    if not is_visibility_denial(denied, tool_name):
+                        raise CanaryError('An excluded diagnostic tool did not return the expected visibility denial')
                 print(f'PASS: MCP {info.protocol_version}, exact allowlist ({len(names)}), '
                       f'a successful read-only call and {len(args.expect_denied)} explicit tool denials.')
 
