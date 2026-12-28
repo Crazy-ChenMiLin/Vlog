@@ -46,6 +46,10 @@ function buildOverlay(config, account, workspaceRoot, documentsDirectory) {
     `    documentsDirectory: ${JSON.stringify(documentsDirectory)}`,
   ]
   lines.push(...tenantModelOverlay(config.tenantDefaultModel))
+  if (config.tenantBrandPlugin) {
+    lines.push('- id: ui-brand-official', '  disabled: true', '- insert:',
+      '    - id: zhiguang-user-ui', `      name: ${JSON.stringify(config.tenantBrandPlugin)}`)
+  }
   for (const id of DISABLED_PLUGIN_IDS) {
     lines.push(`- id: ${id}`, '  disabled: true')
   }

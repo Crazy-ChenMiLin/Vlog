@@ -15,6 +15,8 @@
 
 在固定版本镜像、独立非 root 容器内运行 `node src/tenant-main.mjs`，提供 `ZG_DSH_TENANT_KEY`、`ZG_DSH_SITE_ORIGIN`、`DSH_INSTALL_DIR`、`ZG_DSH_MODEL_URL`、`ZG_DSH_MODEL_ID` 与 `ZG_DSH_MODEL_KEY_FILE=/run/secrets/model-key`。Compose 和直接运行租户入口都要求明确设置已经批准的模型 ID。`deepseek-official` 在这里是 DSH 的 DeepSeek 协议适配器，实际地址由 `ZG_DSH_MODEL_URL` 指定；模型 ID 必须由该端点和该租户凭据实际接受。若批准 Magpie Auto，才填 `auto/deepseek-v4.1-flash`，并在开放前以该租户凭据执行一次真实完成请求。不可达地址的验收只证明配置和隔离，不证明模型可用。不会改现有管理员 DSH 的模型配置。模型地址必须是 HTTPS，给每个容器分配单独凭据，仅允许访问批准的模型上游。挂载独立的 `0700` 持久状态 `/tenant/state` 和独立的 `0700` 运行目录 `/tenant/sockets`；每次重新创建容器要用新的运行目录，不能复用残留的 socket 或 owner Cookie。网关只读挂载运行目录或使用可信的宿主发布机制，保持 owner Cookie 和 socket 权限匹配；不得把租户状态挂到网关。运行目录不得包含其他租户数据，容器不发布对外端口。按租户配置 CPU、内存、PID 限额并禁用额外 capabilities 和提权。
 
+可选品牌配置：从同一审核提交取得 `dsh-zhiguang-ui`，只读挂载到租户容器的 `/opt/zg-tenant-brand`（使用 Compose 时通过运维覆盖文件追加该挂载），确保文件归 root 且不可被组或其他用户写入。设置 `ZG_DSH_TENANT_BRANDING=true` 只替换品牌组件；不加载包内默认的精简界面 patch。网关和既有管理员实例无需此配置。未设置开关时不加载品牌插件。
+
 ### Compose 启动与接线
 
 运维人员预先创建专用目录和过滤后的租户出口网络，再分别使用 `compose.tenant.yaml`（每账号不同项目名、不同卷和密钥）与 `compose.gateway.yaml`（单独项目名）启动。先运行各自的 `docker compose config -q` 检查变量；不得把默认 Docker 桥接网络当成过滤网络。若采用模板的只读 socket 挂载，清单中的 owner Cookie 文件指向 `/run/zg/<key>/owner.cookie`；运行 UID 必须能够通过该租户私有目录并读取此文件，且不同租户容器不能挂载彼此的目录。生产运行目录不可用本机用户目录替代。网关模板使用 Linux host network，固定绑定 IPv4 `127.0.0.1:18091`，因此同机 Nginx 必须使用该 IPv4 upstream；尚不支持 Unix 或 IPv6 方式连接网关监听。浏览器可以走 IPv6 到 Nginx，也可以使用非默认 HTTPS 端口，但配置的 Origin 必须包括该端口，反代须保留原始 Host 并覆盖 `X-Forwarded-Proto`。不要把回环网关监听转发到公网。站点代理到网关与网关到租户是两个通道：网关无条件丢弃浏览器 Cookie 和自定义凭据头，再只向私有租户 socket 注入选定的 Cookie 或查看凭据。

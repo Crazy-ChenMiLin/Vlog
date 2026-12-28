@@ -6,11 +6,24 @@ root=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
 name="zg-tenant-launch-$$-$RANDOM-$RANDOM"
 common=(--pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 100 --memory 768m --tmpfs /tmp:rw,noexec,nosuid,nodev,mode=1777,size=192m)
 volume="$name-state"
+brand_args=()
+if [[ ${ZG_DSH_SMOKE_BRANDING:-false} == true ]]; then
+  brand_dir=$(cd -- "$root/../dsh-zhiguang-ui" && pwd -P)
+  brand_volume="$name-brand"
+  brand_args=(-e ZG_DSH_TENANT_BRANDING=true --mount "type=volume,source=$brand_volume,target=/opt/zg-tenant-brand,readonly")
+fi
 cleanup() {
   docker rm -f "$name" >/dev/null 2>&1 || true
   docker volume rm "$volume" >/dev/null 2>&1 || true
+  if [[ -n ${brand_volume:-} ]]; then docker volume rm "$brand_volume" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
+if [[ -n ${brand_volume:-} ]]; then
+  docker volume create "$brand_volume" >/dev/null
+  docker run --rm "${common[@]}" --user 0:0 --mount "type=bind,source=$brand_dir,target=/fixture,readonly" \
+    --mount "type=volume,source=$brand_volume,target=/brand" --entrypoint sh "$image" \
+    -ec 'umask 022; cp -R /fixture/. /brand/'
+fi
 docker volume create "$volume" >/dev/null
 docker run --rm "${common[@]}" --user 0:0 --cap-add CHOWN \
   --mount "type=volume,source=$volume,target=/state" --entrypoint sh "$image" \
@@ -20,7 +33,7 @@ docker run -d "${common[@]}" --name "$name" --user 1000:1000 \
   --mount "type=volume,source=$volume,target=/tenant/state" \
   --tmpfs /tenant/sockets:rw,noexec,nosuid,nodev,uid=1000,gid=1000,mode=0700,size=4m \
   --tmpfs /run/secrets:rw,noexec,nosuid,nodev,uid=1000,gid=1000,mode=0700,size=1m \
-  --mount "type=bind,source=$root,target=/work,readonly" -w /work \
+  --mount "type=bind,source=$root,target=/work,readonly" -w /work "${brand_args[@]}" \
   -e DSH_INSTALL_DIR=/app/node_modules/@deepseek-ai/dsh -e ZG_DSH_TENANT_KEY=u41 \
   -e ZG_DSH_SITE_ORIGIN=https://fixture.invalid -e ZG_DSH_MODEL_URL=https://model.fixture.invalid \
   -e ZG_DSH_MODEL_KEY_FILE=/run/secrets/model-key -e ZG_DSH_MODEL_ID=fixture-model/v1 --entrypoint sh "$image" \
@@ -68,6 +81,8 @@ const page = await new Promise((resolve, reject) => {
 })
 assert.equal(page.status, 200)
 assert.match(page.body, /<title>DeepSeek Harness<\/title>/u)
+assert.equal(page.body.includes('@local/zhiguang-user-ui'), process.env.ZG_DSH_TENANT_BRANDING === 'true',
+  'the pinned browser shell must advertise the brand module only when enabled')
 const rpc = async (method, args) => {
   const body = JSON.stringify({ type: 'client-request', rpcId: 'tenant-restart-fixture', method, payload: { args } })
   const result = await new Promise((resolve, reject) => {

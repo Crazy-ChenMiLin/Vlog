@@ -32,6 +32,17 @@ for (const dir of [root, socketRoot]) {
 const config = loadConfig({}, { dshInstallDir: DSH_INSTALL_DIR, runtimeRoot: root, accountStartupTimeoutMs: 60_000 })
 if (readInstalledDshVersion(config.dshInstallDir).version !== config.expectedDshVersion) throw new Error('Unexpected DSH version')
 config.tenantDefaultModel = tenantModel.model
+if (process.env.ZG_DSH_TENANT_BRANDING === 'true') {
+  // The operator mounts the versioned package read-only. Never resolve code from a workspace.
+  const brandDir = '/opt/zg-tenant-brand'
+  const dir = await fs.lstat(brandDir)
+  if (!dir.isDirectory() || dir.uid !== 0 || (dir.mode & 0o022)) throw new Error('Invalid operator-managed tenant branding directory')
+  config.tenantBrandPlugin = path.join(brandDir, 'index.js')
+  for (const name of ['index.js', 'client.js', 'package.json']) {
+    const asset = await fs.lstat(path.join(brandDir, name))
+    if (!asset.isFile() || asset.uid !== 0 || (asset.mode & 0o022)) throw new Error('Invalid operator-managed tenant branding asset')
+  }
+}
 config.viewerHostFixture = {
   pluginPath: fileURLToPath(new URL('../dsh/admin-view-host.mjs', import.meta.url)),
   controlSocket: path.join(socketRoot, 'view.sock'),
