@@ -78,6 +78,8 @@ jobs:
           python-version: '3.11'
       - name: Test a slow fixture, healthy-call recovery and OTLP attribution
         run: python -B smoke.py --pg19 --policy --otel --resilience --require-attribution --require-revocation
+      - name: Verify independent handshake, tool and teardown timing
+        run: python -B smoke.py --pg19 --policy --lifecycle --require-revocation
 
   offline-audit-retention:
     name: MCP · 审计字段脱敏与留存

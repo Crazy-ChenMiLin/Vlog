@@ -5,6 +5,14 @@ from pathlib import Path
 import time
 
 
+def delay(phase):
+    if Path('/tmp/slow-' + phase).exists():
+        time.sleep(5)
+    elif Path('/tmp/stack-lifecycle').exists():
+        # Each phase remains below the 2s fixture limit, while all three exceed it.
+        time.sleep(1.1)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -27,8 +35,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(405)
 
     def do_DELETE(self):
-        if Path('/tmp/slow-delete').exists():
-            time.sleep(5)
+        delay('delete')
         self.reply(204)
 
     def do_POST(self):
@@ -38,14 +45,14 @@ class Handler(BaseHTTPRequestHandler):
         data = json.loads(self.rfile.read(length))
         method = data.get('method')
         if method == 'initialize':
-            if Path('/tmp/slow-init').exists():
-                time.sleep(5)
+            delay('init')
             result = {'protocolVersion': data['params']['protocolVersion'], 'capabilities': {'tools': {}},
                       'serverInfo': {'name': 'lifecycle-fixture', 'version': '1'}}
         elif method == 'tools/list':
             result = {'tools': [{'name': 'lifecycle_probe', 'description': 'Read-only fixture',
                                  'inputSchema': {'type': 'object', 'properties': {}}}]}
         elif method == 'tools/call':
+            delay('call')
             result = {'content': [{'type': 'text', 'text': 'fixture'}], 'isError': False}
         elif 'id' not in data:
             return self.reply(202)

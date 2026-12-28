@@ -270,6 +270,15 @@ def main():
                 print(f'Lifecycle {phase}: baseline {baseline:.2f}s, observed {elapsed:.2f}s, tool_ok={ok}.')
                 if not 1.5 <= elapsed < 5 or ok != (phase == 'delete'):
                     raise RuntimeError(f'Unexpected {phase} outcome or timeout in lifecycle fixture')
+            marker = '/tmp/stack-lifecycle'
+            docker('exec', '-T', 'smoke-lifecycle', 'touch', marker)
+            try:
+                elapsed, ok = lifecycle_call()
+            finally:
+                docker('exec', '-T', 'smoke-lifecycle', 'rm', marker)
+            if not ok or not 3.0 <= elapsed < 7:
+                raise RuntimeError('Expected a successful call with cumulative lifecycle delays above the tool timeout')
+            print(f'PASS: sub-timeout initialization, call, and teardown accumulate to {elapsed:.2f}s.')
             elapsed, ok = lifecycle_call()
             if not ok or elapsed >= 2:
                 raise RuntimeError('Healthy fixture did not recover after lifecycle delays')
