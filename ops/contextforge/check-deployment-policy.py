@@ -20,6 +20,23 @@ POLICY = {
 }
 
 
+def verify_compose(data):
+    """Check the base Compose model before any containers are started."""
+    gateway = data['services']['gateway']
+    environment = gateway['environment']
+    drift = [key for key, expected in POLICY.items() if environment.get(key) != expected]
+    ports = gateway.get('ports') or []
+    if (len(ports) != 1 or ports[0].get('host_ip') != '127.0.0.1'
+            or ports[0].get('target') != 4444 or str(ports[0].get('published')) != '4444'
+            or ports[0].get('protocol') != 'tcp'):
+        drift.append('loopback_port_binding')
+    if gateway.get('image') != 'ghcr.io/ibm/mcp-context-forge:v1.1.4@' + IMAGES['gateway']:
+        drift.append('gateway_image')
+    if gateway.get('privileged') or gateway.get('network_mode') == 'host':
+        drift.append('gateway_runtime_limits')
+    return drift
+
+
 def verify(data):
     if not isinstance(data, list) or len(data) != 1:
         raise ValueError('Expected inspect output for one pilot gateway')
@@ -90,7 +107,9 @@ def verify_audit_network(data, ingress_ip=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--audit-network', action='store_true', help='Verify an object containing gateway, collector, ingress and network inspect objects')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--compose', action='store_true', help='Check the base Compose model rendered as JSON')
+    mode.add_argument('--audit-network', action='store_true', help='Verify an object containing gateway, collector, ingress and network inspect objects')
     parser.add_argument('--ingress-ip', help='With --audit-network, require the exact trusted Tailscale IPv4 binding and ingress storage limits')
     args = parser.parse_args()
     if args.ingress_ip is not None and not args.audit_network:
@@ -100,14 +119,20 @@ def main():
         if len(data) > MAX_BYTES:
             raise ValueError('Inspect stream too large')
         payload = json.loads(data)
-        drift = verify_audit_network(payload, args.ingress_ip) if args.audit_network else verify(payload)
+        if args.compose:
+            drift = verify_compose(payload)
+        else:
+            drift = verify_audit_network(payload, args.ingress_ip) if args.audit_network else verify(payload)
     except (OSError, ValueError, AttributeError, TypeError, KeyError):
         print('Could not verify private pilot deployment metadata.', file=sys.stderr)
         return 1
     if drift:
         print('Deployment policy drift: ' + ', '.join(drift), file=sys.stderr)
         return 1
-    print('Pilot deployment policy passed: authentication, isolation flags, loopback binding and health.')
+    if args.compose:
+        print('Base Compose policy passed: authentication, isolation flags, loopback binding and pinned image.')
+    else:
+        print('Pilot deployment policy passed: authentication, isolation flags, loopback binding and health.')
     if args.audit_network:
         print('Audit isolation passed: internal network membership, collector limits and read-only config mount.')
     if args.ingress_ip is not None:
