@@ -429,10 +429,11 @@ def main():
                 print('GAP: vendor OTLP tool span has no verified reader attribution.')
             attributed |= export_attributed
         if args.otel_strict:
+            audit_until = datetime.now(timezone.utc).isoformat()
             audit_dir = audit_root / 'strict'
             storage_checks = ['--owner-only', '--reject-extended-acl'] if sys.platform.startswith('linux') else []
             check = [sys.executable, str(root / 'check-audit.py'), str(audit_dir), *storage_checks,
-                     '--strict-fields', '--require-success', '--actor-stdin', '--since', audit_since,
+                     '--strict-fields', '--require-success', '--actor-stdin', '--since', audit_since, '--until', audit_until,
                      '--expect-route', f"{allowed['name']}={server['id']}"]
             for _ in range(12):
                 outcome = subprocess.run(check, input=email + '\n', cwd=root, text=True, capture_output=True, timeout=10)
@@ -456,11 +457,12 @@ def main():
             rollback_since = datetime.now(timezone.utc).isoformat()
             code, record, _ = rpc(path, 'tools/call', {'name': allowed['name'], 'arguments': {}},
                                   admin, {'MCP-Protocol-Version': init['protocolVersion']}, base=ingress)
+            rollback_until = datetime.now(timezone.utc).isoformat()
             payload = (record or {}).get('result', {})
             if code != 200 or payload.get('isError') or not payload.get('content'):
                 raise RuntimeError('Approved tool did not work after the collector rollback')
             legacy_check = [sys.executable, str(root / 'check-audit.py'), str(audit_root / 'legacy'), *storage_checks,
-                            '--require-success', '--actor-stdin', '--since', rollback_since,
+                            '--require-success', '--actor-stdin', '--since', rollback_since, '--until', rollback_until,
                             '--expect-route', f"{allowed['name']}={server['id']}"]
             for _ in range(15):
                 rollback = subprocess.run(legacy_check, input=env['PLATFORM_ADMIN_EMAIL'] + '\n', cwd=root,
