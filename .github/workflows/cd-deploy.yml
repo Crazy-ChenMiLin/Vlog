@@ -60,7 +60,7 @@ jobs:
               CHANGED="$(git diff --name-only "$BEFORE" "$GITHUB_SHA")"
               echo "Changed files:"
               printf '%s\n' "$CHANGED"
-              if grep -Eq '^zhiguang_dsh_gateway/(src/|dsh/|deploy/compose\.gateway\.yaml$)|^zhiguang_be/scripts/deploy/cloud-native-dsh\.sh$' <<< "$CHANGED"; then
+              if grep -Eq '^zhiguang_dsh_gateway/(src/|dsh/|deploy/compose\.gateway\.yaml$)|^zhiguang_be/scripts/(deploy/cloud-native-dsh|ci/package-deploy-inputs)\.sh$|^\.github/workflows/cd-deploy\.yml$' <<< "$CHANGED"; then
                 native_dsh=true
               fi
 
@@ -91,6 +91,23 @@ jobs:
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
           echo "native_dsh=$native_dsh" >> "$GITHUB_OUTPUT"
           echo "Detected scopes: backend=$backend frontend=$frontend e2e=$e2e native_dsh=$native_dsh"
+
+      - name: Prepare exact Git objects for native gateway release
+        id: native_pack
+        if: steps.filter.outputs.native_dsh == 'true'
+        continue-on-error: true # Optional transport only; both consumers still verify exact Git inputs.
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: bash zhiguang_be/scripts/ci/package-deploy-inputs.sh "$RUNNER_TEMP/native-release.pack"
+      - name: Upload exact deployment inputs
+        if: steps.native_pack.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-release-git-${{ github.sha }}
+          path: ${{ runner.temp }}/native-release.pack
+          if-no-files-found: error
+          retention-days: 3
 
   ci-native-dsh:
     name: CI / Native DSH · 网关测试
@@ -683,10 +700,19 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
+      - name: Download verified-input candidate from this workflow
+        if: needs.changes.outputs.native_dsh == 'true'
+        id: native_download
+        continue-on-error: true # A missing artifact falls back to the existing exact fetch.
+        uses: actions/download-artifact@v5
+        with:
+          name: native-release-git-${{ github.sha }}
+          path: ${{ runner.temp }}/native-release-inputs-${{ github.run_id }}-${{ github.run_attempt }}
       # 必须运行在仓库脚本可用之前，因此无法引用仓库内共享脚本，只能内联。
       - name: Checkout（自托管直连/镜像，不依赖 actions/checkout）
         id: approval_checkout
         env:
+          NATIVE_PACK_READY: ${{ steps.native_download.outcome == 'success' }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
@@ -858,6 +884,42 @@ jobs:
             return 1
           }
 
+          import_native_pack() (
+            set -euo pipefail
+            local pack="$RUNNER_TEMP/native-release-inputs-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/native-release.pack"
+            local temp parent sha
+            [[ -f "$pack" && ! -L "$pack" && $(stat -c %s "$pack") -le 67108864 ]]
+            temp=$(mktemp -d "$RUNNER_TEMP/native-release-verify.XXXXXXXX")
+            trap 'rm -f -- "$temp/shallow"; case "$temp" in "$RUNNER_TEMP"/native-release-verify.*) rm -rf -- "$temp";; esac' EXIT
+            git init -q --bare --template= "$temp/git"
+            git --git-dir="$temp/git" index-pack --stdin < "$pack" >/dev/null
+            [[ $(git --git-dir="$temp/git" cat-file -t "$SHA") == commit ]]
+            parent="$PUSH_BEFORE"
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+              parent=$(git --git-dir="$temp/git" cat-file commit "$SHA" | awk '/^$/ { body=1 } !body && /^parent / { if (!seen++) print $2 }')
+            fi
+            [[ "$parent" =~ ^[0-9a-f]{40}$ && ! "$parent" =~ ^0+$ ]]
+            printf '%s\n' "$SHA" "$parent" | sort -u > "$temp/git/shallow"
+            for sha in "$SHA" "$parent"; do
+              [[ $(git --git-dir="$temp/git" cat-file -t "$sha") == commit ]]
+              git --git-dir="$temp/git" cat-file -e "$sha^{tree}"
+            done
+            git --git-dir="$temp/git" update-ref refs/ci/head "$SHA"
+            git --git-dir="$temp/git" update-ref refs/ci/base "$parent"
+            git --git-dir="$temp/git" fsck --full --no-dangling
+            ensure_no_git_lock
+            GIT_ALLOW_PROTOCOL=file git fetch --no-tags --no-recurse-submodules --depth=1 --update-shallow "$temp/git" \
+              "+$SHA:refs/remotes/origin/ci-head" "+$parent:refs/ci/approval/base"
+            echo "Verified and imported exact Git snapshots from this run"
+          )
+
+          if [[ "$NATIVE_PACK_READY" == true ]]; then
+            # A separate Bash preserves errexit even when the caller handles a failed import.
+            export SHA PUSH_BEFORE
+            bash -e -o pipefail -c "$(declare -f file_open_by_process ensure_no_git_lock import_native_pack); import_native_pack" ||
+              echo '::warning::Native Git snapshot rejected; falling back to exact network fetch'
+          fi
+
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             fetch_exact "$SHA"
             # Read the immutable commit header: HEAD^ omits a parent hidden by a shallow boundary.
@@ -923,9 +985,19 @@ jobs:
     timeout-minutes: 25
 
     steps:
+      - name: Download verified-input candidate from this workflow
+        if: needs.changes.outputs.native_dsh == 'true'
+        id: native_download
+        continue-on-error: true # A missing artifact falls back to the existing exact fetch.
+        uses: actions/download-artifact@v5
+        with:
+          name: native-release-git-${{ github.sha }}
+          path: ${{ runner.temp }}/native-release-inputs-${{ github.run_id }}-${{ github.run_attempt }}
       # 必须运行在仓库脚本可用之前，因此无法引用仓库内共享脚本，只能内联。
       - name: Checkout（自托管直连/镜像，不依赖 actions/checkout）
         env:
+          NATIVE_PACK_READY: ${{ steps.native_download.outcome == 'success' }}
+          PUSH_BEFORE: ${{ github.event.before }}
           FETCH_DEPTH: "1"
         run: |
           set -euo pipefail
@@ -1052,18 +1124,57 @@ jobs:
             [ "$ok" = "true" ]
           }
 
+          import_native_pack() (
+            set -euo pipefail
+            local pack="$RUNNER_TEMP/native-release-inputs-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/native-release.pack"
+            local temp parent sha
+            [[ -f "$pack" && ! -L "$pack" && $(stat -c %s "$pack") -le 67108864 ]]
+            temp=$(mktemp -d "$RUNNER_TEMP/native-release-verify.XXXXXXXX")
+            trap 'rm -f -- "$temp/shallow"; case "$temp" in "$RUNNER_TEMP"/native-release-verify.*) rm -rf -- "$temp";; esac' EXIT
+            git init -q --bare --template= "$temp/git"
+            git --git-dir="$temp/git" index-pack --stdin < "$pack" >/dev/null
+            [[ $(git --git-dir="$temp/git" cat-file -t "$SHA") == commit ]]
+            parent="$PUSH_BEFORE"
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+              parent=$(git --git-dir="$temp/git" cat-file commit "$SHA" | awk '/^$/ { body=1 } !body && /^parent / { if (!seen++) print $2 }')
+            fi
+            [[ "$parent" =~ ^[0-9a-f]{40}$ && ! "$parent" =~ ^0+$ ]]
+            printf '%s\n' "$SHA" "$parent" | sort -u > "$temp/git/shallow"
+            for sha in "$SHA" "$parent"; do
+              [[ $(git --git-dir="$temp/git" cat-file -t "$sha") == commit ]]
+              git --git-dir="$temp/git" cat-file -e "$sha^{tree}"
+            done
+            git --git-dir="$temp/git" update-ref refs/ci/head "$SHA"
+            git --git-dir="$temp/git" update-ref refs/ci/base "$parent"
+            git --git-dir="$temp/git" fsck --full --no-dangling
+            ensure_no_git_lock
+            GIT_ALLOW_PROTOCOL=file git fetch --no-tags --no-recurse-submodules --depth=1 --update-shallow "$temp/git" \
+              "+$SHA:refs/remotes/origin/ci-head" "+$parent:refs/ci/approval/base"
+            echo "Verified and imported exact Git snapshots from this run"
+          )
+
           checked_out=false
-          for round in 1 2 3; do
-            echo "checkout 第 ${round}/3 轮..."
-            if probe_and_fetch; then
+          if [[ "$NATIVE_PACK_READY" == true ]]; then
+            export SHA PUSH_BEFORE
+            if bash -e -o pipefail -c "$(declare -f file_open_by_process ensure_no_git_lock import_native_pack); import_native_pack"; then
               checked_out=true
-              break
+            else
+              echo '::warning::Native Git snapshot rejected; falling back to exact network fetch'
             fi
-            if [ "$round" -lt 3 ]; then
-              echo "::warning::第 ${round} 轮 checkout 失败，5s 后重试"
-              sleep 5
-            fi
-          done
+          fi
+          if [[ "$checked_out" != true ]]; then
+            for round in 1 2 3; do
+              echo "checkout 第 ${round}/3 轮..."
+              if probe_and_fetch; then
+                checked_out=true
+                break
+              fi
+              if [ "$round" -lt 3 ]; then
+                echo "::warning::第 ${round} 轮 checkout 失败，5s 后重试"
+                sleep 5
+              fi
+            done
+          fi
           if [ "$checked_out" != "true" ]; then
             echo "::error::git fetch 失败：直连与所有镜像均不可用（已重试 3 轮）"
             exit 1
