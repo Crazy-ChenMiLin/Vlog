@@ -1,0 +1,89 @@
+"""Verify the preflight's PostgreSQL TLS identity gate against a disposable cluster."""
+import argparse
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import tempfile
+import time
+
+import preflight
+
+
+PG = 'postgres:19-alpine@sha256:89b4108c50afe016d8515d3476fe68f73c8b2a316d445b08498e14e74451448e'
+CLIENT = 'ghcr.io/ibm/mcp-context-forge:v1.1.4@sha256:de1528cf35a072bb32366a696b9ce125f8f7770aa4edf32613bd3317fd41494f'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--openssl', default='openssl')
+    args = parser.parse_args()
+    prefix = 'cf-pg-tls-' + secrets.token_hex(6)
+    network, server = prefix + '-net', prefix + '-db'
+    password = secrets.token_hex(24)
+
+    def docker(*cmd, **kwargs):
+        return subprocess.run(['docker', *cmd], timeout=30, check=True, **kwargs)
+
+    with tempfile.TemporaryDirectory(prefix=prefix) as temp:
+        root = Path(temp)
+
+        def openssl(*cmd):
+            subprocess.run([args.openssl, *cmd], cwd=root, check=True, timeout=10, capture_output=True)
+
+        for ca in ('trusted', 'other'):
+            openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', f'/CN=Fixture {ca} CA',
+                    '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign',
+                    '-keyout', ca + '.key', '-out', ca + '.pem')
+        openssl('req', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=fixture-db', '-keyout', 'server.key', '-out', 'server.csr')
+        (root / 'leaf.ext').write_text('subjectAltName=DNS:fixture-db\nextendedKeyUsage=serverAuth\n', encoding='ascii')
+        openssl('x509', '-req', '-in', 'server.csr', '-CA', 'trusted.pem', '-CAkey', 'trusted.key', '-CAcreateserial',
+                '-days', '1', '-extfile', 'leaf.ext', '-out', 'server.pem')
+        pem_names = ('server.pem', 'server.key', 'trusted.pem', 'other.pem')
+        mounts = {n: f'type=bind,source={root / n},target=/fixture/{n},readonly' for n in pem_names}
+        # Do not mount either CA private key. Server key gets PG's expected 0600 mode inside disposable tmpfs.
+        bootstrap = ('install -m 0600 -o postgres -g postgres /fixture/server.key /tmp/pg-key; '
+                     'exec docker-entrypoint.sh postgres -c ssl=on '
+                     '-c ssl_cert_file=/fixture/server.pem -c ssl_key_file=/tmp/pg-key')
+        client_code = ('import os,sys; os.environ["DATABASE_URL"]=sys.stdin.readline().strip(); '
+                       'os.environ["CACHE_TYPE"]="memory"; exec(sys.stdin.read())')
+        try:
+            docker('network', 'create', '--internal', network, capture_output=True)
+            docker('run', '-d', '--pull', 'never', '--name', server, '--network', network,
+                   '--network-alias', 'fixture-db', '--network-alias', 'wrong-db',
+                   '--tmpfs', '/var/lib/postgresql', '--tmpfs', '/tmp', '-e', 'POSTGRES_HOST_AUTH_METHOD=trust',
+                   '--mount', mounts['server.pem'], '--mount', mounts['server.key'],
+                   '--entrypoint', 'sh', PG, '-ec', bootstrap, capture_output=True)
+            for _ in range(25):
+                ready = subprocess.run(['docker', 'exec', server, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'],
+                                       capture_output=True, timeout=4)
+                if ready.returncode == 0:
+                    break
+                time.sleep(.5)
+            else:
+                raise RuntimeError('TLS fixture did not become ready')
+            sql = ['exec', '-i', server, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres']
+            docker(*sql, input=f"CREATE ROLE contextforge_app LOGIN PASSWORD '{password}';\n"
+                               "CREATE DATABASE contextforge OWNER contextforge_app;\n"
+                               "REVOKE CONNECT ON DATABASE contextforge FROM PUBLIC;\n",
+                   text=True, capture_output=True)
+            for host, root_cert, expected in (('fixture-db', 'trusted.pem', 0),
+                                             ('fixture-db', 'other.pem', 1), ('wrong-db', 'trusted.pem', 1)):
+                url = (f'postgresql+psycopg://contextforge_app:{password}@{host}/contextforge'
+                       f'?sslmode=verify-full&sslrootcert=/fixture/{root_cert}')
+                r = subprocess.run(['docker', 'run', '--rm', '-i', '--pull', 'never', '--network', network,
+                                    '--mount', mounts[root_cert], '--entrypoint', 'python3', CLIENT,
+                                    '-c', client_code, '--require-postgres-verify-full'],
+                                   input=url + '\n' + preflight.PROBE, text=True, capture_output=True, timeout=20)
+                marker = 'TLS active=True' if expected == 0 else 'FAIL: PostgreSQL readiness check failed (OperationalError)'
+                if r.returncode != expected or marker not in r.stdout:
+                    raise RuntimeError('Expected TLS identity case did not match preflight result: ' +
+                                       str(r.returncode) + ' ' + r.stdout.strip())
+            print('PASS: strict preflight negotiates native TLS with the trusted CA and rejects wrong CA and hostname.')
+        finally:
+            subprocess.run(['docker', 'rm', '-f', '-v', server], timeout=15, capture_output=True)
+            subprocess.run(['docker', 'network', 'rm', network], timeout=15, capture_output=True)
+
+
+if __name__ == '__main__':
+    main()

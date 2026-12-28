@@ -63,6 +63,9 @@ jobs:
           python-version: '3.11'
       - name: Exercise disposable backup, restored authorization and token rotation
         run: python -B smoke.py --policy --restore --rotate-reader --require-revocation ${{ matrix.flags }}
+      - name: Verify PostgreSQL TLS with correct and incorrect trust or hostname
+        if: matrix.postgres == '19'
+        run: python -B postgres-tls-smoke.py
 
   offline-resilience:
     name: MCP · 上游超时与成功调用归属
