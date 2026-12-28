@@ -741,6 +741,18 @@ def main():
         subprocess.run([*compose, 'exec', '-T', 'smoke-db', 'psql', '-v', 'ON_ERROR_STOP=1',
                         '-U', 'contextforge', '-d', 'contextforge', '-c',
                         'REVOKE CONNECT ON DATABASE contextforge FROM PUBLIC'], cwd=root, env=env, check=True)
+        for briefly_grant, undo in (('GRANT pg_read_all_data TO contextforge_app', 'REVOKE pg_read_all_data FROM contextforge_app'),
+                                    ('ALTER ROLE contextforge_app REPLICATION', 'ALTER ROLE contextforge_app NOREPLICATION')):
+            # Isolated synthetic cluster only. Demonstrate checks catch capability
+            # changes even when the application account itself is not superuser.
+            role_sql = [*compose, 'exec', '-T', 'smoke-db', 'psql', '-v', 'ON_ERROR_STOP=1',
+                        '-U', 'contextforge', '-d', 'contextforge', '-c']
+            subprocess.run([*role_sql, briefly_grant], cwd=root, env=env, check=True, timeout=15)
+            try:
+                if probe(compose, env) != 1:
+                    raise RuntimeError('Preflight should reject elevated fixture role capabilities')
+            finally:
+                subprocess.run([*role_sql, undo], cwd=root, env=env, check=True, timeout=15)
         if probe(compose, env) != 0:
             raise RuntimeError('Preflight rejected the dedicated fixture role')
         try:

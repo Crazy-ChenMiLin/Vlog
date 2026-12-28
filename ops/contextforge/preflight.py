@@ -22,8 +22,10 @@ def check_postgres():
                              options='-c statement_timeout=5000', autocommit=True) as conn:
             with conn.transaction():
                 conn.execute('SET TRANSACTION READ ONLY')
-                db, is_super, create_role, create_db, bypass_rls, writable_server, schema_create, tls, public_connect = conn.execute("""
-                    SELECT current_database(), rolsuper, rolcreaterole, rolcreatedb, rolbypassrls,
+                (db, is_super, create_role, create_db, bypass_rls, replication, has_membership,
+                 writable_server, schema_create, tls, public_connect) = conn.execute("""
+                    SELECT current_database(), rolsuper, rolcreaterole, rolcreatedb, rolbypassrls, rolreplication,
+                           EXISTS (SELECT 1 FROM pg_auth_members WHERE member = pg_roles.oid),
                            NOT pg_is_in_recovery(), has_schema_privilege(current_user, current_schema(), 'CREATE'),
                            COALESCE((SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()), false),
                            EXISTS (SELECT 1 FROM pg_database d
@@ -32,7 +34,7 @@ def check_postgres():
                                        AND acl.privilege_type = 'CONNECT')
                       FROM pg_roles WHERE rolname = current_user
                 """).fetchone()
-        if db != 'contextforge' or any((is_super, create_role, create_db, bypass_rls)):
+        if db != 'contextforge' or any((is_super, create_role, create_db, bypass_rls, replication, has_membership)):
             print('FAIL: PostgreSQL database or role does not match the least-privilege pilot requirements')
             return False
         if public_connect:
