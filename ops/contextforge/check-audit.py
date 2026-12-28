@@ -106,7 +106,7 @@ def route_expectation(value):
 
 
 def read_counts(directory, since=None, actor_expected=None, require_success=False, strict=False, *, stdin=None,
-                routes=None, owner_only=False, reject_acl=False, retention_since=None, expired_count=None):
+                routes=None, owner_only=False, reject_acl=False, retention_since=None, expired_count=None, until=None):
     if retention_since is not None and expired_count is None:
         raise ValueError('Retention checks require a result counter')
     if stdin is not None and (owner_only or reject_acl):
@@ -115,6 +115,9 @@ def read_counts(directory, since=None, actor_expected=None, require_success=Fals
     counts = Counter()
     attributed = 0
     cutoff = after_ns(since) if since else None
+    end = after_ns(until) if until else None
+    if end is not None and cutoff is not None and end < cutoff:
+        raise ValueError('Audit window end is before its start')
     missing_identity = restricted = invalid_shape = 0
     for source in sources:
         if stdin is None:
@@ -136,7 +139,8 @@ def read_counts(directory, since=None, actor_expected=None, require_success=Fals
                             continue
                         if retention_since is not None and int(timestamp) < retention_since:
                             expired_count[0] += 1
-                        if cutoff is not None and int(timestamp) < cutoff:
+                        if ((cutoff is not None and int(timestamp) < cutoff)
+                                or (end is not None and int(timestamp) >= end)):
                             continue
                         attributes = span.get('attributes', [])
                         if (span.get('events') or any(RESTRICTED.search(a['key']) for a in attributes)
@@ -183,6 +187,7 @@ def main():
     parser.add_argument('--expect-route', type=route_expectation, action='append', default=[],
                         help='Require a matching tool and virtual-server ID on the same span (TOOL=ID)')
     parser.add_argument('--since', help='Only count records at or after this ISO 8601 instant with timezone')
+    parser.add_argument('--until', help='Exclude records at or after this ISO 8601 instant with timezone')
     actor_input = parser.add_mutually_exclusive_group()
     actor_input.add_argument('--actor-stdin', action='store_true', help='Read the exact expected actor from stdin')
     actor_input.add_argument('--actor-file', type=Path, help='Read the exact expected actor from a protected text file')
@@ -224,7 +229,7 @@ def main():
         counts, stats = read_counts(args.directory, args.since, actor, args.require_success, args.strict_fields,
                                    stdin=sys.stdin.buffer if args.audit_stdin else None, routes=routes,
                                    owner_only=args.owner_only, reject_acl=args.reject_extended_acl,
-                                   retention_since=retention_since, expired_count=expired)
+                                   retention_since=retention_since, expired_count=expired, until=args.until)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         raise SystemExit('Audit verification failed: malformed files, unexpected retention bounds, or insufficient access.') from None
     files, attributed, unattributed, restricted, invalid = stats

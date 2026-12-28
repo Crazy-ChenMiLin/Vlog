@@ -132,6 +132,17 @@ class CheckAuditTests(unittest.TestCase):
         resource['resource']['attributes'].append({'key': 'unclassified.extra'})
         self.assertFalse(audit.strict_fields(resource, scope, span))
 
+    def test_closed_open_acceptance_window_excludes_later_calls(self):
+        start = '2026-12-20T01:02:03Z'
+        end = '2026-12-20T01:02:04Z'
+        self.write([self.span('hit', startTimeUnixNano=str(audit.after_ns(start))),
+                    self.span('before', startTimeUnixNano=str(audit.after_ns(start) - 1)),
+                    self.span('after', startTimeUnixNano=str(audit.after_ns(end)))])
+        counts, _ = audit.read_counts(self.root, since=start, until=end)
+        self.assertEqual(counts, {'hit': 1})
+        with self.assertRaises(ValueError):
+            audit.read_counts(self.root, since=end, until=start)
+
     def test_retention_check_counts_old_records_even_outside_acceptance_window(self):
         cutoff = '2026-12-20T01:02:03Z'
         recent = audit.after_ns(cutoff)
