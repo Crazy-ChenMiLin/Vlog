@@ -4,6 +4,7 @@ import asyncio
 import getpass
 import json
 import re
+import secrets
 import ssl
 import sys
 import time
@@ -84,10 +85,30 @@ async def approved_call(session, tool, arguments, budget):
         raise
 
 
+def trace_hook(trace_id, approved_tool):
+    seen = False
+
+    async def attach(request):
+        nonlocal seen
+        if request.method != 'POST' or not request.headers.get('content-type', '').startswith('application/json'):
+            return
+        message = json.loads(request.content)
+        if (isinstance(message, dict) and message.get('method') == 'tools/call'
+                and message.get('params', {}).get('name') == approved_tool):
+            if seen:
+                raise CanaryError('Approved trace is already attached to a request')
+            seen = True
+            request.headers['traceparent'] = '00-' + trace_id + '-' + secrets.token_hex(8) + '-01'
+
+    return attach, lambda: seen
+
+
 async def check(args, token):
     tls = ssl.create_default_context(cafile=args.ca_file)
     await check_routes(args, token, tls)
-    async with httpx2.AsyncClient(headers={'Authorization': 'Bearer ' + token},
+    attach, attached = trace_hook(args.trace_id, args.tool) if args.trace_id else (None, lambda: True)
+    hooks = {'request': [attach]} if attach else None
+    async with httpx2.AsyncClient(headers={'Authorization': 'Bearer ' + token}, event_hooks=hooks,
                                   timeout=args.call_timeout, follow_redirects=False, trust_env=False, verify=tls) as client:
         async with streamable_http_client(args.url, http_client=client, terminate_on_close=False) as streams:
             async with ClientSession(*streams, read_timeout_seconds=args.call_timeout) as session:
@@ -118,6 +139,8 @@ async def check(args, token):
                 started = time.monotonic()
                 result = await approved_call(session, args.tool, args.arguments, args.approved_call_budget)
                 elapsed = time.monotonic() - started
+                if not attached():
+                    raise CanaryError('Approved trace was not attached to the tool request')
                 if getattr(result, 'is_error', True) or not (result.content or result.structured_content):
                     raise CanaryError(f'Read-only call failed: {classify_tool_failure(result)} ({elapsed:.2f}s)')
                 print(f'PASS: approved read-only call in {elapsed:.2f}s.', flush=True)
@@ -144,7 +167,10 @@ def main():
                         help='SDK request timeout; allow the gateway time to return its own bounded error (default: 45)')
     parser.add_argument('--approved-call-budget', type=int, choices=range(1, 61), metavar='SECONDS',
                         help='Optional separate client wall-clock budget for the approved tool invocation')
+    parser.add_argument('--trace-id', help='Optional 32-hex W3C trace ID for this single approved call')
     args = parser.parse_args()
+    if args.trace_id is not None and (not re.fullmatch(r'[a-f0-9]{32}', args.trace_id) or args.trace_id == '0' * 32):
+        parser.error('Expected a nonzero lowercase W3C trace ID')
     url = urlsplit(args.url)
     local_fixture = args.allow_local_http and url.netloc == 'smoke-ingress:8080' and url.scheme == 'http'
     if ((url.scheme != 'https' and not local_fixture) or not url.hostname or url.username or url.password

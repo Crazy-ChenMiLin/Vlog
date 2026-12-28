@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import subprocess
 import sys
 import time
@@ -119,9 +120,13 @@ def run():
     parser.add_argument('--candidate-trust-file', type=Path,
                         help='Verify using a separate PEM in the protected state directory; never replace the active trust file')
     parser.add_argument('--report', type=Path, help='Write an aggregate JSON report to a new file in the protected state directory')
+    parser.add_argument('--trace-audit', action='store_true',
+                        help='Attach a fresh trace to each approved call and keep its ID only in the protected report')
     parser.add_argument('--reader-token-stdin', action='store_true',
                         help='Verify a replacement Reader token from stdin without changing the active token file')
     args = parser.parse_args()
+    if args.trace_audit and not args.report:
+        parser.error('--trace-audit requires a protected --report destination')
     url = urlsplit(args.origin or '')
     if (url.scheme != 'https' or not url.hostname or url.username or url.password
             or url.path or url.query or url.fragment or args.warn_days < 0):
@@ -164,6 +169,9 @@ def run():
                    '--ca-file', '/tmp/ca.pem', '--token-stdin', '--tool', called, '--expect-denied', excluded]
         if args.approved_call_budget is not None:
             command.extend(['--approved-call-budget', str(args.approved_call_budget)])
+        trace_id = secrets.token_hex(16) if args.trace_audit else None
+        if trace_id:
+            command.extend(['--trace-id', trace_id])
         for name in expected:
             command.extend(['--expect', name])
         print(f'{label}: checking deployed private ingress', flush=True)
@@ -183,6 +191,8 @@ def run():
                 print(result.stderr.rstrip(), file=sys.stderr, flush=True)
             report['services'][label] = summarize_process(result, time.monotonic() - start)
         report['services'][label].update(started_at=started_at, finished_at=datetime.now(timezone.utc).isoformat())
+        if trace_id:
+            report['services'][label]['trace_id'] = trace_id
         failed |= not report['services'][label]['ok']
     report['finished_at'] = datetime.now(timezone.utc).isoformat()
     report['ok'] = not failed

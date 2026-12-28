@@ -1,17 +1,19 @@
 """Test the SDK-independent reporting helpers without requiring the gateway image."""
 import ast
 import asyncio
+import json
 from pathlib import Path
 import re
+import secrets
 from types import SimpleNamespace
 import unittest
 
 
 def reporting_helpers():
     tree = ast.parse(Path(__file__).with_name('sdk-canary.py').read_text(encoding='utf-8'))
-    names = {'CanaryError', 'classify_tool_failure', 'failure_label', 'is_visibility_denial', 'approved_call'}
+    names = {'CanaryError', 'classify_tool_failure', 'failure_label', 'is_visibility_denial', 'approved_call', 'trace_hook'}
     module = ast.Module(body=[node for node in tree.body if getattr(node, 'name', None) in names], type_ignores=[])
-    scope = {'re': re, 'asyncio': asyncio}
+    scope = {'re': re, 'asyncio': asyncio, 'json': json, 'secrets': secrets}
     exec(compile(module, 'sdk-canary reporting helpers', 'exec'), scope)
     return scope
 
@@ -38,6 +40,22 @@ class SdkDiagnosticsTests(unittest.TestCase):
                 result = SimpleNamespace(is_error=error, content=[SimpleNamespace(type='text', text=text)])
                 self.assertEqual(check(result, 'excluded'), expected)
         self.assertFalse(check(SimpleNamespace(is_error=True, content=[]), 'excluded'))
+
+    def test_trace_hook_only_tags_the_approved_call_once(self):
+        trace = 'a' * 32
+        attach, seen = self.helpers['trace_hook'](trace, 'approved')
+        for method, name in [('initialize', None), ('tools/list', None), ('tools/call', 'excluded')]:
+            req = SimpleNamespace(method='POST', headers={'content-type': 'application/json'},
+                                  content=json.dumps({'method': method, 'params': {'name': name}}).encode())
+            asyncio.run(attach(req))
+            self.assertNotIn('traceparent', req.headers)
+        self.assertFalse(seen())
+        req.content = b'{"method":"tools/call","params":{"name":"approved"}}'
+        asyncio.run(attach(req))
+        self.assertTrue(seen())
+        self.assertRegex(req.headers['traceparent'], rf'^00-{trace}-[a-f0-9]{{16}}-01$')
+        with self.assertRaises(self.helpers['CanaryError']):
+            asyncio.run(attach(req))
 
     def test_call_budget_distinguishes_own_deadline_from_transport_timeout(self):
         async def slow(*args):
