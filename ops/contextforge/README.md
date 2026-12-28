@@ -97,6 +97,8 @@ Reader 轮换可用 `python smoke.py --policy --rotate-reader --require-revocati
 | Redis | 共享 ACL 实验未通过；现场单实例内存缓存 | 不放宽既有业务 Redis ACL |
 | 上游超时与审计 | 本机超时后恢复；现场 OTLP 已留存成功调用 | 全量拒绝身份归属、访问留痕、现场长期留存待验 |
 
+PR 门禁运行 `python -B -m unittest discover -s ops/contextforge -p 'test_*.py' -v`，只用标准库、合成数据，不读取受控工作站或现场凭据，不接现场服务。
+
 本机完整回归命令：`python smoke.py --policy --otel --resilience --require-attribution --require-revocation`。没有已授权部署入口、没有专用数据库连接或没有目标 HTTPS 入口时，不执行线上迁移、配置或切换。
 
 ## 工具接入与验收
