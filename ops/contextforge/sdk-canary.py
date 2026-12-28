@@ -6,6 +6,7 @@ import json
 import re
 import ssl
 import sys
+import time
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx2
@@ -40,6 +41,29 @@ async def check_routes(args, token, tls):
     print('PASS: anonymous endpoint rejected and client ingress blocks global MCP and management paths.')
 
 
+def classify_tool_failure(result):
+    # Match only known categories and never echo vendor text or response data.
+    messages = ' '.join(getattr(item, 'text', '')[:400] for item in (getattr(result, 'content', None) or [])[:3]
+                        if isinstance(getattr(item, 'text', None), str)).lower()
+    if re.search(r'\b(unknown tool|tool not found)\b', messages):
+        return 'tool_lookup'
+    if re.search(r'\b(timeout|timed out|deadline exceeded)\b', messages):
+        return 'timeout'
+    if re.search(r'\b(unauthorized|forbidden|access denied|401|403)\b', messages):
+        return 'authorization'
+    if not (getattr(result, 'content', None) or getattr(result, 'structured_content', None)):
+        return 'empty_result'
+    return 'tool_error'
+
+
+def failure_label(exc):
+    if isinstance(exc, BaseExceptionGroup):
+        return ','.join(sorted({failure_label(child) for child in exc.exceptions}))
+    if type(exc) is CanaryError:
+        return str(exc)
+    return type(exc).__name__
+
+
 async def check(args, token):
     tls = ssl.create_default_context(cafile=args.ca_file)
     await check_routes(args, token, tls)
@@ -47,7 +71,10 @@ async def check(args, token):
                                   timeout=args.call_timeout, follow_redirects=False, trust_env=False, verify=tls) as client:
         async with streamable_http_client(args.url, http_client=client, terminate_on_close=False) as streams:
             async with ClientSession(*streams, read_timeout_seconds=args.call_timeout) as session:
+                started = time.monotonic()
                 info = await session.initialize()
+                print(f'PASS: initialize in {time.monotonic() - started:.2f}s.', flush=True)
+                started = time.monotonic()
                 names = set()
                 seen_cursors = set()
                 cursor = None
@@ -55,21 +82,25 @@ async def check(args, token):
                     page = await session.list_tools(params=PaginatedRequestParams(cursor=cursor) if cursor else None)
                     for tool in page.tools:
                         if tool.name in names:
-                            raise RuntimeError('Duplicate tool name returned by MCP')
+                            raise CanaryError('Duplicate tool name returned by MCP')
                         names.add(tool.name)
                     cursor = page.next_cursor
                     if not cursor:
                         break
                     if cursor in seen_cursors:
-                        raise RuntimeError('Repeated tool-list cursor')
+                        raise CanaryError('Repeated tool-list cursor')
                     seen_cursors.add(cursor)
                 else:
-                    raise RuntimeError('Too many tool-list pages')
+                    raise CanaryError('Too many tool-list pages')
                 if names != set(args.expect):
-                    raise RuntimeError('Advertised tool set differs from the approved set')
+                    raise CanaryError('Advertised tool set differs from the approved set')
+                print(f'PASS: exact tool list ({len(names)}) in {time.monotonic() - started:.2f}s.', flush=True)
+                started = time.monotonic()
                 result = await session.call_tool(args.tool, args.arguments)
+                elapsed = time.monotonic() - started
                 if getattr(result, 'is_error', True) or not (result.content or result.structured_content):
-                    raise RuntimeError('Representative read-only tool failed or returned no content')
+                    raise CanaryError(f'Read-only call failed: {classify_tool_failure(result)} ({elapsed:.2f}s)')
+                print(f'PASS: approved read-only call in {elapsed:.2f}s.', flush=True)
                 for tool_name in args.expect_denied:
                     denied = await session.call_tool(tool_name, {})
                     if not getattr(denied, 'is_error', False):
@@ -108,13 +139,7 @@ def main():
         asyncio.run(asyncio.wait_for(check(args, token), timeout=args.call_timeout + 30))
     except Exception as exc:
         # SDK/HTTP exceptions may include upstream payloads. Never print them.
-        while isinstance(exc, BaseExceptionGroup) and len(exc.exceptions) == 1:
-            exc = exc.exceptions[0]
-        message = str(exc) if type(exc) is CanaryError or (type(exc) is RuntimeError and str(exc) in {
-            'Duplicate tool name returned by MCP', 'Repeated tool-list cursor', 'Too many tool-list pages',
-            'Advertised tool set differs from the approved set', 'Representative read-only tool failed or returned no content',
-        }) else type(exc).__name__
-        raise SystemExit(f'MCP canary failed: {message}') from None
+        raise SystemExit(f'MCP canary failed: {failure_label(exc)}') from None
 
 
 if __name__ == '__main__':
