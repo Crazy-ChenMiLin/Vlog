@@ -372,6 +372,14 @@ def main():
                 docker('exec', '-T', 'smoke-lifecycle', 'rm', '-f', marker, '/tmp/call-started',
                        '/tmp/call-finished', '/tmp/release-call', '/tmp/call-attempts')
         if args.otel_strict:
+            def reader_denials():
+                return subprocess.check_output([*compose, 'exec', '-T', 'smoke-db', 'psql', '-U', 'contextforge',
+                                                '-d', 'contextforge', '-Atc',
+                                                "SELECT COUNT(*) FROM permission_audit_log "
+                                                "WHERE user_email = 'readonly-smoke@example.com' AND NOT granted"],
+                                               cwd=root, env=env, text=True, timeout=10).strip()
+
+            denials_before_tool = reader_denials()
             denied_trace = secrets.token_hex(16)
             denied_trace_file = audit_root / 'denied-trace.txt'
             denied_trace_file.write_text(denied_trace + '\n', encoding='ascii')
@@ -383,6 +391,9 @@ def main():
             if (denied_code != 200 or denied_payload.get('isError') is not True
                     or denied_payload.get('content') != [{'type': 'text', 'text': f"Unknown tool: {excluded['name']}"}]):
                 raise RuntimeError('Audit trace control did not receive an explicit visibility denial')
+            if reader_denials() != denials_before_tool:
+                raise RuntimeError('Visibility denial changed the Reader RBAC denial count; review vendor behavior')
+            print('PASS: traced tool visibility denial did not increment the Reader permission audit count.')
         rotation = verify_reader_rotation(reader, team_id, path, allowed['name'], headers) if args.rotate_reader else None
         removal_path = f'/teams/{team_id}/members/{quote(email, safe="")}'
         before_removal = (rotation[0] if rotation else dump_database()) if args.restore else None
