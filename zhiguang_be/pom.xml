@@ -174,7 +174,7 @@
         <dependency>
             <groupId>org.redisson</groupId>
             <artifactId>redisson</artifactId>
-            <version>3.52.0</version>
+            <version>4.9.0</version>
         </dependency>
 
         <!-- Kafka：用于异步写入、聚合消费（计数/Outbox 等） -->
