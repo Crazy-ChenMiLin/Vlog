@@ -22,6 +22,26 @@ class DeploymentPolicyTests(unittest.TestCase):
         data[0]['Config']['Env'].remove('CACHE_TYPE=memory')
         self.assertEqual(set(policy.verify(data)), {'TRUST_PROXY_AUTH', 'CACHE_TYPE'})
 
+    def test_audit_network_fails_on_extra_member_or_weakened_collector(self):
+        project = 'zhiguang-contextforge'
+        ordinary, internal = project + '_default', project + '_audit_only'
+        gateway = self.fixture()[0]
+        gateway.update(Id='gateway-fixture', NetworkSettings={'Networks': {ordinary: {}, internal: {}}})
+        collector = {'Id': 'collector-fixture', 'Config': {'Labels': {'com.docker.compose.project': project,
+                     'com.docker.compose.service': 'contextforge-audit'}}, 'State': {'Running': True},
+                     'NetworkSettings': {'Networks': {internal: {}}}, 'HostConfig': {'Privileged': False,
+                     'ReadonlyRootfs': True, 'CapDrop': ['ALL'], 'SecurityOpt': ['no-new-privileges:true']},
+                     'Mounts': [{'Destination': '/var/audit', 'RW': True}, {'Destination': '/etc/otelcol/audit.yaml', 'RW': False}]}
+        ingress = {'Config': {'Labels': {'com.docker.compose.project': project + '-ingress', 'com.docker.compose.service': 'proxy'}},
+                   'State': {'Running': True}, 'NetworkSettings': {'Networks': {ordinary: {}}}}
+        network = {'Name': internal, 'Internal': True, 'Containers': {gateway['Id']: {}, collector['Id']: {}}}
+        fixture = dict(gateway=gateway, collector=collector, ingress=ingress, network=network)
+        self.assertEqual(policy.verify_audit_network(fixture), [])
+        network['Containers']['unrelated-fixture'] = {}
+        collector['HostConfig']['ReadonlyRootfs'] = False
+        collector['Mounts'][1]['RW'] = True
+        self.assertEqual(policy.verify_audit_network(fixture), ['audit_network_membership', 'collector_runtime_limits', 'collector_mounts'])
+
     def test_detects_public_port_and_unhealthy_gateway(self):
         data = self.fixture()
         data[0]['HostConfig']['PortBindings']['4444/tcp'][0]['HostIp'] = '0.0.0.0'
