@@ -99,3 +99,5 @@ jobs:
           python -B otel-audit-smoke.py --minimal
       - name: Verify the strict deployment overlay isolates new audit storage
         run: python -B otel-network-smoke.py --minimal
+      - name: Verify strict storage with real gateway traces from disposable tools
+        run: python -B smoke.py --pg19 --policy --otel-strict --require-attribution --require-revocation

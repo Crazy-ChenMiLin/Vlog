@@ -7,6 +7,8 @@ import re
 import secrets
 import string
 import subprocess
+import sys
+import tempfile
 import time
 import urllib.error
 from urllib.parse import quote
@@ -32,6 +34,7 @@ def main():
     parser.add_argument('--require-attribution', action='store_true', help='Fail if tool traces lack the authenticated actor')
     parser.add_argument('--require-revocation', action='store_true', help='Fail if team removal leaves an existing session usable')
     parser.add_argument('--otel', action='store_true', help='Test attribution through a disposable OTLP Collector')
+    parser.add_argument('--otel-strict', action='store_true', help='Verify real gateway spans against the strict audit sink')
     parser.add_argument('--resilience', action='store_true', help='Verify timeout and recovery with the official slow fixture')
     parser.add_argument('--redis', action='store_true', help='Verify a disposable shared Redis ACL and cache use')
     parser.add_argument('--restore', action='store_true', help='Verify backup and restore in the disposable PostgreSQL container')
@@ -39,7 +42,7 @@ def main():
     parser.add_argument('--lifecycle', action='store_true', help='Measure synthetic upstream handshake and session teardown')
     parser.add_argument('--pg19', action='store_true', help='Use the pinned PostgreSQL 19 fixture instead of PostgreSQL 16')
     args = parser.parse_args()
-    if (args.require_attribution or args.require_revocation or args.otel or args.resilience or args.redis or args.restore or args.rotate_reader or args.lifecycle) and not args.policy:
+    if (args.require_attribution or args.require_revocation or args.otel or args.resilience or args.redis or args.restore or args.rotate_reader or args.lifecycle or args.otel_strict) and not args.policy:
         parser.error('strict acceptance options require --policy')
     root = Path(__file__).resolve().parent
     project = 'cf-smoke-' + secrets.token_hex(6)
@@ -63,6 +66,24 @@ def main():
         compose += ['-f', 'compose.lifecycle-smoke.yaml']
     if args.redis:
         compose += ['-f', 'compose.redis-smoke.yaml']
+
+    if args.otel and args.otel_strict:
+        parser.error('Choose either the debug OTLP fixture or the strict sink')
+    audit_tmp = None
+    if args.otel_strict:
+        audit_tmp = tempfile.TemporaryDirectory(prefix='cf-strict-gateway-audit-')
+        audit_root = Path(audit_tmp.name).resolve()
+        for name in ('legacy', 'strict'):
+            (audit_root / name).mkdir(mode=0o700)
+        env.update(CONTEXTFORGE_AUDIT_DATA=str(audit_root / 'legacy'),
+                   CONTEXTFORGE_AUDIT_MINIMAL_DATA=str(audit_root / 'strict'))
+        compose += ['-f', 'compose.audit.yaml', '-f', 'compose.audit-minimal.yaml']
+        if hasattr(os, 'getuid'):
+            # The exporter writes 0600 files; keep the disposable runner as owner.
+            runner_overlay = audit_root / 'runner.json'
+            runner_overlay.write_text(json.dumps({'services': {'contextforge-audit': {
+                'user': f'{os.getuid()}:{os.getgid()}'}}}), encoding='utf-8')
+            compose += ['-f', str(runner_overlay)]
 
     def docker(*args):
         subprocess.run([*compose, *args], cwd=root, env=env, check=True)
@@ -405,6 +426,22 @@ def main():
             else:
                 print('GAP: vendor OTLP tool span has no verified reader attribution.')
             attributed |= export_attributed
+        if args.otel_strict:
+            audit_dir = audit_root / 'strict'
+            check = [sys.executable, str(root / 'check-audit.py'), str(audit_dir),
+                     '--strict-fields', '--require-success', '--expect-tool', allowed['name'], '--actor-stdin']
+            for _ in range(12):
+                outcome = subprocess.run(check, input=email + '\n', cwd=root, text=True, capture_output=True, timeout=10)
+                if outcome.returncode == 0:
+                    break
+                time.sleep(1)
+            else:
+                raise RuntimeError('Strict sink did not retain an allowed attributed success with approved metadata')
+            if any((audit_root / 'legacy').iterdir()):
+                raise RuntimeError('Strict audit output contaminated the legacy directory')
+            print(outcome.stdout.strip())
+            print('PASS: gateway exported attributed success to strict storage, leaving the legacy directory untouched.')
+            attributed = True
         if args.require_attribution and not attributed:
             raise RuntimeError('Tool invocation attribution is required for this acceptance run')
         if args.restore:
@@ -662,7 +699,11 @@ def main():
                 raise RuntimeError(f'Redis ACL refused a gateway runtime operation ({sorted(reasons)})')
             print('PASS: gateway populated the test namespace without a runtime ACL refusal.')
     finally:
-        docker('down', '--volumes')
+        try:
+            docker('down', '--volumes')
+        finally:
+            if audit_tmp is not None:
+                audit_tmp.cleanup()
 
 
 if __name__ == '__main__':
