@@ -53,3 +53,20 @@ jobs:
           python-version: '3.11'
       - name: Exercise disposable backup, restored authorization and token rotation
         run: python -B smoke.py --policy --restore --rotate-reader --require-revocation
+
+  offline-audit-retention:
+    name: MCP · 审计字段脱敏与留存
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ops/contextforge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate retained fields and rotation with synthetic OTLP only
+        run: |
+          python -B otel-audit-smoke.py
+          python -B otel-audit-smoke.py --minimal

@@ -97,7 +97,7 @@ Reader 轮换可用 `python smoke.py --policy --rotate-reader --require-revocati
 | Redis | 共享 ACL 实验未通过；现场单实例内存缓存 | 不放宽既有业务 Redis ACL |
 | 上游超时与审计 | 本机超时后恢复；现场 OTLP 已留存成功调用 | 全量拒绝身份归属、访问留痕、现场长期留存待验 |
 
-PR 门禁运行 `python -B -m unittest discover -s ops/contextforge -p 'test_*.py' -v`，只用标准库、合成数据，不读取受控工作站或现场凭据，不接现场服务。[容器隔离回归](../../.github/workflows/mcp-pilot-smoke.yml) 在运维目录或该工作流有变更时使用 GitHub 托管 runner 和固定摘要镜像，验证入口限流/体积限制/脱敏计时、Docker DNS 更新、Collector 网络隔离；另一作业运行 `--policy --restore --rotate-reader --require-revocation`，使用临时 PostgreSQL 测试备份恢复、重新启动后的许可与拒绝，以及 Reader 令牌轮换。工作流为只读权限，不部署，不调用现场 MCP。
+PR 门禁运行 `python -B -m unittest discover -s ops/contextforge -p 'test_*.py' -v`，只用标准库、合成数据，不读取受控工作站或现场凭据，不接现场服务。[容器隔离回归](../../.github/workflows/mcp-pilot-smoke.yml) 在运维目录或该工作流有变更时使用 GitHub 托管 runner 和固定摘要镜像，验证入口限流/体积限制/脱敏计时、Docker DNS 更新、Collector 网络隔离；另一作业运行 `--policy --restore --rotate-reader --require-revocation`，使用临时 PostgreSQL 测试备份恢复、重新启动后的许可与拒绝，以及 Reader 令牌轮换；审计作业用合成 OTLP 检查现网配置和严格白名单备选配置的脱敏、轮转数量及历史文件清理。工作流为只读权限，不部署，不调用现场 MCP。
 
 本机完整回归命令：`python smoke.py --policy --otel --resilience --require-attribution --require-revocation`。没有已授权部署入口、没有专用数据库连接或没有目标 HTTPS 入口时，不执行线上迁移、配置或切换。
 
