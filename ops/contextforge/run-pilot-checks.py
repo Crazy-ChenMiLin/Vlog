@@ -1,11 +1,13 @@
 """Run bounded checks for the deployed private Zhiguang ContextForge pilot."""
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 from urllib.parse import urlsplit
 
 
@@ -36,18 +38,43 @@ def checked_manifest(root, entry, origin):
     return service, f'{origin}/servers/{identifier}/mcp', sorted(expected), called, excluded
 
 
+def report_path(state, destination):
+    path = destination.absolute()
+    if path.parent.resolve(strict=True) != state or not re.fullmatch(r'pilot-report-[A-Za-z0-9_-]+\.json', path.name):
+        raise ValueError('Report must be a new pilot-report-*.json directly under the protected state directory')
+    if path.exists() or path.is_symlink():
+        raise FileExistsError('Report already exists')
+    return path
+
+
+def summarize_process(result, elapsed):
+    # Never retain transcript output. Extract only explicit fixed-format metrics from the canary.
+    phases = {}
+    for line in (result.stdout or '').splitlines():
+        metric = re.fullmatch(r'PASS: (initialize|exact tool list \(\d+\)|approved read-only call) in (\d+\.\d{2})s\.', line)
+        if metric:
+            label, seconds = metric.groups()
+            key = 'tools_list' if label.startswith('exact tool list') else (
+                'tools_call' if label == 'approved read-only call' else 'initialize')
+            phases[key] = float(seconds)
+    return {'ok': result.returncode == 0, 'elapsed_seconds': round(elapsed, 2), 'phases_seconds': phases}
+
+
 def run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--state-dir', type=Path, default=Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'zhiguang-contextforge')
     parser.add_argument('--origin', default=os.environ.get('MCP_PILOT_ORIGIN'),
                         help='Trusted private HTTPS origin (or MCP_PILOT_ORIGIN)')
     parser.add_argument('--warn-days', type=int, default=3)
+    parser.add_argument('--report', type=Path, help='Write an aggregate JSON report to a new file in the protected state directory')
     args = parser.parse_args()
     url = urlsplit(args.origin or '')
     if (url.scheme != 'https' or not url.hostname or url.username or url.password
             or url.path or url.query or url.fragment or args.warn_days < 0):
         parser.error('Expected an HTTPS origin without path or credentials, and nonnegative warning days')
     state = args.state_dir.resolve(strict=True)
+    destination = report_path(state, args.report) if args.report else None
+    report = {'checked_at': datetime.now(timezone.utc).isoformat(), 'services': {}}
     root = Path(__file__).resolve().parent
     manifests = [checked_manifest(state, entry, args.origin) for entry in PILOTS]
     token = (state / 'reader-canary.token').read_text(encoding='utf-8').strip()
@@ -57,6 +84,7 @@ def run():
     expiry = subprocess.run([sys.executable, str(root / 'check-expiry.py'), str(state / 'credential-expiry.json'),
                              '--warn-days', str(args.warn_days)], timeout=10)
     failed = expiry.returncode != 0
+    report['credential_window_ok'] = not failed
     for label, endpoint, expected, called, excluded in manifests:
         command = ['docker', 'run', '--rm', '-i', '--pull', 'never',
                    '--mount', f'type=bind,source={root / "sdk-canary.py"},target=/tmp/canary.py,readonly',
@@ -66,8 +94,26 @@ def run():
         for name in expected:
             command.extend(['--expect', name])
         print(f'{label}: checking deployed private ingress', flush=True)
-        result = subprocess.run(command, input=token + '\n', text=True, timeout=85)
-        failed |= result.returncode != 0
+        start = time.monotonic()
+        try:
+            result = subprocess.run(command, input=token + '\n', text=True, timeout=85, capture_output=True)
+        except subprocess.TimeoutExpired:
+            print(f'{label}: canary process exceeded its time budget', file=sys.stderr, flush=True)
+            report['services'][label] = {'ok': False, 'elapsed_seconds': round(time.monotonic() - start, 2),
+                                         'phases_seconds': {}, 'process_timeout': True}
+        else:
+            if result.stdout:
+                print(result.stdout.rstrip(), flush=True)
+            if result.stderr:
+                print(result.stderr.rstrip(), file=sys.stderr, flush=True)
+            report['services'][label] = summarize_process(result, time.monotonic() - start)
+        failed |= not report['services'][label]['ok']
+    report['ok'] = not failed
+    if destination:
+        with destination.open('x', encoding='utf-8') as file:
+            json.dump(report, file, indent=2)
+            file.write('\n')
+        print('Aggregate pilot report saved.', flush=True)
     return int(failed)
 
 

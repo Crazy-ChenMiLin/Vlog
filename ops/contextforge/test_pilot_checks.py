@@ -1,6 +1,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
@@ -45,3 +46,22 @@ class ManifestPolicyTests(unittest.TestCase):
         self.manifest['tool'] = self.entry[4]
         with self.assertRaises(ValueError):
             self.check()
+
+    def test_report_path_requires_new_file_under_state_dir(self):
+        destination = self.root / 'pilot-report-fixture.json'
+        self.assertEqual(pilot.report_path(self.root.resolve(), destination), destination)
+        destination.touch()
+        with self.assertRaises(FileExistsError):
+            pilot.report_path(self.root.resolve(), destination)
+        with self.assertRaises(ValueError):
+            pilot.report_path(self.root.resolve(), self.root.parent / 'pilot-report-fixture.json')
+        with self.assertRaises(ValueError):
+            pilot.report_path(self.root.resolve(), self.root / 'credential-expiry.json')
+
+    def test_process_report_extracts_only_fixed_metrics_and_outcome(self):
+        result = subprocess.CompletedProcess(['docker'], 1,
+            stdout='PASS: initialize in 1.23s.\nPASS: exact tool list (7) in 2.34s.\nprivate response\n',
+            stderr='private credential example')
+        report = pilot.summarize_process(result, 8.765)
+        self.assertEqual(report, {'ok': False, 'elapsed_seconds': 8.77,
+                                  'phases_seconds': {'initialize': 1.23, 'tools_list': 2.34}})
