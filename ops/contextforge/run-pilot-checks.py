@@ -74,6 +74,8 @@ def run():
     parser.add_argument('--origin', default=os.environ.get('MCP_PILOT_ORIGIN'),
                         help='Trusted private HTTPS origin (or MCP_PILOT_ORIGIN)')
     parser.add_argument('--warn-days', type=int, default=3)
+    parser.add_argument('--tls-warn-days', type=int, default=14, choices=range(366), metavar='DAYS',
+                        help='Warn when the ingress TLS leaf expires within this many days (default: 14)')
     parser.add_argument('--report', type=Path, help='Write an aggregate JSON report to a new file in the protected state directory')
     parser.add_argument('--reader-token-stdin', action='store_true',
                         help='Verify a replacement Reader token from stdin without changing the active token file')
@@ -93,10 +95,17 @@ def run():
         with (state / 'reader-canary.token').open(encoding='utf-8') as file:
             token = validated_token(file)
     ca = (state / 'pilot-ca.pem').resolve(strict=True)
+    try:
+        tls = subprocess.run([sys.executable, str(root / 'check-pilot-tls.py'), '--origin', args.origin,
+                              '--ca-file', str(ca), '--warn-days', str(args.tls_warn_days)], timeout=25)
+        report['tls_window_ok'] = tls.returncode == 0
+    except subprocess.TimeoutExpired:
+        print('TLS certificate check exceeded its time budget.', file=sys.stderr, flush=True)
+        report['tls_window_ok'] = False
     expiry = subprocess.run([sys.executable, str(root / 'check-expiry.py'), str(state / 'credential-expiry.json'),
                              '--warn-days', str(args.warn_days)], timeout=10)
-    failed = expiry.returncode != 0
-    report['credential_window_ok'] = not failed
+    report['credential_window_ok'] = expiry.returncode == 0
+    failed = not (report['credential_window_ok'] and report['tls_window_ok'])
     for label, endpoint, expected, called, excluded in manifests:
         command = ['docker', 'run', '--rm', '-i', '--pull', 'never',
                    '--mount', f'type=bind,source={root / "sdk-canary.py"},target=/tmp/canary.py,readonly',
