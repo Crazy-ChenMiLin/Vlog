@@ -55,7 +55,7 @@ jobs:
           echo "所有镜像都不可用，尝试直连"
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.AUTO_DEV_TOKEN || github.token }}
           fetch-depth: 1
