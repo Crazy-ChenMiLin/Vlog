@@ -52,6 +52,10 @@ curl -fsS http://127.0.0.1:4444/health
 
 运行 `python smoke.py --policy --resilience --require-revocation`。仅本地覆盖将网关工具超时设为 2 秒，调用官方 8 秒慢工具，验证及时返回 MCP 错误且同一入口上的健康工具仍可调用。普通部署默认 `TOOL_TIMEOUT=40` 秒；上线前按上游和客户端预算调整，代理读超时留出余量。这是超时验收，不代表已验证跨副本限流、熔断或写入重试策略。
 
+## 可选：隔离 Collector 接收网络
+
+新版 [审计 Compose 覆盖](compose.audit.yaml) 将 Collector 仅放在内部 `audit_only` 网络，不发布端口；网关同时保留默认网络以访问正常上游，入口代理和其他应用容器不加入审计网络。用 `python otel-network-smoke.py` 校验覆盖文件并运行真实容器：审计网络可连接接收器，普通网络即使知道接收器 IP 也不能连接。目标机目前仍沿用已部署的共享私有 Docker 网络，未切换。部署新版前应在目标机确认网络规则、OTLP 实际写入和入口连通性；本测试不覆盖宿主机或既有 Docker 管理权限。
+
 ## 可选：严格审计字段白名单
 
 现网 Collector 使用敏感字段名称过滤。若要求未知字段一律不保留，备选 [严格白名单配置](otel-audit-minimal.yaml) 复用官方 Collector Contrib 的 `transform`，只留下已归属工具的 `user.email`、`tool.name`、`server_id` 和资源 `service.name`，保留标准 trace/span 标识、时间和状态码，但清除状态说明、trace state、scope 自定义字段和事件。需使用 `otel/opentelemetry-collector-contrib:0.120.0@sha256:85ac41c2db88d0df9bd6145e608a3cb023f5d8443868adbfbbf66efb51087917`；不能用现网 core 镜像直接读取。**目前是本地验证备选，未替换现网。**

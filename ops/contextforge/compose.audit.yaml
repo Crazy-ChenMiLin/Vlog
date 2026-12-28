@@ -1,6 +1,7 @@
 # Optional overlay for the private pilot; configure the host directory first.
 services:
   gateway:
+    networks: [default, audit_only]
     environment:
       OTEL_ENABLE_OBSERVABILITY: 'true'
       OTEL_TRACES_EXPORTER: otlp
@@ -14,6 +15,7 @@ services:
   contextforge-audit:
     image: otel/opentelemetry-collector:0.120.0@sha256:1daa4312b48312dbae2d543e67b77e897dd5d9c48e7651d1416cdb417026ad06
     restart: unless-stopped
+    networks: [audit_only]
     user: '0:0'
     read_only: true
     cap_drop: [ALL]
@@ -26,3 +28,6 @@ services:
         target: /var/audit
         bind:
           create_host_path: false
+networks:
+  audit_only:
+    internal: true
