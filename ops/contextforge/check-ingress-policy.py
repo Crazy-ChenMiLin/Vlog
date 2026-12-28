@@ -23,11 +23,22 @@ def verify(config, source, servers):
     normalized = [' '.join(item.split()) for item in locations]
     if len(normalized) != len(expected) or set(normalized) != expected or not re.search(r'^\s*location\s+/\s*\{\s*return\s+404\s*;\s*\}', body, re.M):
         failures.append('exact_route_allowlist')
+    if re.findall(r'^\s*limit_req_zone\s+([^;]+);', body, re.M) != [
+            '$binary_remote_addr zone=contextforge_mcp_ip:10m rate=5r/s']:
+        failures.append('rate_limit_zone')
+    route_limits = {'limit_req': 'zone=contextforge_mcp_ip burst=20 nodelay', 'limit_req_status': '429',
+                    'client_max_body_size': '256k', 'proxy_buffering': 'off', 'proxy_cache': 'off',
+                    'proxy_read_timeout': '90s'}
     for server in servers:
         location = re.search(r'^\s*location\s*=\s*/servers/' + server + r'/mcp\s*\{([^{}]*)\}', body, re.M)
         if not location or not re.search(r'^\s*proxy_pass\s+http://gateway:4444\$uri\s*;\s*$', location[1], re.M):
-            failures.append('normalized_proxy_route')
-            break
+            if 'normalized_proxy_route' not in failures:
+                failures.append('normalized_proxy_route')
+            continue
+        if any(re.findall(r'(?:^|;)\s*' + key + r'\s+([^;]+);', location[1], re.M) != [expected]
+               for key, expected in route_limits.items()):
+            if 'approved_route_limits' not in failures:
+                failures.append('approved_route_limits')
     return failures
 
 
