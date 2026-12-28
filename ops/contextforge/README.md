@@ -81,7 +81,9 @@ secret-provider | sh ./canary.example.sh approved_tool_name another_approved_too
 
 已建立试点的受信工作站可用 [一键验收](run-pilot-checks.py)：`python run-pilot-checks.py --origin <已授权的私有 HTTPS origin>`（或通过 `MCP_PILOT_ORIGIN` 提供）从本机受保护目录读取已有证书和 Reader 凭据，检查到期窗口，并通过固定镜像按两套不可由清单扩权的白名单跑知光与 PMM 的正、负用例。任何超期、策略偏差或调用失败返回非零。若握手和清单通过但实际调用返回 `Unknown tool`，不要视为通过，也不要通过刷新或放宽权限掩盖问题。先用只读检查比对虚拟服务关联、工具及上游的 `enabled` / `reachable`，并分别核对上游 `/health`；健康接口正常不能证明网关可执行工具。验收脚本分别输出握手、完整目录和只读调用耗时；调用失败仅输出固定类别或 SDK 异常类型，不输出上游消息、正文、凭据。[现场分层诊断](upstream-incident-notes.md)记录了知光公网动态路由与 PMM 网关容器至上游的不同故障边界。不要把本机试点文件复制到 Git、公共 runner 或其他机器。可加 `--report <受保护状态目录下的新 pilot-report-*.json>` 保存聚合证据，含检查时间、两个服务结果和阶段耗时，不保存私有入口、工具返回、身份或凭据；已存在文件不覆盖。单个子进程超时仍会检查另一个服务，报告和退出码会保留失败，不掩盖间歇性故障。此命令不是定时任务、自动轮换或拒绝审计修复。
 
-## 凭据寿命检查
+## 凭据与证书寿命检查
+
+[私有入口证书检查](check-pilot-tls.py) 可在受信工作站运行：`python check-pilot-tls.py --origin <私有 HTTPS origin> --ca-file <受信试点 CA 文件> --warn-days 14`。只做 TLS 握手，使用显式 CA 验证链和主机名/IP，不读取令牌。证书临近到期或握手失败均返回非零。报告的是服务器叶证书有效期，不能替代 CA 有效期和轮换演练。
 
 现场 Reader 使用团队范围的短期 canary token，PMM 使用独立 Viewer 短期 token；二者均自目标服务读取到到期依据。工作站在受系统 ACL 保护的本地试点目录另存了只含 `reader` / `pmm_viewer` 两个 ISO 8601 到期时间的 `credential-expiry.json`，不入库。`python check-expiry.py <元数据路径> --warn-days 3` 只需此文件即可检查，临近到期或过期返回非零；它不连接服务器、不读取令牌、也不自动轮换。轮换时先发新凭据、验证 Viewer 和完整客户端链路，再撤旧，最后更新元数据，不能把到期报告当作服务器端仍有效的证据。
 
