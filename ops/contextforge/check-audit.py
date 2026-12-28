@@ -106,7 +106,8 @@ def route_expectation(value):
 
 
 def read_counts(directory, since=None, actor_expected=None, require_success=False, strict=False, *, stdin=None,
-                routes=None, owner_only=False, reject_acl=False, retention_since=None, expired_count=None, until=None):
+                routes=None, owner_only=False, reject_acl=False, retention_since=None, expired_count=None, until=None,
+                trace_expected=None):
     if retention_since is not None and expired_count is None:
         raise ValueError('Retention checks require a result counter')
     if stdin is not None and (owner_only or reject_acl):
@@ -156,6 +157,8 @@ def read_counts(directory, since=None, actor_expected=None, require_success=Fals
                             continue
                         if actor_expected is not None and actor != actor_expected:
                             continue
+                        if trace_expected is not None and span.get('traceId') != trace_expected:
+                            continue
                         attributed += 1
                         status = (span.get('status') or {}).get('code')
                         succeeded = type(status) in (int, str) and status in (1, 'STATUS_CODE_OK')
@@ -190,6 +193,7 @@ def main():
                         help='Require exactly one matching record for each expected tool or route')
     parser.add_argument('--since', help='Only count records at or after this ISO 8601 instant with timezone')
     parser.add_argument('--until', help='Exclude records at or after this ISO 8601 instant with timezone')
+    parser.add_argument('--trace-file', type=Path, help='Require a trace ID from a protected single-line text file')
     actor_input = parser.add_mutually_exclusive_group()
     actor_input.add_argument('--actor-stdin', action='store_true', help='Read the exact expected actor from stdin')
     actor_input.add_argument('--actor-file', type=Path, help='Read the exact expected actor from a protected text file')
@@ -214,7 +218,7 @@ def main():
     if len(routes) != len(args.expect_route):
         parser.error('Each route expectation must have a unique tool name')
     expected = set(args.expect_tool) | routes.keys()
-    if (args.require_success or args.expect_single or args.actor_stdin or args.actor_file) and not expected:
+    if (args.require_success or args.expect_single or args.actor_stdin or args.actor_file or args.trace_file) and not expected:
         parser.error('Actor, success and single-match checks need --expect-tool or --expect-route')
     expired = [0]
     retention_since = (after_ns((datetime.now(timezone.utc) - timedelta(days=args.max_record_age_days)).isoformat())
@@ -228,10 +232,20 @@ def main():
                 raise ValueError('Expected a regular protected actor file')
             with args.actor_file.open('rb') as file:
                 actor = read_expected_actor(file)
+        trace = None
+        if args.trace_file:
+            if args.trace_file.is_symlink() or not args.trace_file.is_file():
+                raise ValueError('Expected a regular protected trace file')
+            with args.trace_file.open('rb') as file:
+                trace = file.read(35).decode('ascii')
+            if not re.fullmatch(r'[a-f0-9]{32}(?:\r?\n)?', trace) or trace[:32] == '0' * 32:
+                raise ValueError('Invalid trace identifier')
+            trace = trace[:32]
         counts, stats = read_counts(args.directory, args.since, actor, args.require_success, args.strict_fields,
                                    stdin=sys.stdin.buffer if args.audit_stdin else None, routes=routes,
                                    owner_only=args.owner_only, reject_acl=args.reject_extended_acl,
-                                   retention_since=retention_since, expired_count=expired, until=args.until)
+                                   retention_since=retention_since, expired_count=expired, until=args.until,
+                                   trace_expected=trace)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         raise SystemExit('Audit verification failed: malformed files, unexpected retention bounds, or insufficient access.') from None
     files, attributed, unattributed, restricted, invalid = stats

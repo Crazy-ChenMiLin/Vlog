@@ -34,6 +34,14 @@ class CheckAuditTests(unittest.TestCase):
             attributes.append({'key': 'user.email', 'value': {'stringValue': actor}})
         return {'name': 'tool.invoke', 'startTimeUnixNano': '1', 'attributes': attributes, **extra}
 
+    def test_trace_evidence_cannot_be_substituted_by_an_unrelated_success(self):
+        trace = 'b' * 32
+        self.write([self.span(traceId='a' * 32, status={'code': 1}), self.span(traceId=trace, status={'code': 2})])
+        counts, _ = audit.read_counts(self.root, require_success=True, trace_expected=trace)
+        self.assertEqual(counts, {})
+        counts, _ = audit.read_counts(self.root, require_success=True, trace_expected='a' * 32)
+        self.assertEqual(counts, {'approved': 1})
+
     def test_single_matching_record_rejects_ambiguous_evidence(self):
         expected = self.span(status={'code': 1})
         failed = self.span(status={'code': 2})
