@@ -43,6 +43,14 @@ def main():
             openssl('x509', '-req', '-days', '2', '-in', f'{label}.csr', '-CA', f'{label}-ca.pem',
                     '-CAkey', f'{label}-ca.key', '-CAcreateserial', '-extfile', 'leaf.ext', '-out', f'{label}-leaf.pem')
         (root / 'overlap.pem').write_bytes((root / 'old-ca.pem').read_bytes() + (root / 'new-ca.pem').read_bytes())
+        checker = [sys.executable, str(Path(__file__).with_name('check-ca-window.py')),
+                   '--openssl', args.openssl, '--require-ca']
+        subprocess.run([*checker, str(root / 'overlap.pem'), '--warn-days', '0'], check=True, timeout=15)
+        for certificate, window in (('old-leaf.pem', '0'), ('overlap.pem', '4')):
+            result = subprocess.run([*checker, str(root / certificate), '--warn-days', window],
+                                    capture_output=True, text=True, timeout=15)
+            if result.returncode != 1 or (window == '4' and 'Trust bundle: ROTATE' not in result.stdout):
+                raise RuntimeError('CA bundle checks did not reject a leaf or warn before expiry')
 
         def handshake(server_label, accepted, rejected):
             with HTTPServer(('127.0.0.1', 0), ProbeHandler) as server:
