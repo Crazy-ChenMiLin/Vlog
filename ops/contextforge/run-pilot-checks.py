@@ -23,9 +23,10 @@ PILOTS = (
 )
 
 
-def checked_manifest(root, entry, origin):
+def checked_manifest(root, entry, origin, *, configuration=None):
     service, filename, expected, called, excluded = entry
-    configuration = json.loads((root / filename).read_text(encoding='utf-8'))
+    if configuration is None:
+        configuration = json.loads((root / filename).read_text(encoding='utf-8'))
     if not isinstance(configuration, dict):
         raise ValueError('Invalid pilot manifest')
     remote = configuration.get('origin')

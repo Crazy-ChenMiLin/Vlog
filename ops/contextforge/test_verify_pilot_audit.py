@@ -1,0 +1,58 @@
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+spec = importlib.util.spec_from_file_location('verify_pilot_audit', Path(__file__).with_name('verify-pilot-audit.py'))
+verifier = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(verifier)
+
+
+class PilotAuditVerificationTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.state = Path(tmp.name).resolve()
+        self.path = self.state / 'pilot-report-fixture.json'
+        self.origin = 'https://pilot.example.invalid'
+        self.report = {'ok': True, 'checked_at': self.instant(0), 'finished_at': self.instant(9), 'services': {}}
+        self.spans = []
+        for index, (label, filename, allowed, tool, _) in enumerate(verifier.pilot.PILOTS):
+            server, trace, actor = str(index + 1) * 32, str(index + 3) * 32, 'reader@example.invalid'
+            (self.state / filename).write_text(json.dumps({'origin': self.origin, 'serverId': server, 'allowed': sorted(allowed),
+                                                           'tool': tool, 'email': actor}), encoding='utf-8')
+            start = index * 4 + 1
+            self.report['services'][label] = {'ok': True, 'started_at': self.instant(start), 'finished_at': self.instant(start+3),
+                                             'trace_id': trace}
+            self.spans.append({'name': 'tool.invoke', 'traceId': trace, 'startTimeUnixNano': str(verifier.audit.after_ns(self.instant(start+1))),
+                               'status': {'code': 1}, 'attributes': [{'key': key, 'value': {'stringValue': value}}
+                           for key, value in {'tool.name': tool, 'server_id': server, 'user.email': actor}.items()]})
+
+    @staticmethod
+    def instant(seconds):
+        return f'2026-12-29T00:00:{seconds:02d}+00:00'
+
+    def verify(self):
+        self.path.write_text(json.dumps(self.report), encoding='utf-8')
+        data = {'resourceSpans': [{'scopeSpans': [{'scope': {'name': 'contextforge-audit'}, 'spans': self.spans}]}]}
+        return verifier.verify(self.state, self.path, self.origin, json.dumps(data).encode())
+
+    def test_exact_sdk_report_matches_two_service_records(self):
+        self.assertEqual(self.verify(), {'Zhiguang': True, 'PMM': True})
+        self.spans[1]['traceId'] = 'f' * 32
+        self.assertEqual(self.verify(), {'Zhiguang': True, 'PMM': False})
+
+    def test_duplicate_success_is_not_a_match(self):
+        self.spans.append(self.spans[0])
+        self.assertEqual(self.verify(), {'Zhiguang': False, 'PMM': True})
+
+    def test_duplicate_trace_or_overlapping_windows_are_rejected(self):
+        pmm = self.report['services']['PMM']
+        original = dict(pmm)
+        pmm['trace_id'] = self.report['services']['Zhiguang']['trace_id']
+        with self.assertRaises(ValueError):
+            self.verify()
+        pmm.update(original, started_at=self.instant(2))
+        with self.assertRaises(ValueError):
+            self.verify()
