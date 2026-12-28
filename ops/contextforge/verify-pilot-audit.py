@@ -45,12 +45,17 @@ def verify(state, report_path, origin, data):
     if report.get('ok') is not True or set(report['services']) != labels:
         raise ValueError('Expected a passing two-service SDK report')
     checked, finished = (audit.after_ns(report[key]) for key in ('checked_at', 'finished_at'))
+    # The wrapper uses one Reader for both services. The primary manifest owns
+    # this identity; older PMM manifests need not duplicate it.
+    primary = protected_json(state / pilot.PILOTS[0][1], state)
+    actor = audit.read_expected_actor(io.BytesIO(primary['email'].encode('utf-8')))
     traces, results = set(), {}
     previous = checked
     for entry in pilot.PILOTS:
-        manifest = protected_json(state / entry[1], state)
+        manifest = primary if entry == pilot.PILOTS[0] else protected_json(state / entry[1], state)
         label, endpoint, _, tool, _ = pilot.checked_manifest(state, entry, origin, configuration=manifest)
-        actor = audit.read_expected_actor(io.BytesIO(manifest['email'].encode('utf-8')))
+        if 'email' in manifest and manifest['email'] != actor:
+            raise ValueError('Conflicting Reader identity in pilot manifests')
         window = report['services'][label]
         start, end = (audit.after_ns(window[key]) for key in ('started_at', 'finished_at'))
         trace = window['trace_id']

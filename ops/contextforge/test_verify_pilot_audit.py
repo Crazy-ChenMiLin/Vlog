@@ -20,8 +20,10 @@ class PilotAuditVerificationTests(unittest.TestCase):
         self.spans = []
         for index, (label, filename, allowed, tool, _) in enumerate(verifier.pilot.PILOTS):
             server, trace, actor = str(index + 1) * 32, str(index + 3) * 32, 'reader@example.invalid'
-            (self.state / filename).write_text(json.dumps({'origin': self.origin, 'serverId': server, 'allowed': sorted(allowed),
-                                                           'tool': tool, 'email': actor}), encoding='utf-8')
+            manifest = {'origin': self.origin, 'serverId': server, 'allowed': sorted(allowed), 'tool': tool}
+            if index == 0:
+                manifest['email'] = actor
+            (self.state / filename).write_text(json.dumps(manifest), encoding='utf-8')
             start = index * 4 + 1
             self.report['services'][label] = {'ok': True, 'started_at': self.instant(start), 'finished_at': self.instant(start+3),
                                              'trace_id': trace}
@@ -42,6 +44,14 @@ class PilotAuditVerificationTests(unittest.TestCase):
         self.assertEqual(self.verify(), {'Zhiguang': True, 'PMM': True})
         self.spans[1]['traceId'] = 'f' * 32
         self.assertEqual(self.verify(), {'Zhiguang': True, 'PMM': False})
+
+    def test_conflicting_optional_reader_identity_is_rejected(self):
+        file = self.state / 'pmm-pilot.json'
+        manifest = json.loads(file.read_text(encoding='utf-8'))
+        manifest['email'] = 'different@example.invalid'
+        file.write_text(json.dumps(manifest), encoding='utf-8')
+        with self.assertRaises(ValueError):
+            self.verify()
 
     def test_duplicate_success_is_not_a_match(self):
         self.spans.append(self.spans[0])
