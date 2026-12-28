@@ -36,9 +36,10 @@ def main():
     parser.add_argument('--redis', action='store_true', help='Verify a disposable shared Redis ACL and cache use')
     parser.add_argument('--restore', action='store_true', help='Verify backup and restore in the disposable PostgreSQL container')
     parser.add_argument('--rotate-reader', action='store_true', help='Exercise official Reader token issue, overlap, and revocation APIs')
+    parser.add_argument('--lifecycle', action='store_true', help='Measure synthetic upstream handshake and session teardown')
     parser.add_argument('--pg19', action='store_true', help='Use the pinned PostgreSQL 19 fixture instead of PostgreSQL 16')
     args = parser.parse_args()
-    if (args.require_attribution or args.require_revocation or args.otel or args.resilience or args.redis or args.restore or args.rotate_reader) and not args.policy:
+    if (args.require_attribution or args.require_revocation or args.otel or args.resilience or args.redis or args.restore or args.rotate_reader or args.lifecycle) and not args.policy:
         parser.error('strict acceptance options require --policy')
     root = Path(__file__).resolve().parent
     project = 'cf-smoke-' + secrets.token_hex(6)
@@ -56,6 +57,10 @@ def main():
         compose += ['-f', 'compose.otel-smoke.yaml']
     if args.resilience:
         compose += ['-f', 'compose.resilience-smoke.yaml']
+    if args.lifecycle:
+        if args.resilience:
+            parser.error('--lifecycle and --resilience use separate timing fixtures')
+        compose += ['-f', 'compose.lifecycle-smoke.yaml']
     if args.redis:
         compose += ['-f', 'compose.redis-smoke.yaml']
 
@@ -143,6 +148,12 @@ def main():
                                      'visibility': 'team'}, admin)
             source_ids.add(slow['id'])
             intended.add('get_slow_time')
+        if args.lifecycle:
+            lifecycle = api('/gateways', {'name': 'smoke-lifecycle', 'url': 'http://smoke-lifecycle:9080/mcp',
+                                         'transport': 'STREAMABLEHTTP', 'team_id': team_id,
+                                         'visibility': 'team'}, admin)
+            source_ids.add(lifecycle['id'])
+            intended.add('lifecycle_probe')
         for _ in range(10):
             items = api('/tools', token=admin)
             if isinstance(items, dict):
@@ -155,8 +166,9 @@ def main():
         else:
             raise RuntimeError('Did not discover both expected read-only upstream tools')
         allowed, excluded = (tools[name] for name in ('get_system_time', 'get_stats'))
+        extra_tools = ['get_slow_time'] if args.resilience else ['lifecycle_probe'] if args.lifecycle else []
         server = api('/servers', {'server': {'id': '00000000000000000000000000000000', 'name': 'Smoke curated',
-                                             'associated_tools': [allowed['id']] + ([tools['get_slow_time']['id']] if args.resilience else [])},
+                                             'associated_tools': [allowed['id'], *(tools[name]['id'] for name in extra_tools)]},
                                   'team_id': team_id, 'visibility': 'team'}, admin)
         path = f"/servers/{server['id']}/mcp"
         if rpc(path, 'initialize', init, base=ingress)[0] not in (401, 403):
@@ -198,8 +210,7 @@ def main():
         page = listed['result']
         names = {item['name'] for item in page['tools']}
         expected_names = {allowed['name']}
-        if args.resilience:
-            expected_names.add(tools['get_slow_time']['name'])
+        expected_names.update(tools[name]['name'] for name in extra_tools)
         if names != expected_names or page.get('nextCursor'):
             raise RuntimeError('Virtual server tool catalog did not match its allowlist')
         print('PASS: reader sees exactly the curated tool in tools/list.')
@@ -238,6 +249,30 @@ def main():
             if retry_code != 200 or not recovered or not recovered.get('result', {}).get('content') or recovered['result'].get('isError'):
                 raise RuntimeError('A healthy tool did not work after the slow upstream call')
             print(f'PASS: slow upstream returned an MCP error in {elapsed:.2f}s; healthy tool still responds.')
+        if args.lifecycle:
+            def lifecycle_call():
+                started = time.monotonic()
+                code, data, _ = rpc(path, 'tools/call', {'name': tools['lifecycle_probe']['name'], 'arguments': {}},
+                                    reader, headers, base=ingress)
+                payload = (data or {}).get('result', {})
+                return time.monotonic() - started, code == 200 and bool(payload.get('content')) and not payload.get('isError')
+
+            baseline, ok = lifecycle_call()
+            if not ok or baseline >= 2:
+                raise RuntimeError('Lifecycle baseline should return within the fixture tool timeout')
+            for phase in ('init', 'delete'):
+                marker = '/tmp/slow-' + phase
+                docker('exec', '-T', 'smoke-lifecycle', 'touch', marker)
+                try:
+                    elapsed, ok = lifecycle_call()
+                finally:
+                    docker('exec', '-T', 'smoke-lifecycle', 'rm', marker)
+                print(f'Lifecycle {phase}: baseline {baseline:.2f}s, observed {elapsed:.2f}s, tool_ok={ok}.')
+                if not 1.5 <= elapsed < 5 or ok != (phase == 'delete'):
+                    raise RuntimeError(f'Unexpected {phase} outcome or timeout in lifecycle fixture')
+            elapsed, ok = lifecycle_call()
+            if not ok or elapsed >= 2:
+                raise RuntimeError('Healthy fixture did not recover after lifecycle delays')
         # Exercise the same SDK client operators will use, including the exact
         # tool-visibility denial. A generic RPC error or timeout is not a pass.
         script = (root / 'sdk-canary.py').read_text(encoding='utf-8')

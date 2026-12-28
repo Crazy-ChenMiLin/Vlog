@@ -35,7 +35,9 @@
 
 ContextForge v1.1.4 的 [工具服务](https://github.com/IBM/mcp-context-forge/blob/v1.1.4/mcpgateway/services/tool_service.py#L7117-L7161) 先获取上游连接并进入会话上下文，再对调用 `_call_upstream_tool` 使用 `anyio.fail_after(effective_timeout)`；离开上下文也不在该块内。[上游客户端](https://github.com/IBM/mcp-context-forge/blob/v1.1.4/mcpgateway/utils/mcp_proxy_client.py#L209-L224) 会在交给调用者前完成初始化。即使同一个值也用于部分 HTTP 超时，它也不是覆盖建连、握手、请求与退出的单一总预算。OpenResty 的 `proxy_read_timeout` 也是读取间隔，不是总时长。
 
-再查现有网关结构化日志，PMM 一条失败的上游传输事件为 `TimeoutError`，事件耗时 108.942 秒；同批成功传输样本约 2.90–4.11 秒。这个事件包括会话上下文，不只是工具 RPC；它独立证实并非只有 Collector 才报告长等待，但不能拆出这次故障分别耗在初始化、请求还是退出。后续定位优先在隔离环境复现慢握手与慢退出，再决定是否需要厂商修复；不以增大客户端或反代超时掩盖尾部等待。
+再查现有网关结构化日志，PMM 一条失败的上游传输事件为 `TimeoutError`，事件耗时 108.942 秒；同批成功传输样本约 2.90–4.11 秒。这个事件包括会话上下文，不只是工具 RPC；它独立证实并非只有 Collector 才报告长等待，但不能拆出这次故障分别耗在初始化、请求还是退出。不以增大客户端或反代超时掩盖尾部等待。
+
+隔离验证：`python smoke.py --pg19 --policy --lifecycle --require-revocation` 用无发布端口的合成上游，分别给初始化和会话 DELETE 注入 5 秒延迟，工具 RPC 本身立即返回，网关 `TOOL_TIMEOUT=2`。实测基线约 0.08 秒；慢握手约 2.09 秒后返回错误；慢退出约 2.09 秒后仍返回成功；撤掉延迟后工具恢复。分开注入时各阶段均受到约 2 秒约束，但不是同一个端到端预算。不能用这个夹具推断现场 109 秒的具体来源。
 
 ## 若再次发生：恢复顺序
 
