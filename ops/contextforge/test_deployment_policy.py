@@ -9,11 +9,17 @@ spec.loader.exec_module(policy)
 
 class DeploymentPolicyTests(unittest.TestCase):
     def fixture(self):
-        return [{'Config': {'Labels': {'com.docker.compose.project': 'zhiguang-contextforge',
+        return [{'Image': policy.IMAGES['gateway'], 'Config': {'Labels': {'com.docker.compose.project': 'zhiguang-contextforge',
                                        'com.docker.compose.service': 'gateway'},
                             'Env': [f'{k}={v}' for k, v in policy.POLICY.items()] + ['SECRET=ignored']},
                  'HostConfig': {'PortBindings': {'4444/tcp': [{'HostIp': '127.0.0.1', 'HostPort': '4444'}]}},
                  'State': {'Health': {'Status': 'healthy'}}}]
+
+    def test_expected_image_tag_cannot_mask_wrong_running_image(self):
+        data = self.fixture()
+        data[0]['Config']['Image'] = 'zhiguang-contextforge-pinned:' + policy.IMAGES['gateway'].split(':')[1]
+        data[0]['Image'] = 'sha256:' + 'f' * 64
+        self.assertEqual(policy.verify(data), ['gateway_image'])
 
     def test_detects_duplicate_and_missing_policy_settings(self):
         data = self.fixture()
@@ -27,12 +33,12 @@ class DeploymentPolicyTests(unittest.TestCase):
         ordinary, internal = project + '_default', project + '_audit_only'
         gateway = self.fixture()[0]
         gateway.update(Id='gateway-fixture', NetworkSettings={'Networks': {ordinary: {}, internal: {}}})
-        collector = {'Id': 'collector-fixture', 'Config': {'Labels': {'com.docker.compose.project': project,
+        collector = {'Id': 'collector-fixture', 'Image': policy.IMAGES['collector'], 'Config': {'Labels': {'com.docker.compose.project': project,
                      'com.docker.compose.service': 'contextforge-audit'}}, 'State': {'Running': True},
                      'NetworkSettings': {'Networks': {internal: {}}}, 'HostConfig': {'Privileged': False,
                      'ReadonlyRootfs': True, 'CapDrop': ['ALL'], 'SecurityOpt': ['no-new-privileges:true']},
                      'Mounts': [{'Destination': '/var/audit', 'RW': True}, {'Destination': '/etc/otelcol/audit.yaml', 'RW': False}]}
-        ingress = {'Config': {'Labels': {'com.docker.compose.project': project + '-ingress', 'com.docker.compose.service': 'proxy'}},
+        ingress = {'Image': policy.IMAGES['ingress'], 'Config': {'Labels': {'com.docker.compose.project': project + '-ingress', 'com.docker.compose.service': 'proxy'}},
                    'State': {'Running': True}, 'NetworkSettings': {'Networks': {ordinary: {}}}}
         network = {'Name': internal, 'Internal': True, 'Containers': {gateway['Id']: {}, collector['Id']: {}}}
         fixture = dict(gateway=gateway, collector=collector, ingress=ingress, network=network)

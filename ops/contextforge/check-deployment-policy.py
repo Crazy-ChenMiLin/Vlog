@@ -4,6 +4,13 @@ import json
 import sys
 
 MAX_BYTES = 2 * 1024 * 1024
+# Expected image IDs on the authorized Linux/amd64 pilot. Runtime IDs are
+# checked rather than Config.Image, which may be only a mutable local tag.
+IMAGES = {
+    'gateway': 'sha256:de1528cf35a072bb32366a696b9ce125f8f7770aa4edf32613bd3317fd41494f',
+    'collector': 'sha256:85ac41c2db88d0df9bd6145e608a3cb023f5d8443868adbfbbf66efb51087917',
+    'ingress': 'sha256:a132c20a1a75bb4126acbddd1cf6fe3395231ab20a6f7506397d1eebfd200132',
+}
 POLICY = {
     'AUTH_REQUIRED': 'true', 'MCP_REQUIRE_AUTH': 'true', 'MCP_CLIENT_AUTH_ENABLED': 'true',
     'TRUST_PROXY_AUTH': 'false', 'ALLOW_PUBLIC_VISIBILITY': 'false', 'PUBLIC_REGISTRATION_ENABLED': 'false',
@@ -25,6 +32,8 @@ def verify(data):
         if key in rows:
             rows[key].append(value)
     drift = [key for key, expected in POLICY.items() if rows[key] != [expected]]
+    if container.get('Image') != IMAGES['gateway']:
+        drift.append('gateway_image')
     bindings = container['HostConfig'].get('PortBindings') or {}
     if set(bindings) != {'4444/tcp'} or bindings['4444/tcp'] != [{'HostIp': '127.0.0.1', 'HostPort': '4444'}]:
         drift.append('loopback_port_binding')
@@ -52,6 +61,10 @@ def verify_audit_network(data):
             raise ValueError('Unexpected pilot container identity')
         if item['State'].get('Running') is not True:
             drift.append(service + '_state')
+    if collector.get('Image') != IMAGES['collector']:
+        drift.append('collector_image')
+    if ingress.get('Image') != IMAGES['ingress']:
+        drift.append('ingress_image')
     host = collector['HostConfig']
     if (host.get('PortBindings') or host.get('Privileged') is not False or host.get('ReadonlyRootfs') is not True
             or host.get('CapDrop') != ['ALL'] or 'no-new-privileges:true' not in (host.get('SecurityOpt') or [])):
