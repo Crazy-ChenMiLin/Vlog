@@ -132,6 +132,16 @@ class CheckAuditTests(unittest.TestCase):
         resource['resource']['attributes'].append({'key': 'unclassified.extra'})
         self.assertFalse(audit.strict_fields(resource, scope, span))
 
+    def test_retention_check_counts_old_records_even_outside_acceptance_window(self):
+        cutoff = '2026-12-20T01:02:03Z'
+        recent = audit.after_ns(cutoff)
+        self.write([self.span('old', startTimeUnixNano=str(recent - 1)),
+                    self.span('fresh', startTimeUnixNano=str(recent))])
+        expired = [0]
+        counts, _ = audit.read_counts(self.root, since=cutoff, retention_since=recent, expired_count=expired)
+        self.assertEqual(counts, {'fresh': 1})
+        self.assertEqual(expired, [1])
+
     def test_freshness_window_does_not_accept_historical_record(self):
         cutoff = '2026-12-20T09:02:03.001234+08:00'
         ns = audit.after_ns(cutoff)

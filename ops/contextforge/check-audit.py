@@ -1,7 +1,7 @@
 """Read local Collector audit JSONL files and report aggregate evidence only."""
 import argparse
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import errno
 import json
 import os
@@ -105,7 +105,10 @@ def route_expectation(value):
     return tool, server
 
 
-def read_counts(directory, since=None, actor_expected=None, require_success=False, strict=False, *, stdin=None, routes=None, owner_only=False, reject_acl=False):
+def read_counts(directory, since=None, actor_expected=None, require_success=False, strict=False, *, stdin=None,
+                routes=None, owner_only=False, reject_acl=False, retention_since=None, expired_count=None):
+    if retention_since is not None and expired_count is None:
+        raise ValueError('Retention checks require a result counter')
     if stdin is not None and (owner_only or reject_acl):
         raise ValueError('File permissions cannot be checked on stdin')
     sources = [stdin] if stdin is not None else audit_files(directory, owner_only, reject_acl)
@@ -131,6 +134,8 @@ def read_counts(directory, since=None, actor_expected=None, require_success=Fals
                         if type(timestamp) not in (int, str) or not re.fullmatch(r'[0-9]{1,20}', str(timestamp)):
                             invalid_shape += 1
                             continue
+                        if retention_since is not None and int(timestamp) < retention_since:
+                            expired_count[0] += 1
                         if cutoff is not None and int(timestamp) < cutoff:
                             continue
                         attributes = span.get('attributes', [])
@@ -189,6 +194,8 @@ def main():
                         help='POSIX only: require a 0700 directory and 0600 single-link files with the same owner')
     parser.add_argument('--reject-extended-acl', action='store_true',
                         help='Linux only, with --owner-only: reject access ACLs and directory default ACLs')
+    parser.add_argument('--max-record-age-days', type=int, choices=range(1, 366), metavar='DAYS',
+                        help='Fail if any supplied span predates this age, even outside the acceptance window')
     args = parser.parse_args()
     if args.reject_extended_acl and not args.owner_only:
         parser.error('--reject-extended-acl requires --owner-only')
@@ -202,6 +209,9 @@ def main():
     expected = set(args.expect_tool) | routes.keys()
     if (args.require_success or args.actor_stdin or args.actor_file) and not expected:
         parser.error('Actor and success filters need --expect-tool or --expect-route')
+    expired = [0]
+    retention_since = (after_ns((datetime.now(timezone.utc) - timedelta(days=args.max_record_age_days)).isoformat())
+                       if args.max_record_age_days is not None else None)
     try:
         actor = None
         if args.actor_stdin:
@@ -213,14 +223,16 @@ def main():
                 actor = read_expected_actor(file)
         counts, stats = read_counts(args.directory, args.since, actor, args.require_success, args.strict_fields,
                                    stdin=sys.stdin.buffer if args.audit_stdin else None, routes=routes,
-                                   owner_only=args.owner_only, reject_acl=args.reject_extended_acl)
+                                   owner_only=args.owner_only, reject_acl=args.reject_extended_acl,
+                                   retention_since=retention_since, expired_count=expired)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         raise SystemExit('Audit verification failed: malformed files, unexpected retention bounds, or insufficient access.') from None
     files, attributed, unattributed, restricted, invalid = stats
     missing = sum(1 for tool in expected if not counts[tool])
     print(f'files={files} attributed={attributed} missing_identity={unattributed} '
-          f'restricted_spans={restricted} invalid_spans={invalid} missing_expected_tools={missing}')
-    raise SystemExit(0 if attributed and not (unattributed or restricted or invalid or missing) else 1)
+          f'restricted_spans={restricted} invalid_spans={invalid} missing_expected_tools={missing}'
+          + (f' expired_spans={expired[0]}' if retention_since is not None else ''))
+    raise SystemExit(0 if attributed and not (unattributed or restricted or invalid or missing or expired[0]) else 1)
 
 
 if __name__ == '__main__':
