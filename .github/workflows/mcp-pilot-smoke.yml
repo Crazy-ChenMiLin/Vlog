@@ -40,9 +40,17 @@ jobs:
           python -B otel-network-smoke.py
 
   offline-recovery:
-    name: MCP · PostgreSQL 恢复与撤权
+    name: MCP · PostgreSQL ${{ matrix.postgres }} 恢复与撤权
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - postgres: '16'
+            flags: ''
+          - postgres: '19'
+            flags: '--pg19'
     defaults:
       run:
         working-directory: ops/contextforge
@@ -52,7 +60,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Exercise disposable backup, restored authorization and token rotation
-        run: python -B smoke.py --policy --restore --rotate-reader --require-revocation
+        run: python -B smoke.py --policy --restore --rotate-reader --require-revocation ${{ matrix.flags }}
 
   offline-audit-retention:
     name: MCP · 审计字段脱敏与留存

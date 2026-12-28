@@ -36,6 +36,7 @@ def main():
     parser.add_argument('--redis', action='store_true', help='Verify a disposable shared Redis ACL and cache use')
     parser.add_argument('--restore', action='store_true', help='Verify backup and restore in the disposable PostgreSQL container')
     parser.add_argument('--rotate-reader', action='store_true', help='Exercise official Reader token issue, overlap, and revocation APIs')
+    parser.add_argument('--pg19', action='store_true', help='Use the pinned PostgreSQL 19 fixture instead of PostgreSQL 16')
     args = parser.parse_args()
     if (args.require_attribution or args.require_revocation or args.otel or args.resilience or args.redis or args.restore or args.rotate_reader) and not args.policy:
         parser.error('strict acceptance options require --policy')
@@ -49,6 +50,8 @@ def main():
         env[key] = 'Aa!7' + secrets.token_hex(32)
     compose = ['docker', 'compose', '--project-name', project, '--env-file', '.env.example',
                '-f', 'compose.yaml', '-f', 'compose.smoke.yaml']
+    if args.pg19:
+        compose += ['-f', 'compose.pg19-smoke.yaml']
     if args.otel:
         compose += ['-f', 'compose.otel-smoke.yaml']
     if args.resilience:
