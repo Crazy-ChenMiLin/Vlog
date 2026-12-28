@@ -20,8 +20,14 @@ def viewer_identity(result):
     text = getattr(items[0], 'text', None)
     if not isinstance(text, str) or len(text) > 8192:
         return False
+    def unique_fields(pairs):
+        data = dict(pairs)
+        if len(data) != len(pairs):
+            raise ValueError('Duplicate identity fields')
+        return data
+
     try:
-        data = json.loads(text)
+        data = json.loads(text, object_pairs_hook=unique_fields)
     except ValueError:
         return False
     return (isinstance(data, dict) and data.get('role') == 'Viewer'
