@@ -52,6 +52,13 @@ def main():
             if result.returncode != 1 or (window == '4' and 'Trust bundle: ROTATE' not in result.stdout):
                 raise RuntimeError('CA bundle checks did not reject a leaf or warn before expiry')
 
+        # The deployed pilot pins a self-signed leaf, not a CA. Exercise the
+        # migration from that trust model to a CA-issued leaf as a separate case.
+        openssl('req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-days', '2', '-subj', '/CN=Pinned fixture leaf',
+                '-addext', 'subjectAltName=IP:127.0.0.1', '-addext', 'basicConstraints=critical,CA:FALSE',
+                '-keyout', 'pinned-leaf.key', '-out', 'pinned-leaf.pem')
+        (root / 'migration.pem').write_bytes((root / 'pinned-leaf.pem').read_bytes() + (root / 'new-ca.pem').read_bytes())
+
         def handshake(server_label, accepted, rejected):
             with HTTPServer(('127.0.0.1', 0), ProbeHandler) as server:
                 context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -61,14 +68,14 @@ def main():
                 worker.start()
                 try:
                     origin = f'https://127.0.0.1:{server.server_port}'
-                    for ca in (accepted, 'overlap'):
-                        file = root / (f'{ca}-ca.pem' if ca != 'overlap' else 'overlap.pem')
+                    for ca in accepted:
+                        file = root / ca
                         subprocess.run([sys.executable, str(Path(__file__).with_name('check-pilot-tls.py')),
                                         '--origin', origin, '--ca-file', str(file), '--warn-days', '0'],
                                        check=True, timeout=10, stdout=subprocess.DEVNULL)
                     # Require certificate verification failure, not merely any process/network failure.
                     trust = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-                    trust.load_verify_locations(cafile=str(root / f'{rejected}-ca.pem'))
+                    trust.load_verify_locations(cafile=str(root / rejected))
                     try:
                         with urlopen(origin, context=trust, timeout=4):
                             raise RuntimeError('The wrong CA unexpectedly accepted the endpoint')
@@ -79,9 +86,12 @@ def main():
                     server.shutdown()
                     worker.join(timeout=5)
 
-        handshake('old', 'old', 'new')
-        handshake('new', 'new', 'old')
+        handshake('old', ('old-ca.pem', 'overlap.pem'), 'new-ca.pem')
+        handshake('new', ('new-ca.pem', 'overlap.pem'), 'old-ca.pem')
         print('PASS: overlap trusts both leaf versions; new-only trust accepts the new leaf and rejects the old leaf.')
+        handshake('pinned', ('pinned-leaf.pem', 'migration.pem'), 'new-ca.pem')
+        handshake('new', ('new-ca.pem', 'migration.pem'), 'pinned-leaf.pem')
+        print('PASS: mixed trust supports moving from a pinned leaf to a CA-issued leaf; CA-only trust rejects the old pin.')
 
 
 if __name__ == '__main__':
