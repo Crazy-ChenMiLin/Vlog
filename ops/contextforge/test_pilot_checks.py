@@ -1,4 +1,5 @@
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -57,6 +58,12 @@ class ManifestPolicyTests(unittest.TestCase):
             pilot.report_path(self.root.resolve(), self.root.parent / 'pilot-report-fixture.json')
         with self.assertRaises(ValueError):
             pilot.report_path(self.root.resolve(), self.root / 'credential-expiry.json')
+
+    def test_replacement_token_input_is_bounded(self):
+        self.assertEqual(pilot.validated_token(io.StringIO('synthetic-token\r\n')), 'synthetic-token')
+        for value in ('', 'a b', 'a\nb', 'a' * 8193):
+            with self.assertRaises(ValueError):
+                pilot.validated_token(io.StringIO(value))
 
     def test_process_report_extracts_only_fixed_metrics_and_outcome(self):
         result = subprocess.CompletedProcess(['docker'], 1,

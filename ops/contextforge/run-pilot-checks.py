@@ -60,6 +60,14 @@ def summarize_process(result, elapsed):
     return {'ok': result.returncode == 0, 'elapsed_seconds': round(elapsed, 2), 'phases_seconds': phases}
 
 
+def validated_token(source):
+    value = source.read(8194)
+    token = value.rstrip('\r\n')
+    if not token or len(token) > 8192 or any(char.isspace() for char in token):
+        raise ValueError('Reader token input is invalid')
+    return token
+
+
 def run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--state-dir', type=Path, default=Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'zhiguang-contextforge')
@@ -67,6 +75,8 @@ def run():
                         help='Trusted private HTTPS origin (or MCP_PILOT_ORIGIN)')
     parser.add_argument('--warn-days', type=int, default=3)
     parser.add_argument('--report', type=Path, help='Write an aggregate JSON report to a new file in the protected state directory')
+    parser.add_argument('--reader-token-stdin', action='store_true',
+                        help='Verify a replacement Reader token from stdin without changing the active token file')
     args = parser.parse_args()
     url = urlsplit(args.origin or '')
     if (url.scheme != 'https' or not url.hostname or url.username or url.password
@@ -77,9 +87,11 @@ def run():
     report = {'checked_at': datetime.now(timezone.utc).isoformat(), 'services': {}}
     root = Path(__file__).resolve().parent
     manifests = [checked_manifest(state, entry, args.origin) for entry in PILOTS]
-    token = (state / 'reader-canary.token').read_text(encoding='utf-8').strip()
-    if not token or len(token) > 8192 or any(c.isspace() for c in token):
-        raise ValueError('Reader token input is invalid')
+    if args.reader_token_stdin:
+        token = validated_token(sys.stdin)
+    else:
+        with (state / 'reader-canary.token').open(encoding='utf-8') as file:
+            token = validated_token(file)
     ca = (state / 'pilot-ca.pem').resolve(strict=True)
     expiry = subprocess.run([sys.executable, str(root / 'check-expiry.py'), str(state / 'credential-expiry.json'),
                              '--warn-days', str(args.warn_days)], timeout=10)

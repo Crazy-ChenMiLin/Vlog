@@ -81,7 +81,7 @@ secret-provider | sh ./canary.example.sh approved_tool_name another_approved_too
 
 现场 Reader 使用团队范围的短期 canary token，PMM 使用独立 Viewer 短期 token；二者均自目标服务读取到到期依据。工作站在受系统 ACL 保护的本地试点目录另存了只含 `reader` / `pmm_viewer` 两个 ISO 8601 到期时间的 `credential-expiry.json`，不入库。`python check-expiry.py <元数据路径> --warn-days 3` 只需此文件即可检查，临近到期或过期返回非零；它不连接服务器、不读取令牌、也不自动轮换。轮换时先发新凭据、验证 Viewer 和完整客户端链路，再撤旧，最后更新元数据，不能把到期报告当作服务器端仍有效的证据。
 
-Reader 轮换可用 `python smoke.py --policy --rotate-reader --require-revocation` 在隔离环境演练：通过官方接口签发两个同团队、有限期的非管理员令牌，重叠期间各自调用成功；吊销旧令牌后明确拒绝旧凭据，新凭据继续工作。它不是生产轮换脚本，也不验证 PMM Viewer 轮换。现场轮换仍走受信管理路径，不能让普通客户端访问 `/tokens` 或 `/auth/email/login`。
+Reader 轮换可用 `python smoke.py --policy --rotate-reader --require-revocation` 在隔离环境演练：通过官方接口签发两个同团队、有限期的非管理员令牌，重叠期间各自调用成功；吊销旧令牌后明确拒绝旧凭据，新凭据继续工作。现场签发后的候选 Reader 令牌可从受保护凭据提供器经 stdin 交给 `python run-pilot-checks.py --origin <私有 HTTPS origin> --reader-token-stdin`，在完全不覆盖现用令牌的情况下验证两套入口。不要把令牌放到命令行参数、环境变量、输出或报告中；到期检查仍读取已记录的寿命元数据，不从候选令牌推断有效期，候选到期时间须从发行端单独验证。该操作不进行生产签发/撤销，也不验证 PMM Viewer 轮换。现场轮换仍走受信管理路径，不能让普通客户端访问 `/tokens` 或 `/auth/email/login`。
 
 ## 交接与上线判定
 
