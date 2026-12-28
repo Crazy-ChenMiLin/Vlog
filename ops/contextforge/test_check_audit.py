@@ -67,6 +67,17 @@ class CheckAuditTests(unittest.TestCase):
         missing, _ = audit.read_counts(self.root, actor_expected='missing@example.invalid')
         self.assertEqual(missing, {})
 
+    def test_explicit_success_only_matches_ok_spans(self):
+        self.write([self.span('ok-number', status={'code': 1}),
+                    self.span('ok-enum', status={'code': 'STATUS_CODE_OK'}),
+                    self.span('failed', status={'code': 2}),
+                    self.span('unset'), self.span('malformed', status={'code': True})])
+        counts, stats = audit.read_counts(self.root, require_success=True)
+        self.assertEqual(counts, {'ok-number': 1, 'ok-enum': 1})
+        self.assertEqual(stats, (1, 5, 0, 0, 0))
+        unfiltered, _ = audit.read_counts(self.root)
+        self.assertEqual(unfiltered['failed'], 1)
+
     def test_cutoff_must_include_offset(self):
         self.write([self.span()])
         with self.assertRaises(ValueError):
