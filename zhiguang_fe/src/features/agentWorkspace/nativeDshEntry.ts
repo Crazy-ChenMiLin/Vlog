@@ -8,7 +8,8 @@ export async function endNativeDshSiteSession(): Promise<void> {
   });
 }
 
-export async function exchangeNativeDsh(accessToken: string, signal: AbortSignal): Promise<string> {
+// null means the server explicitly declined pilot admission for this account.
+export async function exchangeNativeDsh(accessToken: string, signal: AbortSignal): Promise<string | null> {
   const response = await fetch(`${MOUNT}/auth/exchange`, {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
@@ -17,6 +18,10 @@ export async function exchangeNativeDsh(accessToken: string, signal: AbortSignal
     redirect: "error",
     signal,
   });
+  if (response.status === 403 && response.headers.get("Content-Type")?.startsWith("application/json")) {
+    const denied: unknown = await response.json();
+    if (typeof denied === "object" && denied !== null && "error" in denied && denied.error === "account_not_provisioned") return null;
+  }
   if (!response.ok) throw new Error("Native DSH exchange rejected");
   const data: unknown = await response.json();
   const location = typeof data === "object" && data !== null && "location" in data ? data.location : undefined;

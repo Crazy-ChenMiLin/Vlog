@@ -36,6 +36,16 @@ it("keeps the current page when opt-in is disabled", () => {
   expect(exchangeNativeDsh).not.toHaveBeenCalled();
 });
 
+it("keeps unprovisioned users on the existing workspace without an error", async () => {
+  vi.stubEnv("VITE_NATIVE_DSH_ENTRY_ENABLED", "true");
+  auth.user = { id: 42, role: "USER" };
+  auth.tokens = { accessToken: "token-unprovisioned" };
+  vi.mocked(exchangeNativeDsh).mockResolvedValueOnce(null);
+  render(page());
+  expect(await screen.findByRole("heading", { name: "旧工作台" })).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
 it("starts exchange from the signed-in route and aborts it when switching accounts", async () => {
   vi.stubEnv("VITE_NATIVE_DSH_ENTRY_ENABLED", "true");
   auth.user = { id: 41, role: "USER" };

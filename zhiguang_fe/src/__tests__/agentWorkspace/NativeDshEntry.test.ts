@@ -15,6 +15,18 @@ describe("native DSH entry exchange", () => {
     });
   });
 
+  it("distinguishes unprovisioned accounts from generic access denial", async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(Response.json({ error: "account_not_provisioned" }, { status: 403 }))
+      .mockResolvedValueOnce(Response.json({ error: "forbidden" }, { status: 403 }))
+      .mockResolvedValueOnce(Response.json({ error: "account_not_provisioned" }, { status: 502 }));
+    vi.stubGlobal("fetch", fetcher);
+    const signal = new AbortController().signal;
+    await expect(exchangeNativeDsh("fixture-token", signal)).resolves.toBeNull();
+    await expect(exchangeNativeDsh("fixture-token", signal)).rejects.toThrow("exchange rejected");
+    await expect(exchangeNativeDsh("fixture-token", signal)).rejects.toThrow("exchange rejected");
+  });
+
   it.each(["https://elsewhere.test", "//elsewhere.test", "/admin\n", "/admin?x=1", "/accounts/u41/../../", "/accounts/u0/"])("rejects the unsupported destination %s", async location => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ location })));
     await expect(exchangeNativeDsh("fixture-token", new AbortController().signal)).rejects.toThrow("Invalid native DSH destination");
