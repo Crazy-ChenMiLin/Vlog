@@ -73,6 +73,17 @@ def is_visibility_denial(result, tool_name):
             and getattr(content[0], 'text', None) == f'Unknown tool: {tool_name}')
 
 
+async def approved_call(session, tool, arguments, budget):
+    deadline = asyncio.timeout(budget)
+    try:
+        async with deadline:
+            return await session.call_tool(tool, arguments)
+    except TimeoutError as exc:
+        if deadline.expired():
+            raise CanaryError('Approved call exceeded the client wall-clock budget') from exc
+        raise
+
+
 async def check(args, token):
     tls = ssl.create_default_context(cafile=args.ca_file)
     await check_routes(args, token, tls)
@@ -105,7 +116,7 @@ async def check(args, token):
                     raise CanaryError('Advertised tool set differs from the approved set')
                 print(f'PASS: exact tool list ({len(names)}) in {time.monotonic() - started:.2f}s.', flush=True)
                 started = time.monotonic()
-                result = await session.call_tool(args.tool, args.arguments)
+                result = await approved_call(session, args.tool, args.arguments, args.approved_call_budget)
                 elapsed = time.monotonic() - started
                 if getattr(result, 'is_error', True) or not (result.content or result.structured_content):
                     raise CanaryError(f'Read-only call failed: {classify_tool_failure(result)} ({elapsed:.2f}s)')
@@ -131,6 +142,8 @@ def main():
     parser.add_argument('--ca-file', help='Explicit trusted CA for the pilot HTTPS endpoint')
     parser.add_argument('--call-timeout', type=int, choices=range(1, 61), default=45, metavar='SECONDS',
                         help='SDK request timeout; allow the gateway time to return its own bounded error (default: 45)')
+    parser.add_argument('--approved-call-budget', type=int, choices=range(1, 61), metavar='SECONDS',
+                        help='Optional separate client wall-clock budget for the approved tool invocation')
     args = parser.parse_args()
     url = urlsplit(args.url)
     local_fixture = args.allow_local_http and url.netloc == 'smoke-ingress:8080' and url.scheme == 'http'

@@ -82,6 +82,8 @@ def canary_failure_category(stderr):
         tool_error = re.fullmatch(r'Read-only call failed: (tool_lookup|timeout|authorization|empty_result|tool_error) \(\d+\.\d{2}s\)', detail)
         if tool_error:
             return tool_error[1]
+        if detail == 'Approved call exceeded the client wall-clock budget':
+            return 'client_call_budget'
         if detail == 'Advertised tool set differs from the approved set':
             return 'catalog_mismatch'
         if detail == 'An excluded diagnostic tool did not return the expected visibility denial':
@@ -112,6 +114,8 @@ def run():
     parser.add_argument('--warn-days', type=int, default=3)
     parser.add_argument('--tls-warn-days', type=int, default=14, choices=range(366), metavar='DAYS',
                         help='Warn when the ingress TLS leaf expires within this many days (default: 14)')
+    parser.add_argument('--approved-call-budget', type=int, choices=range(1, 61), metavar='SECONDS',
+                        help='Optional client wall-clock budget for each approved tool invocation')
     parser.add_argument('--candidate-trust-file', type=Path,
                         help='Verify using a separate PEM in the protected state directory; never replace the active trust file')
     parser.add_argument('--report', type=Path, help='Write an aggregate JSON report to a new file in the protected state directory')
@@ -158,6 +162,8 @@ def run():
                    '--mount', f'type=bind,source={ca},target=/tmp/ca.pem,readonly',
                    '--entrypoint', 'python3', SDK_IMAGE, '/tmp/canary.py', endpoint,
                    '--ca-file', '/tmp/ca.pem', '--token-stdin', '--tool', called, '--expect-denied', excluded]
+        if args.approved_call_budget is not None:
+            command.extend(['--approved-call-budget', str(args.approved_call_budget)])
         for name in expected:
             command.extend(['--expect', name])
         print(f'{label}: checking deployed private ingress', flush=True)
