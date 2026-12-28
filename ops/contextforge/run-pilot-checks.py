@@ -47,6 +47,16 @@ def report_path(state, destination):
     return path
 
 
+def trust_file(state, candidate=None):
+    path = candidate if candidate is not None else state / 'pilot-ca.pem'
+    # Limit overrides to a separate PEM file in the protected state directory.
+    if (path.parent.resolve(strict=True) != state or path.suffix.lower() != '.pem'
+            or path.is_symlink() or (candidate is not None and path.name.lower() == 'pilot-ca.pem')
+            or not path.is_file() or not 0 < path.stat().st_size <= 64 * 1024):
+        raise ValueError('Expected a bounded trust PEM directly under the protected state directory')
+    return path.resolve(strict=True)
+
+
 def summarize_process(result, elapsed):
     # Never retain transcript output. Extract only explicit fixed-format metrics from the canary.
     phases = {}
@@ -76,6 +86,8 @@ def run():
     parser.add_argument('--warn-days', type=int, default=3)
     parser.add_argument('--tls-warn-days', type=int, default=14, choices=range(366), metavar='DAYS',
                         help='Warn when the ingress TLS leaf expires within this many days (default: 14)')
+    parser.add_argument('--candidate-trust-file', type=Path,
+                        help='Verify using a separate PEM in the protected state directory; never replace the active trust file')
     parser.add_argument('--report', type=Path, help='Write an aggregate JSON report to a new file in the protected state directory')
     parser.add_argument('--reader-token-stdin', action='store_true',
                         help='Verify a replacement Reader token from stdin without changing the active token file')
@@ -89,12 +101,12 @@ def run():
     report = {'checked_at': datetime.now(timezone.utc).isoformat(), 'services': {}}
     root = Path(__file__).resolve().parent
     manifests = [checked_manifest(state, entry, args.origin) for entry in PILOTS]
+    ca = trust_file(state, args.candidate_trust_file)
     if args.reader_token_stdin:
         token = validated_token(sys.stdin)
     else:
         with (state / 'reader-canary.token').open(encoding='utf-8') as file:
             token = validated_token(file)
-    ca = (state / 'pilot-ca.pem').resolve(strict=True)
     try:
         tls = subprocess.run([sys.executable, str(root / 'check-pilot-tls.py'), '--origin', args.origin,
                               '--ca-file', str(ca), '--warn-days', str(args.tls_warn_days)], timeout=25)

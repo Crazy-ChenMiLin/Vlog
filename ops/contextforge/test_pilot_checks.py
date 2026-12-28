@@ -59,6 +59,22 @@ class ManifestPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pilot.report_path(self.root.resolve(), self.root / 'credential-expiry.json')
 
+    def test_candidate_trust_requires_a_separate_bounded_pem_in_state(self):
+        state = self.root.resolve()
+        active = state / 'pilot-ca.pem'
+        active.write_text('active fixture', encoding='utf-8')
+        candidate = state / 'candidate.pem'
+        candidate.write_text('candidate fixture', encoding='utf-8')
+        self.assertEqual(pilot.trust_file(state), active)
+        self.assertEqual(pilot.trust_file(state, candidate), candidate)
+        for path in (active, state.parent / 'external.pem', state / 'missing.pem', state / 'fixture.key'):
+            with self.subTest(path=path.name), self.assertRaises(ValueError):
+                pilot.trust_file(state, path)
+        candidate.write_bytes(b'a' * (64 * 1024 + 1))
+        with self.assertRaises(ValueError):
+            pilot.trust_file(state, candidate)
+        self.assertEqual(active.read_text(encoding='utf-8'), 'active fixture')
+
     def test_replacement_token_input_is_bounded(self):
         self.assertEqual(pilot.validated_token(io.StringIO('synthetic-token\r\n')), 'synthetic-token')
         for value in ('', 'a b', 'a\nb', 'a' * 8193):
