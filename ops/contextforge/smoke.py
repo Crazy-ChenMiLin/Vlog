@@ -371,6 +371,18 @@ def main():
             finally:
                 docker('exec', '-T', 'smoke-lifecycle', 'rm', '-f', marker, '/tmp/call-started',
                        '/tmp/call-finished', '/tmp/release-call', '/tmp/call-attempts')
+        if args.otel_strict:
+            denied_trace = secrets.token_hex(16)
+            denied_trace_file = audit_root / 'denied-trace.txt'
+            denied_trace_file.write_text(denied_trace + '\n', encoding='ascii')
+            # Same authenticated reader and virtual server, different trace and harmless tool.
+            deny_headers = {**headers, 'traceparent': f'00-{denied_trace}-{secrets.token_hex(8)}-01'}
+            denied_code, denied_result, _ = rpc(path, 'tools/call', {'name': excluded['name'], 'arguments': {}},
+                                                reader, deny_headers, base=ingress)
+            denied_payload = (denied_result or {}).get('result', {})
+            if (denied_code != 200 or denied_payload.get('isError') is not True
+                    or denied_payload.get('content') != [{'type': 'text', 'text': f"Unknown tool: {excluded['name']}"}]):
+                raise RuntimeError('Audit trace control did not receive an explicit visibility denial')
         rotation = verify_reader_rotation(reader, team_id, path, allowed['name'], headers) if args.rotate_reader else None
         removal_path = f'/teams/{team_id}/members/{quote(email, safe="")}'
         before_removal = (rotation[0] if rotation else dump_database()) if args.restore else None
@@ -452,6 +464,20 @@ def main():
                 time.sleep(1)
             else:
                 raise RuntimeError('Strict sink did not retain an allowed attributed success with approved metadata')
+            denied_check = check.copy()
+            denied_check[denied_check.index('--trace-file') + 1] = str(denied_trace_file)
+            cross = subprocess.run(denied_check, input=email + '\n', cwd=root, text=True, capture_output=True, timeout=10)
+            if cross.returncode != 1 or 'missing_expected_tools=1' not in cross.stdout:
+                raise RuntimeError('A traced denial unexpectedly satisfied the approved success evidence')
+            # The strict success sink is not an attribution source for denials.
+            # Alert if a vendor upgrade changes its span behavior rather than silently claiming coverage.
+            for log in audit_dir.iterdir():
+                for line in log.read_text(encoding='utf-8').splitlines():
+                    for resource in json.loads(line)['resourceSpans']:
+                        for scope in resource['scopeSpans']:
+                            if any(span.get('traceId') == denied_trace for span in scope['spans']):
+                                raise RuntimeError('Denied tool now produces a retained span; review the vendor audit boundary')
+            print('PASS: denied trace cannot substitute for approved success; strict sink retains no denial span.')
             if any((audit_root / 'legacy').iterdir()):
                 raise RuntimeError('Strict audit output contaminated the legacy directory')
             print(outcome.stdout.strip())
