@@ -138,6 +138,9 @@ class ManifestPolicyTests(unittest.TestCase):
         self.assertEqual(commands, ['tls', 'expiry', 'canary', 'canary'])
         self.assertEqual(set(services), {'Zhiguang', 'PMM'})
         self.assertTrue(all(service['ok'] for service in services.values()))
+        for result in services.values():
+            self.assertTrue(result['started_at'].endswith('+00:00'))
+            self.assertLessEqual(result['started_at'], result['finished_at'])
 
     def test_process_report_extracts_only_fixed_metrics_and_outcome(self):
         result = subprocess.CompletedProcess(['docker'], 1,

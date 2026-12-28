@@ -167,6 +167,7 @@ def run():
         for name in expected:
             command.extend(['--expect', name])
         print(f'{label}: checking deployed private ingress', flush=True)
+        started_at = datetime.now(timezone.utc).isoformat()
         start = time.monotonic()
         try:
             result = subprocess.run(command, input=token + '\n', text=True, timeout=85, capture_output=True)
@@ -181,7 +182,9 @@ def run():
             if result.stderr:
                 print(result.stderr.rstrip(), file=sys.stderr, flush=True)
             report['services'][label] = summarize_process(result, time.monotonic() - start)
+        report['services'][label].update(started_at=started_at, finished_at=datetime.now(timezone.utc).isoformat())
         failed |= not report['services'][label]['ok']
+    report['finished_at'] = datetime.now(timezone.utc).isoformat()
     report['ok'] = not failed
     if destination:
         with destination.open('x', encoding='utf-8') as file:
