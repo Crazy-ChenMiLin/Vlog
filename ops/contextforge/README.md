@@ -52,6 +52,12 @@ curl -fsS http://127.0.0.1:4444/health
 
 运行 `python smoke.py --policy --resilience --require-revocation`。仅本地覆盖将网关工具超时设为 2 秒，调用官方 8 秒慢工具，验证及时返回 MCP 错误且同一入口上的健康工具仍可调用。普通部署默认 `TOOL_TIMEOUT=40` 秒；上线前按上游和客户端预算调整，代理读超时留出余量。这是超时验收，不代表已验证跨副本限流、熔断或写入重试策略。
 
+## 可选：严格审计字段白名单
+
+现网 Collector 使用敏感字段名称过滤。若要求未知字段一律不保留，备选 [严格白名单配置](otel-audit-minimal.yaml) 复用官方 Collector Contrib 的 `transform`，只留下已归属工具的 `user.email`、`tool.name`、`server_id` 和资源 `service.name`，保留标准 trace/span 标识、时间和状态码，但清除状态说明、trace state、scope 自定义字段和事件。需使用 `otel/opentelemetry-collector-contrib:0.120.0@sha256:85ac41c2db88d0df9bd6145e608a3cb023f5d8443868adbfbbf66efb51087917`；不能用现网 core 镜像直接读取。**目前是本地验证备选，未替换现网。**
+
+`python otel-audit-smoke.py --minimal` 已验证未知 span/resource/scope 字段和合成状态说明均未落盘，仍能关联调用者与工具，轮转限制仍生效。白名单限制字段，不证明保留字段的值不含个人信息，也不解决拒绝归属或不可篡改留存；仅允许可信 gateway 连接 Collector。
+
 ## 审计记录抽检
 
 仅在已授权管理端，对现场数据目录或短期受控副本运行 `python check-audit.py <审计目录> --expect-tool <实际发布工具名>`，可重复传 `--expect-tool`。脚本只输出计数（归属缺失、受限字段、损坏记录、缺少预期工具），不打印调用者、业务结果或原始日志；同时检查 1 个活跃文件和最多 8 个轮转文件、单文件 5 MiB 范围。读取失败、文件非普通文件、数据不合规均退出非零。不要上传或长期复制原始审计日志，使用完按管理规程清理检查副本。

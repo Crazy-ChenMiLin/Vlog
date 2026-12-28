@@ -1,4 +1,5 @@
 """Test the Collector's durable filter with synthetic OTLP data in a disposable container."""
+import argparse
 from datetime import datetime, timedelta, timezone
 import http.client
 import json
@@ -15,7 +16,12 @@ IMAGE = 'otel/opentelemetry-collector:0.120.0@sha256:1daa4312b48312dbae2d543e67b
 
 
 def main():
-    source = Path(__file__).resolve().with_name('otel-audit.yaml')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--minimal', action='store_true', help='Verify the optional strict field-allowlist Collector')
+    args = parser.parse_args()
+    source = Path(__file__).resolve().with_name('otel-audit-minimal.yaml' if args.minimal else 'otel-audit.yaml')
+    image = ('otel/opentelemetry-collector-contrib:0.120.0@sha256:'
+             '85ac41c2db88d0df9bd6145e608a3cb023f5d8443868adbfbbf66efb51087917') if args.minimal else IMAGE
     name = 'cf-audit-' + secrets.token_hex(6)
 
     def docker(*args, **kwargs):
@@ -44,7 +50,7 @@ def main():
         docker('run', '-d', '--name', name, '-p', '127.0.0.1::4318', '--user', '0:0',
                '--mount', f'type=bind,source={data_dir},target=/var/audit',
                '--mount', f'type=bind,source={config},target=/etc/otelcol/audit.yaml,readonly',
-               IMAGE, '--config=/etc/otelcol/audit.yaml')
+               image, '--config=/etc/otelcol/audit.yaml')
         binding = docker('port', name, '4318/tcp', capture_output=True).stdout.strip()
         if not binding.startswith('127.0.0.1:'):
             raise RuntimeError('Collector fixture is not loopback-only')
@@ -54,15 +60,27 @@ def main():
         def span(number, tool=True, actor=True):
             attributes = {'tool.name': f'fixture-tool-{number}', 'langfuse.observation.input': marker,
                           'http.request.header.authorization': marker}
+            if args.minimal:
+                attributes.update({'server_id': 'fixture-server', 'unclassified.extra': marker})
             if actor:
                 attributes['user.email'] = 'fixture@example.invalid'
             return {'traceId': 'a' * 32, 'spanId': f'{number:016x}', 'name': 'tool.invoke' if tool else 'request',
                     'startTimeUnixNano': ts, 'endTimeUnixNano': ts,
                     'attributes': [{'key': k, 'value': {'stringValue': v}} for k, v in attributes.items()],
-                    'events': [{'timeUnixNano': ts, 'name': marker}], 'status': {'code': 1}}
+                    'events': [{'timeUnixNano': ts, 'name': marker}], 'status': {'code': 1, **({'message': marker} if args.minimal else {})},
+                    **({'traceState': 'fixture=' + marker} if args.minimal else {})}
 
         def publish(spans):
             data = {'resourceSpans': [{'scopeSpans': [{'spans': spans}]}]}
+            if args.minimal:
+                data['resourceSpans'][0]['resource'] = {'attributes': [
+                    {'key': 'service.name', 'value': {'stringValue': 'fixture-gateway'}},
+                    {'key': 'unknown.resource.field', 'value': {'stringValue': marker}},
+                ]}
+                data['resourceSpans'][0]['scopeSpans'][0]['scope'] = {
+                    'name': marker, 'version': marker,
+                    'attributes': [{'key': 'unknown.scope.field', 'value': {'stringValue': marker}}],
+                }
             req = urllib.request.Request(f'http://{binding}/v1/traces', data=json.dumps(data).encode(),
                                          headers={'Content-Type': 'application/json'})
             with urllib.request.urlopen(req, timeout=8) as response:
@@ -88,6 +106,17 @@ def main():
             raise RuntimeError('Collector retained excluded payloads, events, or spans')
         if 'fixture-tool-1' not in contents or 'fixture@example.invalid' not in contents:
             raise RuntimeError('Expected tool identity was not retained')
+        if args.minimal:
+            item = json.loads(contents.splitlines()[0])['resourceSpans'][0]
+            scope = item['scopeSpans'][0]
+            retained_span = scope['spans'][0]
+            if ({a['key'] for a in retained_span['attributes']} != {'user.email', 'tool.name', 'server_id'}
+                    or {a['key'] for a in item['resource']['attributes']} != {'service.name'}
+                    or scope.get('scope', {}).get('attributes')
+                    or retained_span.get('status', {}).get('message')
+                    or retained_span.get('traceState')):
+                raise RuntimeError('Strict field allowlist did not hold')
+            print('PASS: strict field allowlist strips unknown span, resource and scope fields and free-text status.')
         print('PASS: attributed tool invocation persisted; unrelated spans, events, and sample credential/payload fields did not.')
         def rotate(batch):
             # Each request fits into one file, while consecutive requests trigger rotation.
