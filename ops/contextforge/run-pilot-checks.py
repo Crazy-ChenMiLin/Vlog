@@ -102,23 +102,31 @@ def run():
     root = Path(__file__).resolve().parent
     manifests = [checked_manifest(state, entry, args.origin) for entry in PILOTS]
     ca = trust_file(state, args.candidate_trust_file)
-    if args.reader_token_stdin:
-        token = validated_token(sys.stdin)
-    else:
-        with (state / 'reader-canary.token').open(encoding='utf-8') as file:
-            token = validated_token(file)
     try:
         tls = subprocess.run([sys.executable, str(root / 'check-pilot-tls.py'), '--origin', args.origin,
                               '--ca-file', str(ca), '--warn-days', str(args.tls_warn_days)], timeout=25)
         report['tls_window_ok'] = tls.returncode == 0
+        report['tls_verified'] = tls.returncode in (0, 1)
     except subprocess.TimeoutExpired:
         print('TLS certificate check exceeded its time budget.', file=sys.stderr, flush=True)
-        report['tls_window_ok'] = False
+        report['tls_window_ok'] = report['tls_verified'] = False
     expiry = subprocess.run([sys.executable, str(root / 'check-expiry.py'), str(state / 'credential-expiry.json'),
                              '--warn-days', str(args.warn_days)], timeout=10)
     report['credential_window_ok'] = expiry.returncode == 0
     failed = not (report['credential_window_ok'] and report['tls_window_ok'])
+    token = None
+    if report['tls_verified']:
+        if args.reader_token_stdin:
+            token = validated_token(sys.stdin)
+        else:
+            with (state / 'reader-canary.token').open(encoding='utf-8') as file:
+                token = validated_token(file)
+    else:
+        print('Skipping authenticated canaries: ingress TLS was not verified.', file=sys.stderr, flush=True)
     for label, endpoint, expected, called, excluded in manifests:
+        if token is None:
+            report['services'][label] = {'ok': False, 'skip_reason': 'tls_not_verified'}
+            continue
         command = ['docker', 'run', '--rm', '-i', '--pull', 'never',
                    '--mount', f'type=bind,source={root / "sdk-canary.py"},target=/tmp/canary.py,readonly',
                    '--mount', f'type=bind,source={ca},target=/tmp/ca.pem,readonly',

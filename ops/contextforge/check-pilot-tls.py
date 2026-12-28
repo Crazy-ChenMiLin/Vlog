@@ -39,7 +39,7 @@ def main():
         return 0 if status == 'OK' else 1
     except (OSError, ValueError, KeyError, OverflowError) as exc:
         print(f'TLS verification failed ({type(exc).__name__}).', file=sys.stderr)
-        return 1
+        return 3
 
 
 if __name__ == '__main__':
