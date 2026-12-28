@@ -3,6 +3,7 @@ import argparse
 import ipaddress
 import json
 import sys
+from urllib.parse import parse_qs, urlsplit
 
 MAX_BYTES = 2 * 1024 * 1024
 # Expected image IDs on the authorized Linux/amd64 pilot. Runtime IDs are
@@ -20,8 +21,11 @@ POLICY = {
 }
 
 
-def verify_compose(data):
-    """Check the base Compose model before any containers are started."""
+POSTGRES_CA_PATH = '/run/contextforge/postgres-ca.pem'
+
+
+def verify_compose(data, postgres_tls=False):
+    """Check the base or explicitly selected TLS Compose model before startup."""
     gateway = data['services']['gateway']
     environment = gateway['environment']
     drift = [key for key, expected in POLICY.items() if environment.get(key) != expected]
@@ -34,7 +38,21 @@ def verify_compose(data):
         drift.append('gateway_image')
     if (gateway.get('privileged') or gateway.get('network_mode') == 'host' or gateway.get('pid') == 'host'
             or gateway.get('ipc') == 'host' or gateway.get('cap_add') or gateway.get('devices')
-            or gateway.get('volumes') or gateway.get('volumes_from')):
+            or gateway.get('volumes_from')):
+        drift.append('gateway_runtime_limits')
+    volumes = gateway.get('volumes') or []
+    if postgres_tls:
+        if len(volumes) != 1 or not (volumes[0].get('type') == 'bind' and volumes[0].get('source')
+                and volumes[0].get('target') == POSTGRES_CA_PATH and volumes[0].get('read_only') is True
+                and volumes[0].get('bind', {}).get('create_host_path') is False):
+            drift.append('postgres_ca_mount')
+        database = urlsplit(environment.get('DATABASE_URL', ''))
+        params = parse_qs(database.query, keep_blank_values=True)
+        if (database.scheme != 'postgresql+psycopg' or not database.hostname or database.path != '/contextforge'
+                or database.fragment or params.get('sslmode') != ['verify-full']
+                or params.get('sslrootcert') != [POSTGRES_CA_PATH]):
+            drift.append('postgres_tls_url')
+    elif volumes and 'gateway_runtime_limits' not in drift:
         drift.append('gateway_runtime_limits')
     return drift
 
@@ -118,7 +136,10 @@ def main():
     mode.add_argument('--compose', action='store_true', help='Check the base Compose model rendered as JSON')
     mode.add_argument('--audit-network', action='store_true', help='Verify an object containing gateway, collector, ingress and network inspect objects')
     parser.add_argument('--ingress-ip', help='With --audit-network, require the exact trusted Tailscale IPv4 binding and ingress storage limits')
+    parser.add_argument('--postgres-tls', action='store_true', help='With --compose, require the single PostgreSQL CA mount and verify-full URL')
     args = parser.parse_args()
+    if args.postgres_tls and not args.compose:
+        parser.error('--postgres-tls requires --compose')
     if args.ingress_ip is not None and not args.audit_network:
         parser.error('--ingress-ip requires --audit-network')
     try:
@@ -127,7 +148,7 @@ def main():
             raise ValueError('Inspect stream too large')
         payload = json.loads(data)
         if args.compose:
-            drift = verify_compose(payload)
+            drift = verify_compose(payload, postgres_tls=args.postgres_tls)
         else:
             drift = verify_audit_network(payload, args.ingress_ip) if args.audit_network else verify(payload)
     except (OSError, ValueError, AttributeError, TypeError, KeyError):
@@ -137,7 +158,9 @@ def main():
         print('Deployment policy drift: ' + ', '.join(drift), file=sys.stderr)
         return 1
     if args.compose:
-        print('Base Compose policy passed: authentication, isolation flags, loopback binding and pinned image.')
+        print('Compose policy passed: authentication, isolation flags, loopback binding and pinned image.')
+        if args.postgres_tls:
+            print('PostgreSQL TLS Compose policy passed: one read-only CA mount and explicit verify-full URL.')
     else:
         print('Pilot deployment policy passed: authentication, isolation flags, loopback binding and health.')
     if args.audit_network:

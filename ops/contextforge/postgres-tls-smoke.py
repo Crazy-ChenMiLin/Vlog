@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import secrets
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -111,7 +112,15 @@ def main():
                                        JWT_SECRET_KEY='fixture', AUTH_ENCRYPTION_SECRET='fixture',
                                        PLATFORM_ADMIN_PASSWORD='fixture', PLATFORM_ADMIN_EMAIL='fixture@example.com',
                                        DEFAULT_USER_PASSWORD='fixture')).stdout
-            [trust] = json.loads(rendered)['services']['gateway']['volumes']
+            guard = [sys.executable, str(repo / 'check-deployment-policy.py'), '--compose', '--postgres-tls']
+            subprocess.run(guard, input=rendered, text=True, check=True, timeout=10)
+            model = json.loads(rendered)
+            [trust] = model['services']['gateway']['volumes']
+            model['services']['gateway']['volumes'][0]['read_only'] = False
+            rejected = subprocess.run(guard, input=json.dumps(model), text=True, capture_output=True, timeout=10)
+            if rejected.returncode != 1 or 'postgres_ca_mount' not in rejected.stderr:
+                raise RuntimeError('A writable CA mount passed the static TLS deployment guard')
+            trust['read_only'] = True
             if (trust['target'] != trust_path or Path(trust['source']) != root / 'trusted.pem'
                     or not trust['read_only'] or trust['bind']['create_host_path'] is not False):
                 raise RuntimeError('TLS overlay must mount only the existing CA file read-only')
