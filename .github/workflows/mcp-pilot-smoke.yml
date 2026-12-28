@@ -38,6 +38,8 @@ jobs:
           python -B smoke-ingress.py
           python -B smoke-docker-dns.py
           python -B otel-network-smoke.py
+      - name: Exercise private CA rollover on loopback
+        run: python -B tls-rotation-smoke.py
 
   offline-recovery:
     name: MCP · PostgreSQL ${{ matrix.postgres }} 恢复与撤权

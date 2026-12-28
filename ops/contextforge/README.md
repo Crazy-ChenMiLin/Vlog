@@ -83,7 +83,7 @@ secret-provider | sh ./canary.example.sh approved_tool_name another_approved_too
 
 ## 凭据与证书寿命检查
 
-[私有入口证书检查](check-pilot-tls.py) 可在受信工作站运行：`python check-pilot-tls.py --origin <私有 HTTPS origin> --ca-file <受信试点 CA 文件> --warn-days 14`。只做 TLS 握手，使用显式 CA 验证链和主机名/IP，不读取令牌。证书临近到期或握手失败均返回非零。报告的是服务器叶证书有效期，不能替代 CA 有效期和轮换演练。
+[私有入口证书检查](check-pilot-tls.py) 可在受信工作站运行：`python check-pilot-tls.py --origin <私有 HTTPS origin> --ca-file <受信试点 CA 文件> --warn-days 14`。只做 TLS 握手，使用显式 CA 验证链和主机名/IP，不读取令牌。证书临近到期或握手失败均返回非零。报告的是服务器叶证书有效期，不能替代 CA 有效期检查。`python tls-rotation-smoke.py` 用 OpenSSL 和仅监听 loopback 的临时服务验证换 CA：客户端先信任新旧双 CA，切换到新叶证书后再移除旧 CA。现场切换前需要另行确认全部客户端已获取双 CA、使用新证书跑完 MCP 验收，再移除旧信任；本演练不会轮换现场证书。
 
 现场 Reader 使用团队范围的短期 canary token，PMM 使用独立 Viewer 短期 token；二者均自目标服务读取到到期依据。工作站在受系统 ACL 保护的本地试点目录另存了只含 `reader` / `pmm_viewer` 两个 ISO 8601 到期时间的 `credential-expiry.json`，不入库。`python check-expiry.py <元数据路径> --warn-days 3` 只需此文件即可检查，临近到期或过期返回非零；它不连接服务器、不读取令牌、也不自动轮换。轮换时先发新凭据、验证 Viewer 和完整客户端链路，再撤旧，最后更新元数据，不能把到期报告当作服务器端仍有效的证据。
 
