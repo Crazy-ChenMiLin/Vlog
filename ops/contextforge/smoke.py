@@ -242,7 +242,9 @@ def main():
             raise RuntimeError('Official SDK acceptance check failed') from None
         if args.rotate_reader:
             verify_reader_rotation(reader, team_id, path, allowed['name'], headers)
-        removed, _, _ = request(f'/teams/{team_id}/members/{quote(email, safe="")}', token=admin, http_method='DELETE')
+        removal_path = f'/teams/{team_id}/members/{quote(email, safe="")}'
+        before_removal = dump_database() if args.restore else None
+        removed, _, _ = request(removal_path, token=admin, http_method='DELETE')
         if not 200 <= removed < 300:
             raise RuntimeError(f'Team removal failed (HTTP {removed})')
         code, data, _ = rpc(path, 'tools/call', {'name': allowed['name'], 'arguments': {}}, reader, headers, base=ingress)
@@ -308,7 +310,8 @@ def main():
         if args.require_attribution and not attributed:
             raise RuntimeError('Tool invocation attribution is required for this acceptance run')
         if args.restore:
-            verify_restore(path, allowed['name'], expected_names, team_id, email, password, reader, outsider_email, outsider_password)
+            verify_restore(path, allowed['name'], expected_names, team_id, email, password, reader,
+                           outsider_email, outsider_password, before_removal, removal_path)
 
     def verify_reader_rotation(session_token, team_id, path, tool, headers):
         def issue(name):
@@ -339,7 +342,16 @@ def main():
             raise RuntimeError('Replacement Reader credential failed after old token revocation')
         print('PASS: Reader rotation preserved overlap, rejected the revoked token, and kept its replacement working.')
 
-    def verify_restore(path, tool, expected_names, team_id, removed_email, removed_password, old_token, outsider_email, outsider_password):
+    def dump_database():
+        archive = subprocess.check_output([*compose, 'exec', '-T', 'smoke-db', 'pg_dump', '-Fc',
+                                           '-U', 'contextforge', '-d', 'contextforge'],
+                                          cwd=root, env=env, timeout=45)
+        if not archive.startswith(b'PGDMP'):
+            raise RuntimeError('PostgreSQL did not produce the requested archive format')
+        return archive
+
+    def verify_restore(path, tool, expected_names, team_id, removed_email, removed_password, old_token,
+                       outsider_email, outsider_password, before_removal, removal_path):
         # All commands run inside the disposable smoke database container. The archive
         # stays in process memory and neither database URL nor SQL results are printed.
         db = [*compose, 'exec', '-T', 'smoke-db']
@@ -356,14 +368,13 @@ def main():
         expected = snapshot('contextforge')
         if not expected or any(int(count) < 1 for count in expected.split('|')):
             raise RuntimeError('Backup fixture is missing identity, server, tool, or audit data')
-        archive = subprocess.check_output([*db, 'pg_dump', '-Fc', '-U', 'contextforge', '-d', 'contextforge'],
-                                          cwd=root, env=env, timeout=45)
-        if not archive.startswith(b'PGDMP'):
-            raise RuntimeError('PostgreSQL did not produce the requested archive format')
-        sql('postgres', 'CREATE DATABASE contextforge_restore OWNER contextforge_app')
-        subprocess.run([*db, 'pg_restore', '--exit-on-error', '--single-transaction', '--role=contextforge_app',
-                        '--no-owner', '--no-privileges', '-U', 'contextforge', '-d', 'contextforge_restore'],
-                       cwd=root, env=env, input=archive, check=True, timeout=50)
+        def restore(database, archive):
+            sql('postgres', f'CREATE DATABASE {database} OWNER contextforge_app')
+            subprocess.run([*db, 'pg_restore', '--exit-on-error', '--single-transaction', '--role=contextforge_app',
+                            '--no-owner', '--no-privileges', '-U', 'contextforge', '-d', database],
+                           cwd=root, env=env, input=archive, check=True, timeout=50)
+
+        restore('contextforge_restore', dump_database())
         actual = snapshot('contextforge_restore')
         if actual != expected:
             raise RuntimeError('Restored identity, virtual service, tool, or audit counts do not match fixture')
@@ -374,9 +385,12 @@ def main():
 
         # Recreate only the isolated gateway against the restored database. The revision
         # and selected data were compared before the normal startup path runs.
-        restored_env = dict(env, DATABASE_URL=env['DATABASE_URL'].rsplit('/', 1)[0] + '/contextforge_restore')
-        subprocess.run([*compose, 'up', '-d', '--wait', '--wait-timeout', '150', '--force-recreate', 'gateway'],
-                       cwd=root, env=restored_env, check=True, timeout=180)
+        def start_from(database):
+            restored_env = dict(env, DATABASE_URL=env['DATABASE_URL'].rsplit('/', 1)[0] + '/' + database)
+            subprocess.run([*compose, 'up', '-d', '--wait', '--wait-timeout', '150', '--force-recreate', 'gateway'],
+                           cwd=root, env=restored_env, check=True, timeout=180)
+
+        start_from('contextforge_restore')
         def login(email, password):
             return api('/auth/email/login', {'email': email, 'password': password})['access_token']
         restored_admin = login(env['PLATFORM_ADMIN_EMAIL'], env['PLATFORM_ADMIN_PASSWORD'])
@@ -402,6 +416,21 @@ def main():
                 old_token, login(removed_email, removed_password), login(outsider_email, outsider_password))):
             raise RuntimeError('Restored gateway allowed a removed or unrelated reader to invoke the tool')
         print('PASS: restored gateway rejected anonymous access and denied old/fresh credentials of the removed reader and the outsider.')
+        # Recover an older snapshot independently. Its membership is stale: demonstrate
+        # that solely inside the fixture before replaying the removal through the admin API.
+        restore('contextforge_before_removal', before_removal)
+        start_from('contextforge_before_removal')
+        restored_admin = login(env['PLATFORM_ADMIN_EMAIL'], env['PLATFORM_ADMIN_PASSWORD'])
+        code, result, _ = rpc(path, 'tools/call', {'name': tool, 'arguments': {}}, old_token,
+                              {'MCP-Protocol-Version': init['protocolVersion']}, base=ingress)
+        if code != 200 or not result or not result.get('result', {}).get('content') or result['result'].get('isError'):
+            raise RuntimeError('Pre-removal snapshot did not demonstrate stale reader access')
+        replay, _, _ = request(removal_path, token=restored_admin, http_method='DELETE')
+        if not 200 <= replay < 300:
+            raise RuntimeError(f'Restored membership removal failed (HTTP {replay})')
+        if not all(denies_invoke(token) for token in (old_token, login(removed_email, removed_password))):
+            raise RuntimeError('Older archive still grants removed reader access after revocation replay')
+        print('PASS: replaying team removal on the pre-removal snapshot blocks both old and freshly issued Reader credentials.')
         # Prove the negatives above are policy decisions, not a universally broken fixture.
         # Grant a new account only in the restored disposable database; never re-add the removed reader.
         verifier = 'restore-verifier@example.com'
