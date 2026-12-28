@@ -144,5 +144,16 @@ class ManifestPolicyTests(unittest.TestCase):
             stdout='PASS: initialize in 1.23s.\nPASS: exact tool list (7) in 2.34s.\nprivate response\n',
             stderr='private credential example')
         report = pilot.summarize_process(result, 8.765)
-        self.assertEqual(report, {'ok': False, 'elapsed_seconds': 8.77,
+        self.assertEqual(report, {'ok': False, 'elapsed_seconds': 8.77, 'failure_category': 'unclassified',
                                   'phases_seconds': {'initialize': 1.23, 'tools_list': 2.34}})
+
+    def test_failure_category_only_persists_fixed_labels(self):
+        for message, expected in (
+                ('MCPError,ReadTimeout', 'read_timeout'), ('ConnectTimeout', 'connect_timeout'),
+                ('Read-only call failed: tool_lookup (2.10s)', 'tool_lookup'),
+                ('Advertised tool set differs from the approved set', 'catalog_mismatch'),
+                ('An excluded diagnostic tool did not return the expected visibility denial', 'visibility_denial_missing'),
+                ('ReadTimeout: https://private.example.invalid/?token=synthetic', 'unclassified'),
+                ('ArbitraryVendorError', 'unclassified')):
+            with self.subTest(expected=expected):
+                self.assertEqual(pilot.canary_failure_category('MCP canary failed: ' + message), expected)

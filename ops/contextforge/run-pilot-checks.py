@@ -67,7 +67,33 @@ def summarize_process(result, elapsed):
             key = 'tools_list' if label.startswith('exact tool list') else (
                 'tools_call' if label == 'approved read-only call' else 'initialize')
             phases[key] = float(seconds)
-    return {'ok': result.returncode == 0, 'elapsed_seconds': round(elapsed, 2), 'phases_seconds': phases}
+    summary = {'ok': result.returncode == 0, 'elapsed_seconds': round(elapsed, 2), 'phases_seconds': phases}
+    if not summary['ok']:
+        summary['failure_category'] = canary_failure_category(result.stderr or '')
+    return summary
+
+
+def canary_failure_category(stderr):
+    # The child emits fixed diagnostics; never copy arbitrary stderr into the report.
+    for line in reversed(stderr.splitlines()):
+        if not line.startswith('MCP canary failed: '):
+            continue
+        detail = line.removeprefix('MCP canary failed: ')
+        tool_error = re.fullmatch(r'Read-only call failed: (tool_lookup|timeout|authorization|empty_result|tool_error) \(\d+\.\d{2}s\)', detail)
+        if tool_error:
+            return tool_error[1]
+        if detail == 'Advertised tool set differs from the approved set':
+            return 'catalog_mismatch'
+        if detail == 'An excluded diagnostic tool did not return the expected visibility denial':
+            return 'visibility_denial_missing'
+        if re.fullmatch(r'[A-Za-z]+(?:,[A-Za-z]+)*', detail):
+            classes = set(detail.split(','))
+            for kind, label in (('ReadTimeout', 'read_timeout'), ('ConnectTimeout', 'connect_timeout'),
+                                ('TimeoutError', 'timeout'), ('ConnectError', 'connect_error')):
+                if kind in classes:
+                    return label
+        break
+    return 'unclassified'
 
 
 def validated_token(source):
@@ -141,7 +167,8 @@ def run():
         except subprocess.TimeoutExpired:
             print(f'{label}: canary process exceeded its time budget', file=sys.stderr, flush=True)
             report['services'][label] = {'ok': False, 'elapsed_seconds': round(time.monotonic() - start, 2),
-                                         'phases_seconds': {}, 'process_timeout': True}
+                                         'phases_seconds': {}, 'process_timeout': True,
+                                         'failure_category': 'process_timeout'}
         else:
             if result.stdout:
                 print(result.stdout.rstrip(), flush=True)
