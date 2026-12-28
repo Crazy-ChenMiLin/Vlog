@@ -3,8 +3,10 @@ import io
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('pilot_checks', Path(__file__).with_name('run-pilot-checks.py'))
 pilot = importlib.util.module_from_spec(spec)
@@ -80,6 +82,62 @@ class ManifestPolicyTests(unittest.TestCase):
         for value in ('', 'a b', 'a\nb', 'a' * 8193):
             with self.assertRaises(ValueError):
                 pilot.validated_token(io.StringIO(value))
+
+    def run_with_tls(self, tls_result, verify):
+        state = self.root.resolve()
+        for label, file, names, called, _ in pilot.PILOTS:
+            payload = {'serverId': ('b' if label == 'PMM' else 'a') * 32,
+                       'origin': self.origin, 'allowed': sorted(names), 'tool': called}
+            (state / file).write_text(json.dumps(payload), encoding='utf-8')
+        (state / 'pilot-ca.pem').write_text('synthetic certificate', encoding='utf-8')
+        destination = state / 'pilot-report-fixture.json'
+        commands = []
+
+        def process(command, **kwargs):
+            if any(Path(part).name == 'check-pilot-tls.py' for part in command):
+                commands.append('tls')
+                if isinstance(tls_result, Exception):
+                    raise tls_result
+                return subprocess.CompletedProcess(command, tls_result)
+            if any(Path(part).name == 'check-expiry.py' for part in command):
+                commands.append('expiry')
+                return subprocess.CompletedProcess(command, 0)
+            if command[0] == 'docker':
+                commands.append('canary')
+                self.assertEqual(kwargs['input'], 'fixture-token\n')
+                self.assertNotIn('fixture-token', command)
+                return subprocess.CompletedProcess(command, 0)
+            self.fail('Unexpected subprocess')
+
+        argv = ['run-pilot-checks.py', '--origin', self.origin, '--state-dir', str(state),
+                '--reader-token-stdin', '--report', str(destination)]
+        with patch.object(sys, 'argv', argv), patch.object(pilot.subprocess, 'run', side_effect=process), \
+                patch.object(pilot, 'validated_token', return_value='fixture-token') as validate:
+            self.assertEqual(pilot.run(), 1)
+            if verify:
+                validate.assert_called_once()
+            else:
+                validate.assert_not_called()
+        report = json.loads(destination.read_text(encoding='utf-8'))
+        self.assertEqual(report['tls_verified'], verify)
+        self.assertFalse(report['tls_window_ok'])
+        self.assertFalse(report['ok'])
+        return report['services'], commands
+
+    def test_unverified_tls_and_timeout_do_not_read_token_or_start_canary(self):
+        for result in (3, subprocess.TimeoutExpired('TLS probe', 25)):
+            with self.subTest(result=result):
+                services, commands = self.run_with_tls(result, verify=False)
+                self.assertEqual(commands, ['tls', 'expiry'])
+                self.assertEqual(services, dict.fromkeys(('Zhiguang', 'PMM'),
+                                                        {'ok': False, 'skip_reason': 'tls_not_verified'}))
+                (self.root / 'pilot-report-fixture.json').unlink()
+
+    def test_verified_tls_warning_still_runs_both_canaries(self):
+        services, commands = self.run_with_tls(1, verify=True)
+        self.assertEqual(commands, ['tls', 'expiry', 'canary', 'canary'])
+        self.assertEqual(set(services), {'Zhiguang', 'PMM'})
+        self.assertTrue(all(service['ok'] for service in services.values()))
 
     def test_process_report_extracts_only_fixed_metrics_and_outcome(self):
         result = subprocess.CompletedProcess(['docker'], 1,
