@@ -206,7 +206,7 @@
         <dependency>
             <groupId>net.logstash.logback</groupId>
             <artifactId>logstash-logback-encoder</artifactId>
-            <version>7.4</version>
+            <version>9.0</version>
         </dependency>
 
         <!-- Lombok：减少样板代码（Getter/Setter/Builder 等），编译期生效 -->
