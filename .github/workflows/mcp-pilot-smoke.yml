@@ -97,3 +97,5 @@ jobs:
         run: |
           python -B otel-audit-smoke.py
           python -B otel-audit-smoke.py --minimal
+      - name: Verify the strict deployment overlay isolates new audit storage
+        run: python -B otel-network-smoke.py --minimal

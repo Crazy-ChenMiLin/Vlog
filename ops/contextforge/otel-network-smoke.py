@@ -1,4 +1,5 @@
 """Verify the optional audit receiver is isolated from ordinary service containers."""
+import argparse
 import os
 from pathlib import Path
 import secrets
@@ -13,6 +14,11 @@ PROBE = ('ghcr.io/ibm/mcp-context-forge:v1.1.4@sha256:'
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--minimal', action='store_true', help='Verify the strict Contrib deployment overlay')
+    args = parser.parse_args()
+    collector = ('otel/opentelemetry-collector-contrib:0.120.0@sha256:'
+                 '85ac41c2db88d0df9bd6145e608a3cb023f5d8443868adbfbbf66efb51087917') if args.minimal else COLLECTOR
     root = Path(__file__).resolve().parent
     name = 'cf-audit-net-' + secrets.token_hex(6)
     # Render the actual overlay, but run a synthetic client instead of the gateway and PG.
@@ -22,21 +28,33 @@ def main():
     with tempfile.TemporaryDirectory(prefix='cf-audit-network-') as temporary:
         directory = (Path(temporary) / 'data').resolve()
         directory.mkdir(mode=0o700)
-        env = dict(os.environ, CONTEXTFORGE_AUDIT_DATA=str(directory),
+        minimal_directory = (Path(temporary) / 'strict-data').resolve()
+        minimal_directory.mkdir(mode=0o700)
+        env = dict(os.environ, CONTEXTFORGE_AUDIT_DATA=str(directory), CONTEXTFORGE_AUDIT_MINIMAL_DATA=str(minimal_directory),
                    DATABASE_URL='postgresql+psycopg://fixture:fixture@invalid/contextforge',
                    JWT_SECRET_KEY='fixture-only', AUTH_ENCRYPTION_SECRET='fixture-only',
                    PLATFORM_ADMIN_EMAIL='fixture@example.invalid', PLATFORM_ADMIN_PASSWORD='fixture-only',
                    DEFAULT_USER_PASSWORD='fixture-only')
         import json
+        overlays = ('-f', str(root / 'compose.audit-minimal.yaml')) if args.minimal else ()
         rendered = docker('compose', '-f', str(root / 'compose.yaml'), '-f', str(root / 'compose.audit.yaml'),
-                          '--env-file', str(root / '.env.example'), 'config', '--format', 'json',
+                          *overlays, '--env-file', str(root / '.env.example'), 'config', '--format', 'json',
                           env=env, capture_output=True).stdout
         cfg = json.loads(rendered)
         gateway, audit = (cfg['services'][item] for item in ('gateway', 'contextforge-audit'))
         if (set(gateway['networks']) != {'default', 'audit_only'} or set(audit['networks']) != {'audit_only'}
                 or cfg['networks']['audit_only'].get('internal') is not True or audit.get('ports')
-                or audit['image'] != COLLECTOR):
+                or audit['image'] != collector):
             raise RuntimeError('Audit overlay network policy did not match the isolated design')
+        config = root / ('otel-audit-minimal.yaml' if args.minimal else 'otel-audit.yaml')
+        output = minimal_directory if args.minimal else directory
+        mounts = {mount['target']: mount for mount in audit['volumes']}
+        if (set(mounts) != {'/etc/otelcol/audit.yaml', '/var/audit'}
+                or Path(mounts['/etc/otelcol/audit.yaml']['source']) != config
+                or not mounts['/etc/otelcol/audit.yaml'].get('read_only')
+                or Path(mounts['/var/audit']['source']) != output
+                or mounts['/var/audit'].get('bind', {}).get('create_host_path') is not False):
+            raise RuntimeError('Audit overlay does not isolate expected configuration and storage')
         ordinary, isolated = name + '-app', name + '-sink'
         try:
             docker('network', 'create', ordinary, stdout=subprocess.DEVNULL)
@@ -44,9 +62,9 @@ def main():
             docker('run', '-d', '--pull', 'never', '--name', name, '--network', isolated,
                    '--network-alias', 'contextforge-audit', '--read-only', '--cap-drop', 'ALL',
                    '--security-opt', 'no-new-privileges:true', '--user', '0:0',
-                   '--mount', f'type=bind,source={root / "otel-audit.yaml"},target=/etc/otelcol/audit.yaml,readonly',
-                   '--mount', f'type=bind,source={directory},target=/var/audit',
-                   COLLECTOR, '--config=/etc/otelcol/audit.yaml', stdout=subprocess.DEVNULL)
+                   '--mount', f'type=bind,source={config},target=/etc/otelcol/audit.yaml,readonly',
+                   '--mount', f'type=bind,source={output},target=/var/audit',
+                   collector, '--config=/etc/otelcol/audit.yaml', stdout=subprocess.DEVNULL)
             address = docker('inspect', '--format', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', name,
                              capture_output=True).stdout.strip()
             code = '''import socket,sys,time
