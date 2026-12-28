@@ -1,4 +1,5 @@
 """Exercise the audit checker with synthetic positive and negative cases."""
+import errno
 import importlib.util
 import io
 import json
@@ -6,6 +7,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('check_audit', Path(__file__).with_name('check-audit.py'))
 audit = importlib.util.module_from_spec(spec)
@@ -42,6 +44,17 @@ class CheckAuditTests(unittest.TestCase):
         self.write([wrong, right_failed])
         counts, _ = audit.read_counts(self.root, require_success=True, routes={'approved': server})
         self.assertEqual(counts, {'approved': 1})
+
+    @unittest.skipUnless(hasattr(os, 'getxattr'), 'Linux xattr API')
+    def test_extended_acl_check_distinguishes_absent_from_unavailable(self):
+        with patch.object(os, 'getxattr', side_effect=OSError(errno.ENODATA, 'fixture absent')):
+            audit.reject_extended_acl(self.root, ('system.posix_acl_access', 'system.posix_acl_default'))
+        with patch.object(os, 'getxattr', return_value=b'fixture ACL'):
+            with self.assertRaises(ValueError):
+                audit.reject_extended_acl(self.root, ('system.posix_acl_default',))
+        with patch.object(os, 'getxattr', side_effect=OSError(errno.ENOTSUP, 'fixture unavailable')):
+            with self.assertRaises(OSError):
+                audit.reject_extended_acl(self.root, ('system.posix_acl_access',))
 
     @unittest.skipUnless(os.name == 'posix', 'POSIX permission bits')
     def test_owner_only_rejects_broad_modes_and_hard_links(self):

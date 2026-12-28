@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 from datetime import datetime, timezone
+import errno
 import json
 import os
 from pathlib import Path
@@ -40,7 +41,21 @@ def strict_fields(resource, scope, span):
             and not ((span.get('status') or {}).get('message') or span.get('traceState') or span.get('links')))
 
 
-def audit_files(directory, owner_only=False):
+def reject_extended_acl(path, names):
+    for name in names:
+        try:
+            value = os.getxattr(path, name, follow_symlinks=False)
+        except OSError as exc:
+            if exc.errno == errno.ENODATA:
+                continue
+            raise
+        if value:
+            raise ValueError('Unexpected extended POSIX ACL')
+
+
+def audit_files(directory, owner_only=False, reject_acl=False):
+    if reject_acl and not (owner_only and sys.platform.startswith('linux') and hasattr(os, 'getxattr')):
+        raise ValueError('ACL verification requires --owner-only on Linux')
     if owner_only and os.name != 'posix':
         raise ValueError('Owner-only file mode check requires POSIX')
     if directory.is_symlink() or not directory.is_dir():
@@ -48,6 +63,8 @@ def audit_files(directory, owner_only=False):
     directory_stat = directory.stat()
     if owner_only and stat.S_IMODE(directory_stat.st_mode) != 0o700:
         raise ValueError('Expected mode 0700 on the audit directory')
+    if reject_acl:
+        reject_extended_acl(directory, ('system.posix_acl_access', 'system.posix_acl_default'))
     paths = sorted(p for p in directory.iterdir() if FILENAME.fullmatch(p.name))
     if not paths or len(paths) > MAX_FILES:
         raise ValueError('unexpected audit file count')
@@ -57,6 +74,8 @@ def audit_files(directory, owner_only=False):
             raise ValueError('audit entry is not a bounded regular file')
         if owner_only and (stat.S_IMODE(st.st_mode) != 0o600 or st.st_uid != directory_stat.st_uid or st.st_nlink != 1):
             raise ValueError('Audit file mode, owner or link count is unexpected')
+        if reject_acl:
+            reject_extended_acl(path, ('system.posix_acl_access',))
     return paths
 
 
@@ -67,10 +86,10 @@ def route_expectation(value):
     return tool, server
 
 
-def read_counts(directory, since=None, actor_expected=None, require_success=False, strict=False, *, stdin=None, routes=None, owner_only=False):
-    if stdin is not None and owner_only:
+def read_counts(directory, since=None, actor_expected=None, require_success=False, strict=False, *, stdin=None, routes=None, owner_only=False, reject_acl=False):
+    if stdin is not None and (owner_only or reject_acl):
         raise ValueError('File permissions cannot be checked on stdin')
-    sources = [stdin] if stdin is not None else audit_files(directory, owner_only)
+    sources = [stdin] if stdin is not None else audit_files(directory, owner_only, reject_acl)
     counts = Counter()
     attributed = 0
     cutoff = after_ns(since) if since else None
@@ -137,7 +156,11 @@ def main():
                         help='Check the optional Collector Contrib metadata allowlist; not for legacy core logs')
     parser.add_argument('--owner-only', action='store_true',
                         help='POSIX only: require a 0700 directory and 0600 single-link files with the same owner')
+    parser.add_argument('--reject-extended-acl', action='store_true',
+                        help='Linux only, with --owner-only: reject access ACLs and directory default ACLs')
     args = parser.parse_args()
+    if args.reject_extended_acl and not args.owner_only:
+        parser.error('--reject-extended-acl requires --owner-only')
     if args.audit_stdin and args.owner_only:
         parser.error('--owner-only needs a POSIX directory, not stdin')
     if args.audit_stdin and args.actor_stdin:
@@ -155,7 +178,7 @@ def main():
             raise ValueError('Invalid actor filter or no expected tools')
         counts, stats = read_counts(args.directory, args.since, actor, args.require_success, args.strict_fields,
                                    stdin=sys.stdin.buffer if args.audit_stdin else None, routes=routes,
-                                   owner_only=args.owner_only)
+                                   owner_only=args.owner_only, reject_acl=args.reject_extended_acl)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         raise SystemExit('Audit verification failed: malformed files, unexpected retention bounds, or insufficient access.') from None
     files, attributed, unattributed, restricted, invalid = stats
