@@ -91,6 +91,8 @@ Reader 轮换可用 `python smoke.py --policy --rotate-reader --require-revocati
 
 ## 交接与上线判定
 
+先看[私有试点验收边界](pilot-release-gates.md)：区分已经现场复验的只读能力、隔离演练结果和仍未验证的生产要求。
+
 | 验收项 | 当前证据 | 上线前要求 |
 | --- | --- | --- |
 | 只读策略与入口隔离 | 现场知光 7 / PMM 1，官方 SDK 正负向通过 | 扩入口、换版本或变更工具后重跑 |
