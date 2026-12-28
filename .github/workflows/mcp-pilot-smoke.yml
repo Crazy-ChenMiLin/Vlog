@@ -64,6 +64,21 @@ jobs:
       - name: Exercise disposable backup, restored authorization and token rotation
         run: python -B smoke.py --policy --restore --rotate-reader --require-revocation ${{ matrix.flags }}
 
+  offline-resilience:
+    name: MCP · 上游超时与成功调用归属
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ops/contextforge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test a slow fixture, healthy-call recovery and OTLP attribution
+        run: python -B smoke.py --pg19 --policy --otel --resilience --require-attribution --require-revocation
+
   offline-audit-retention:
     name: MCP · 审计字段脱敏与留存
     runs-on: ubuntu-latest
