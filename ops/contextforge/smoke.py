@@ -744,7 +744,8 @@ def main():
         for briefly_grant, undo in (('GRANT pg_read_all_data TO contextforge_app', 'REVOKE pg_read_all_data FROM contextforge_app'),
                                     ('ALTER ROLE contextforge_app REPLICATION', 'ALTER ROLE contextforge_app NOREPLICATION'),
                                     ('CREATE TABLE public.foreign_fixture (id integer)', 'DROP TABLE public.foreign_fixture'),
-                                    ('CREATE SEQUENCE public.foreign_fixture', 'DROP SEQUENCE public.foreign_fixture')):
+                                    ('CREATE SEQUENCE public.foreign_fixture', 'DROP SEQUENCE public.foreign_fixture'),
+                                    ('GRANT CREATE ON SCHEMA public TO PUBLIC', 'REVOKE CREATE ON SCHEMA public FROM PUBLIC')):
             # Isolated synthetic cluster only: elevated role capabilities and
             # wrong ownership must be rejected before the gateway starts.
             role_sql = [*compose, 'exec', '-T', 'smoke-db', 'psql', '-v', 'ON_ERROR_STOP=1',

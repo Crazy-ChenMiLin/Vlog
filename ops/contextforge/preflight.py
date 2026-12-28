@@ -23,7 +23,7 @@ def check_postgres():
             with conn.transaction():
                 conn.execute('SET TRANSACTION READ ONLY')
                 (db, is_super, create_role, create_db, bypass_rls, replication, has_membership,
-                 writable_server, schema_create, tls, public_connect, foreign_owner) = conn.execute("""
+                 writable_server, schema_create, tls, public_connect, foreign_owner, public_schema_create) = conn.execute("""
                     SELECT current_database(), rolsuper, rolcreaterole, rolcreatedb, rolbypassrls, rolreplication,
                            EXISTS (SELECT 1 FROM pg_auth_members WHERE member = pg_roles.oid),
                            NOT pg_is_in_recovery(), has_schema_privilege(current_user, current_schema(), 'CREATE'),
@@ -37,7 +37,11 @@ def check_postgres():
                                          AND c.relowner <> pg_roles.oid
                                          AND NOT EXISTS (SELECT 1 FROM pg_depend d
                                                          WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid
-                                                               AND d.refclassid = 'pg_extension'::regclass AND d.deptype = 'e'))
+                                                               AND d.refclassid = 'pg_extension'::regclass AND d.deptype = 'e')),
+                           EXISTS (SELECT 1 FROM pg_namespace n
+                                   CROSS JOIN LATERAL aclexplode(COALESCE(n.nspacl, acldefault('n', n.nspowner))) acl
+                                   WHERE n.nspname = current_schema() AND acl.grantee = 0
+                                         AND acl.privilege_type = 'CREATE')
                       FROM pg_roles WHERE rolname = current_user
                 """).fetchone()
         if db != 'contextforge' or any((is_super, create_role, create_db, bypass_rls, replication, has_membership)):
@@ -48,6 +52,9 @@ def check_postgres():
             return False
         if not (writable_server and schema_create):
             print('FAIL: PostgreSQL is in recovery or the active schema does not allow migrations')
+            return False
+        if public_schema_create:
+            print('FAIL: active schema still grants CREATE to PUBLIC')
             return False
         if foreign_owner:
             print('FAIL: active schema contains non-extension tables or sequences not owned by the gateway role')
