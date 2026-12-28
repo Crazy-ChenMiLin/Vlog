@@ -7,7 +7,7 @@ def main():
     root = Path(__file__).resolve().parent
     limits = (root / 'nginx-mcp-client.http.conf').read_bytes()
     locations = (root / 'nginx-mcp-client.locations.conf').read_bytes()
-    config = limits + b'\nserver { listen 8080;\n' + locations + b'\n}\n'
+    config = limits + b'\nserver { listen 8080; access_log /tmp/phase.log contextforge_phase;\n' + locations + b'\n}\n'
     script = r'''
 set -eu
 {
@@ -53,6 +53,12 @@ grep -q '429 Too Many Requests' /tmp/mcp-limit-* || { echo 'FAIL: no HTTP 429 fr
 sleep 1
 wget -q -O /dev/null --post-data '{}' "http://127.0.0.1:8080$allowed"
 printf '%s\n' 'PASS: oversized input returns 413, excess requests return 429, and service recovers.'
+wget -q -O /dev/null --header 'Authorization: Bearer synthetic-not-for-logging' --post-data 'synthetic-not-for-logging' "http://127.0.0.1:8080$allowed?synthetic-not-for-logging=1"
+grep -Eq '\{"ts":"[0-9.]+","status":"204","request_s":"[0-9.]+","connect_s":"[0-9.]+","header_s":"[0-9.]+","upstream_s":"[0-9.]+","upstream_status":"204"\}' /tmp/phase.log
+if grep -Eq 'synthetic-not-for-logging|127\.0\.0\.1|/servers/' /tmp/phase.log; then
+    echo 'FAIL: unexpected request detail in phase metrics'; exit 1
+fi
+printf '%s\n' 'PASS: phase log includes timings without request paths, addresses, bodies, or headers.'
 '''
     subprocess.run(['docker', 'run', '--rm', '--network', 'none', '-i', '--entrypoint', '/bin/sh',
                     'nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8',
