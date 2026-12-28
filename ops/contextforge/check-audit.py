@@ -23,7 +23,7 @@ def after_ns(value):
     return (delta.days * 86400 + delta.seconds) * 10**9 + delta.microseconds * 1000
 
 
-def read_counts(directory, since=None):
+def read_counts(directory, since=None, actor_expected=None):
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError('audit directory is not a real directory')
     paths = sorted(p for p in directory.iterdir() if FILENAME.fullmatch(p.name))
@@ -60,7 +60,8 @@ def read_counts(directory, since=None):
                             if not actor or actor == 'anonymous':
                                 missing_identity += 1
                                 continue
-                            counts[values['tool.name']] += 1
+                            if actor_expected is None or actor == actor_expected:
+                                counts[values['tool.name']] += 1
     return counts, (len(paths), sum(counts.values()), missing_identity, restricted, invalid_shape)
 
 
@@ -69,9 +70,15 @@ def main():
     parser.add_argument('directory', type=Path)
     parser.add_argument('--expect-tool', action='append', default=[], help='Require an attributable record for this tool')
     parser.add_argument('--since', help='Only count records at or after this ISO 8601 instant with timezone')
+    parser.add_argument('--actor-stdin', action='store_true',
+                        help='Require expected tools for the exact authenticated actor supplied over stdin')
     args = parser.parse_args()
     try:
-        counts, stats = read_counts(args.directory, args.since)
+        actor = sys.stdin.read(256).rstrip('\r\n') if args.actor_stdin else None
+        if args.actor_stdin and (not actor or len(actor) > 254 or any(c.isspace() for c in actor)
+                                 or actor == 'anonymous' or not args.expect_tool):
+            raise ValueError('Invalid actor filter or no expected tools')
+        counts, stats = read_counts(args.directory, args.since, actor)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         raise SystemExit('Audit verification failed: malformed files, unexpected retention bounds, or insufficient access.') from None
     files, attributed, unattributed, restricted, invalid = stats

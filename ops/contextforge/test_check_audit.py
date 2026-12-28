@@ -58,6 +58,15 @@ class CheckAuditTests(unittest.TestCase):
         self.assertEqual(counts, {'fresh': 1})
         self.assertEqual(metrics, (1, 1, 0, 0, 1))
 
+    def test_actor_filter_requires_expected_identity_without_ignoring_restricted_records(self):
+        other = self.span('other-tool', actor='other@example.invalid', events=[{'name': 'fixture-event'}])
+        self.write([self.span('approved'), other])
+        counts, metrics = audit.read_counts(self.root, actor_expected='fixture@example.invalid')
+        self.assertEqual(counts, {'approved': 1})
+        self.assertEqual(metrics, (1, 1, 0, 1, 0))
+        missing, _ = audit.read_counts(self.root, actor_expected='missing@example.invalid')
+        self.assertEqual(missing, {})
+
     def test_cutoff_must_include_offset(self):
         self.write([self.span()])
         with self.assertRaises(ValueError):
