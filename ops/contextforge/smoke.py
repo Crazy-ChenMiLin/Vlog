@@ -238,17 +238,12 @@ def main():
             if retry_code != 200 or not recovered or not recovered.get('result', {}).get('content') or recovered['result'].get('isError'):
                 raise RuntimeError('A healthy tool did not work after the slow upstream call')
             print(f'PASS: slow upstream returned an MCP error in {elapsed:.2f}s; healthy tool still responds.')
-        status, result, _ = rpc(path, 'tools/call', {'name': excluded['name'], 'arguments': {}}, reader, headers, base=ingress)
-        denied = status in (401, 403, 404) or (status == 200 and result and
-                 ('error' in result or result.get('result', {}).get('isError') is True))
-        if not denied:
-            raise RuntimeError(f'Excluded tool was not refused (HTTP {status})')
-        print('PASS: allowed tool responds; excluded read-only tool is refused.')
-        # Exercise the same SDK client operators will use, on the Compose network only.
+        # Exercise the same SDK client operators will use, including the exact
+        # tool-visibility denial. A generic RPC error or timeout is not a pass.
         script = (root / 'sdk-canary.py').read_text(encoding='utf-8')
         command = [*compose, 'run', '--rm', '--no-deps', '-T', '--entrypoint', 'python3',
                    'gateway', '-c', script, 'http://smoke-ingress:8080' + path,
-                   '--allow-local-http', '--token-stdin', '--tool', allowed['name']]
+                   '--allow-local-http', '--token-stdin', '--tool', allowed['name'], '--expect-denied', excluded['name']]
         for name in sorted(expected_names):
             command += ['--expect', name]
         try:
