@@ -31,6 +31,12 @@
 
 用[审计耗时汇总](summarize-audit-timing.py)读取现有已授权 OTLP 记录，仅输出成功 `tool.invoke` 的计数与时长分布。取近 4 小时活跃文件里的代表调用：知光 21 条，中位 4.206 秒（3.339–8.353 秒）；PMM 23 条，中位 3.290 秒（2.512–9.873 秒）。这表明工具执行阶段本身就有数秒且存在波动，但样本排除了失败调用，且与另一次客户端探测并非逐请求对应，不能直接相减。未新增采样字段或日志采集。用 `--outcomes` 对同类样本分组后，活跃文件还含知光 3 条明确错误（90.858–91.041 秒）和 PMM 2 条明确错误（90.872–108.950 秒）；两边均无未设置结果。现场只读核对为 `TOOL_TIMEOUT=40`、入口 `proxy_read_timeout 90s`。错误 span 的时长并不等于客户端等待，也不能用接近 90 秒就判定是反代导致；应核对厂商超时覆盖的阶段与 span 关闭时机。
 
+## 已核对超时覆盖范围
+
+ContextForge v1.1.4 的 [工具服务](https://github.com/IBM/mcp-context-forge/blob/v1.1.4/mcpgateway/services/tool_service.py#L7117-L7161) 先获取上游连接并进入会话上下文，再对调用 `_call_upstream_tool` 使用 `anyio.fail_after(effective_timeout)`；离开上下文也不在该块内。[上游客户端](https://github.com/IBM/mcp-context-forge/blob/v1.1.4/mcpgateway/utils/mcp_proxy_client.py#L209-L224) 会在交给调用者前完成初始化。即使同一个值也用于部分 HTTP 超时，它也不是覆盖建连、握手、请求与退出的单一总预算。OpenResty 的 `proxy_read_timeout` 也是读取间隔，不是总时长。
+
+再查现有网关结构化日志，PMM 一条失败的上游传输事件为 `TimeoutError`，事件耗时 108.942 秒；同批成功传输样本约 2.90–4.11 秒。这个事件包括会话上下文，不只是工具 RPC；它独立证实并非只有 Collector 才报告长等待，但不能拆出这次故障分别耗在初始化、请求还是退出。后续定位优先在隔离环境复现慢握手与慢退出，再决定是否需要厂商修复；不以增大客户端或反代超时掩盖尾部等待。
+
 ## 若再次发生：恢复顺序
 
 1. 知光先检查公网边缘至前端源站的动态 API 路由，不因公开 Worker 在线就重启 Spring Boot 或 PostgreSQL。复验同一真实 GET 路由与公开 Worker `tools/call` 均成功，再复验私有网关。
