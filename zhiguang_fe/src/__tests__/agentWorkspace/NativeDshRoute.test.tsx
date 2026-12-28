@@ -8,9 +8,9 @@ const auth = vi.hoisted(() => ({ user: null as { id: number; role: string } | nu
 vi.mock("@/context/AuthContext", () => ({ useAuth: () => auth }));
 vi.mock("@/features/agentWorkspace/nativeDshEntry", () => ({ exchangeNativeDsh: vi.fn() }));
 vi.mock("@/features/rag/components/GlobalRagChat", () => ({ default: () => null }));
-vi.mock("@/components/layout/AppLayout", () => ({ default: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+vi.mock("@/components/layout/AppLayout", () => ({ default: ({ children }: { children: React.ReactNode }) => <div data-testid="site-layout">{children}</div> }));
 vi.mock("@/pages/LoginPage", () => ({ default: () => <h1>登录入口</h1> }));
-vi.mock("@/pages/AgentProjectsPage", () => ({ default: () => <h1>旧工作台</h1> }));
+vi.mock("@/pages/AgentProjectsPage", () => ({ default: () => <div data-testid="site-layout"><h1>旧工作台</h1></div> }));
 
 const page = () => <MemoryRouter initialEntries={["/my-agent"]}><App /></MemoryRouter>;
 beforeEach(() => {
@@ -36,13 +36,22 @@ it("keeps the current page when opt-in is disabled", () => {
   expect(exchangeNativeDsh).not.toHaveBeenCalled();
 });
 
+it("keeps the layout and does not exchange until credentials are available", () => {
+  vi.stubEnv("VITE_NATIVE_DSH_ENTRY_ENABLED", "true");
+  auth.user = { id: 41, role: "USER" };
+  render(page());
+  expect(screen.getByTestId("site-layout")).toContainElement(screen.getByRole("status"));
+  expect(exchangeNativeDsh).not.toHaveBeenCalled();
+});
+
 it("keeps unprovisioned users on the existing workspace without an error", async () => {
   vi.stubEnv("VITE_NATIVE_DSH_ENTRY_ENABLED", "true");
   auth.user = { id: 42, role: "USER" };
   auth.tokens = { accessToken: "token-unprovisioned" };
   vi.mocked(exchangeNativeDsh).mockResolvedValueOnce(null);
   render(page());
-  expect(await screen.findByRole("heading", { name: "旧工作台" })).toBeInTheDocument();
+  const heading = await screen.findByRole("heading", { name: "旧工作台" });
+  expect(screen.getByTestId("site-layout")).toContainElement(heading);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 

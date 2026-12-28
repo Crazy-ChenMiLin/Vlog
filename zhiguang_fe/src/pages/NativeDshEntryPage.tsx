@@ -29,6 +29,8 @@ function NativeDshEntry({ accessToken }: { accessToken: string }) {
     };
   }, [accessToken, attempt]);
 
+  // AgentProjectsPage is a standalone page with its own AppLayout. Admission
+  // is checked again on re-entry or account change, not retried while on the legacy page.
   if (notProvisioned) return <AgentProjectsPage />;
   return <AppLayout variant="cardless"><main className={styles.page}>
     <h1>我的 Agent</h1>
@@ -44,5 +46,9 @@ function NativeDshEntry({ accessToken }: { accessToken: string }) {
 
 export default function NativeDshEntryPage() {
   const session = useAgentWorkspaceSession();
-  return session ? <NativeDshEntry key={session.key} accessToken={session.accessToken} /> : null;
+  if (session) return <NativeDshEntry key={session.key} accessToken={session.accessToken} />;
+  return <AppLayout variant="cardless"><main className={styles.page}>
+    <h1>我的 Agent</h1>
+    <p role="status">正在加载…</p>
+  </main></AppLayout>;
 }

@@ -18,8 +18,9 @@ export async function exchangeNativeDsh(accessToken: string, signal: AbortSignal
     redirect: "error",
     signal,
   });
-  if (response.status === 403 && response.headers.get("Content-Type")?.startsWith("application/json")) {
-    const denied: unknown = await response.json();
+  const mediaType = response.headers.get("Content-Type")?.split(";", 1)[0].trim().toLowerCase();
+  if (response.status === 403 && mediaType === "application/json") {
+    const denied: unknown = await response.json().catch(() => null);
     if (typeof denied === "object" && denied !== null && "error" in denied && denied.error === "account_not_provisioned") return null;
   }
   if (!response.ok) throw new Error("Native DSH exchange rejected");
