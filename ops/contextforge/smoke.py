@@ -430,7 +430,8 @@ def main():
             attributed |= export_attributed
         if args.otel_strict:
             audit_dir = audit_root / 'strict'
-            check = [sys.executable, str(root / 'check-audit.py'), str(audit_dir),
+            storage_checks = ['--owner-only', '--reject-extended-acl'] if sys.platform.startswith('linux') else []
+            check = [sys.executable, str(root / 'check-audit.py'), str(audit_dir), *storage_checks,
                      '--strict-fields', '--require-success', '--actor-stdin', '--since', audit_since,
                      '--expect-route', f"{allowed['name']}={server['id']}"]
             for _ in range(12):
@@ -458,7 +459,7 @@ def main():
             payload = (record or {}).get('result', {})
             if code != 200 or payload.get('isError') or not payload.get('content'):
                 raise RuntimeError('Approved tool did not work after the collector rollback')
-            legacy_check = [sys.executable, str(root / 'check-audit.py'), str(audit_root / 'legacy'),
+            legacy_check = [sys.executable, str(root / 'check-audit.py'), str(audit_root / 'legacy'), *storage_checks,
                             '--require-success', '--actor-stdin', '--since', rollback_since,
                             '--expect-route', f"{allowed['name']}={server['id']}"]
             for _ in range(15):

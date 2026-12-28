@@ -161,6 +161,8 @@ def main():
         print('PASS: multiple rotations occurred and the Collector retained only the configured backup count.')
         if args.minimal:
             checker = [sys.executable, str(source.with_name('check-audit.py')), str(data_dir), '--strict-fields']
+            if sys.platform.startswith('linux'):
+                checker.extend(['--owner-only', '--reject-extended-acl'])
             subprocess.run(checker, check=True, timeout=15)
             # Shift the real exporter output into a separate synthetic copy and
             # add an innocuous-looking key that a sensitive-name regex misses.
