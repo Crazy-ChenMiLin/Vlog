@@ -69,7 +69,7 @@ secret-provider | sh ./canary.example.sh approved_tool_name another_approved_too
 
 直接运行 SDK canary 时可重复传 `--expect-denied <已知未开放的只读诊断工具>`：该工具必须即使误开放也不会写数据，且响应必须为明确的 MCP 错误；已批准工具禁止作为此参数。现场负向样本为知光的建议查询与 PMM 的身份查询，不使用写接口或通用 SQL。不要从管理员凭据或业务鉴权令牌借用测试身份。成功只代表该地址、该用户与所选工具通过，不能代替跨团队和撤权验收、真实 DNS/TLS 审核或生产审计验收。
 
-已建立试点的受信工作站可用 [一键验收](run-pilot-checks.py)：`python run-pilot-checks.py --origin <已授权的私有 HTTPS origin>`（或通过 `MCP_PILOT_ORIGIN` 提供）从本机受保护目录读取已有证书和 Reader 凭据，检查到期窗口，并通过固定镜像按两套不可由清单扩权的白名单跑知光与 PMM 的正、负用例。任何超期、策略偏差或调用失败返回非零。若握手和清单通过但实际调用返回 `Unknown tool`，不要视为通过，也不要通过刷新或放宽权限掩盖问题。先用只读检查比对虚拟服务关联、工具及上游的 `enabled` / `reachable`，并分别核对上游 `/health`；健康接口正常不能证明网关可执行工具。不要把本机试点文件复制到 Git、公共 runner 或其他机器。此命令不是定时任务、自动轮换或拒绝审计修复。
+已建立试点的受信工作站可用 [一键验收](run-pilot-checks.py)：`python run-pilot-checks.py --origin <已授权的私有 HTTPS origin>`（或通过 `MCP_PILOT_ORIGIN` 提供）从本机受保护目录读取已有证书和 Reader 凭据，检查到期窗口，并通过固定镜像按两套不可由清单扩权的白名单跑知光与 PMM 的正、负用例。任何超期、策略偏差或调用失败返回非零。若握手和清单通过但实际调用返回 `Unknown tool`，不要视为通过，也不要通过刷新或放宽权限掩盖问题。先用只读检查比对虚拟服务关联、工具及上游的 `enabled` / `reachable`，并分别核对上游 `/health`；健康接口正常不能证明网关可执行工具。[现场分层诊断](upstream-incident-notes.md)记录了知光公网动态路由与 PMM 网关容器至上游的不同故障边界。不要把本机试点文件复制到 Git、公共 runner 或其他机器。此命令不是定时任务、自动轮换或拒绝审计修复。
 
 ## 凭据寿命检查
 
