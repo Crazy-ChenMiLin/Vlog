@@ -2,6 +2,7 @@
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -41,6 +42,20 @@ class CheckAuditTests(unittest.TestCase):
         self.write([wrong, right_failed])
         counts, _ = audit.read_counts(self.root, require_success=True, routes={'approved': server})
         self.assertEqual(counts, {'approved': 1})
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX permission bits')
+    def test_owner_only_rejects_broad_modes_and_hard_links(self):
+        file = self.write([self.span()])
+        self.root.chmod(0o700)
+        file.chmod(0o600)
+        self.assertEqual(audit.read_counts(self.root, owner_only=True)[0], {'approved': 1})
+        file.chmod(0o640)
+        with self.assertRaises(ValueError):
+            audit.read_counts(self.root, owner_only=True)
+        file.chmod(0o600)
+        os.link(file, self.root / 'alias')
+        with self.assertRaises(ValueError):
+            audit.read_counts(self.root, owner_only=True)
 
     def test_stdin_is_equivalent_to_one_bounded_file(self):
         file = self.write([self.span(status={'code': 1})])

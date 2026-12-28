@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import re
 import stat
@@ -39,9 +40,14 @@ def strict_fields(resource, scope, span):
             and not ((span.get('status') or {}).get('message') or span.get('traceState') or span.get('links')))
 
 
-def audit_files(directory):
+def audit_files(directory, owner_only=False):
+    if owner_only and os.name != 'posix':
+        raise ValueError('Owner-only file mode check requires POSIX')
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError('audit directory is not a real directory')
+    directory_stat = directory.stat()
+    if owner_only and stat.S_IMODE(directory_stat.st_mode) != 0o700:
+        raise ValueError('Expected mode 0700 on the audit directory')
     paths = sorted(p for p in directory.iterdir() if FILENAME.fullmatch(p.name))
     if not paths or len(paths) > MAX_FILES:
         raise ValueError('unexpected audit file count')
@@ -49,6 +55,8 @@ def audit_files(directory):
         st = path.lstat()
         if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_SIZE:
             raise ValueError('audit entry is not a bounded regular file')
+        if owner_only and (stat.S_IMODE(st.st_mode) != 0o600 or st.st_uid != directory_stat.st_uid or st.st_nlink != 1):
+            raise ValueError('Audit file mode, owner or link count is unexpected')
     return paths
 
 
@@ -59,8 +67,10 @@ def route_expectation(value):
     return tool, server
 
 
-def read_counts(directory, since=None, actor_expected=None, require_success=False, strict=False, *, stdin=None, routes=None):
-    sources = [stdin] if stdin is not None else audit_files(directory)
+def read_counts(directory, since=None, actor_expected=None, require_success=False, strict=False, *, stdin=None, routes=None, owner_only=False):
+    if stdin is not None and owner_only:
+        raise ValueError('File permissions cannot be checked on stdin')
+    sources = [stdin] if stdin is not None else audit_files(directory, owner_only)
     counts = Counter()
     attributed = 0
     cutoff = after_ns(since) if since else None
@@ -125,7 +135,11 @@ def main():
                         help='Require an explicit OTLP OK span for each expected tool, not an error or unset status')
     parser.add_argument('--strict-fields', action='store_true',
                         help='Check the optional Collector Contrib metadata allowlist; not for legacy core logs')
+    parser.add_argument('--owner-only', action='store_true',
+                        help='POSIX only: require a 0700 directory and 0600 single-link files with the same owner')
     args = parser.parse_args()
+    if args.audit_stdin and args.owner_only:
+        parser.error('--owner-only needs a POSIX directory, not stdin')
     if args.audit_stdin and args.actor_stdin:
         parser.error('Audit input and actor input cannot both use stdin')
     routes = dict(args.expect_route)
@@ -140,7 +154,8 @@ def main():
                                  or actor == 'anonymous' or not expected):
             raise ValueError('Invalid actor filter or no expected tools')
         counts, stats = read_counts(args.directory, args.since, actor, args.require_success, args.strict_fields,
-                                   stdin=sys.stdin.buffer if args.audit_stdin else None, routes=routes)
+                                   stdin=sys.stdin.buffer if args.audit_stdin else None, routes=routes,
+                                   owner_only=args.owner_only)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         raise SystemExit('Audit verification failed: malformed files, unexpected retention bounds, or insufficient access.') from None
     files, attributed, unattributed, restricted, invalid = stats
