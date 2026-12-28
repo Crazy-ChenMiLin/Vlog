@@ -5,6 +5,8 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -31,6 +33,17 @@ class CheckAuditTests(unittest.TestCase):
         if actor is not None:
             attributes.append({'key': 'user.email', 'value': {'stringValue': actor}})
         return {'name': 'tool.invoke', 'startTimeUnixNano': '1', 'attributes': attributes, **extra}
+
+    def test_single_matching_record_rejects_ambiguous_evidence(self):
+        expected = self.span(status={'code': 1})
+        failed = self.span(status={'code': 2})
+        cli = [sys.executable, str(Path(audit.__file__)), '--audit-stdin', '--expect-tool', 'approved',
+               '--expect-single', '--require-success']
+        for spans, code, ambiguous in (([expected, failed], 0, 0), ([expected, expected], 1, 1), ([failed], 1, 0)):
+            data = self.write(spans).read_bytes()
+            outcome = subprocess.run(cli, input=data, capture_output=True, timeout=5)
+            self.assertEqual(outcome.returncode, code)
+            self.assertIn(f'ambiguous_expected_tools={ambiguous}'.encode(), outcome.stdout)
 
     def test_actor_input_accepts_one_bounded_line_only(self):
         self.assertEqual(audit.read_expected_actor(io.BytesIO(b'fixture@example.invalid\r\n')), 'fixture@example.invalid')

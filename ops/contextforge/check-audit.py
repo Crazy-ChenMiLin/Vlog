@@ -186,6 +186,8 @@ def main():
     parser.add_argument('--expect-tool', action='append', default=[], help='Require an attributable record for this tool')
     parser.add_argument('--expect-route', type=route_expectation, action='append', default=[],
                         help='Require a matching tool and virtual-server ID on the same span (TOOL=ID)')
+    parser.add_argument('--expect-single', action='store_true',
+                        help='Require exactly one matching record for each expected tool or route')
     parser.add_argument('--since', help='Only count records at or after this ISO 8601 instant with timezone')
     parser.add_argument('--until', help='Exclude records at or after this ISO 8601 instant with timezone')
     actor_input = parser.add_mutually_exclusive_group()
@@ -212,8 +214,8 @@ def main():
     if len(routes) != len(args.expect_route):
         parser.error('Each route expectation must have a unique tool name')
     expected = set(args.expect_tool) | routes.keys()
-    if (args.require_success or args.actor_stdin or args.actor_file) and not expected:
-        parser.error('Actor and success filters need --expect-tool or --expect-route')
+    if (args.require_success or args.expect_single or args.actor_stdin or args.actor_file) and not expected:
+        parser.error('Actor, success and single-match checks need --expect-tool or --expect-route')
     expired = [0]
     retention_since = (after_ns((datetime.now(timezone.utc) - timedelta(days=args.max_record_age_days)).isoformat())
                        if args.max_record_age_days is not None else None)
@@ -234,10 +236,12 @@ def main():
         raise SystemExit('Audit verification failed: malformed files, unexpected retention bounds, or insufficient access.') from None
     files, attributed, unattributed, restricted, invalid = stats
     missing = sum(1 for tool in expected if not counts[tool])
+    ambiguous = sum(1 for tool in expected if counts[tool] > 1) if args.expect_single else 0
     print(f'files={files} attributed={attributed} missing_identity={unattributed} '
           f'restricted_spans={restricted} invalid_spans={invalid} missing_expected_tools={missing}'
-          + (f' expired_spans={expired[0]}' if retention_since is not None else ''))
-    raise SystemExit(0 if attributed and not (unattributed or restricted or invalid or missing or expired[0]) else 1)
+          + (f' expired_spans={expired[0]}' if retention_since is not None else '')
+          + (f' ambiguous_expected_tools={ambiguous}' if args.expect_single else ''))
+    raise SystemExit(0 if attributed and not (unattributed or restricted or invalid or missing or expired[0] or ambiguous) else 1)
 
 
 if __name__ == '__main__':
