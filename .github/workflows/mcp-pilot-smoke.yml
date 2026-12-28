@@ -98,6 +98,8 @@ jobs:
           python -B otel-audit-smoke.py
           python -B otel-audit-smoke.py --minimal
       - name: Verify the strict deployment overlay isolates new audit storage
-        run: python -B otel-network-smoke.py --minimal
+        run: |
+          docker pull ghcr.io/ibm/mcp-context-forge:v1.1.4@sha256:de1528cf35a072bb32366a696b9ce125f8f7770aa4edf32613bd3317fd41494f
+          python -B otel-network-smoke.py --minimal
       - name: Verify strict storage with real gateway traces from disposable tools
         run: python -B smoke.py --pg19 --policy --otel-strict --require-attribution --require-revocation

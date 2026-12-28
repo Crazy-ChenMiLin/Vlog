@@ -1,5 +1,6 @@
 """Run an isolated ContextForge startup and authentication smoke test."""
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -254,6 +255,7 @@ def main():
                 print(f'NOTE: global MCP catalog did not return a tool list (HTTP {root_status}).')
         else:
             print(f'NOTE: no reader handshake on global MCP endpoint (HTTP {root_status}).')
+        audit_since = datetime.now(timezone.utc).isoformat()
         status, result, _ = rpc(path, 'tools/call', {'name': allowed['name'], 'arguments': {}}, reader, headers, base=ingress)
         if status != 200 or not result or not result.get('result', {}).get('content') or result['result'].get('isError'):
             raise RuntimeError(f'Allowed tool failed (HTTP {status})')
@@ -429,7 +431,8 @@ def main():
         if args.otel_strict:
             audit_dir = audit_root / 'strict'
             check = [sys.executable, str(root / 'check-audit.py'), str(audit_dir),
-                     '--strict-fields', '--require-success', '--expect-tool', allowed['name'], '--actor-stdin']
+                     '--strict-fields', '--require-success', '--actor-stdin', '--since', audit_since,
+                     '--expect-route', f"{allowed['name']}={server['id']}"]
             for _ in range(12):
                 outcome = subprocess.run(check, input=email + '\n', cwd=root, text=True, capture_output=True, timeout=10)
                 if outcome.returncode == 0:
@@ -449,13 +452,15 @@ def main():
             subprocess.run([*legacy_compose, 'up', '-d', '--no-deps', '--force-recreate', 'contextforge-audit'],
                            cwd=root, env=env, check=True, timeout=120)
             before = {file.name: file.read_bytes() for file in audit_dir.iterdir()}
+            rollback_since = datetime.now(timezone.utc).isoformat()
             code, record, _ = rpc(path, 'tools/call', {'name': allowed['name'], 'arguments': {}},
                                   admin, {'MCP-Protocol-Version': init['protocolVersion']}, base=ingress)
             payload = (record or {}).get('result', {})
             if code != 200 or payload.get('isError') or not payload.get('content'):
                 raise RuntimeError('Approved tool did not work after the collector rollback')
             legacy_check = [sys.executable, str(root / 'check-audit.py'), str(audit_root / 'legacy'),
-                            '--require-success', '--expect-tool', allowed['name'], '--actor-stdin']
+                            '--require-success', '--actor-stdin', '--since', rollback_since,
+                            '--expect-route', f"{allowed['name']}={server['id']}"]
             for _ in range(15):
                 rollback = subprocess.run(legacy_check, input=env['PLATFORM_ADMIN_EMAIL'] + '\n', cwd=root,
                                           text=True, capture_output=True, timeout=10)

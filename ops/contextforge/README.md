@@ -60,7 +60,7 @@ curl -fsS http://127.0.0.1:4444/health
 
 试点原 Collector 使用敏感字段名称过滤。为默认丢弃未知字段， [严格白名单配置](otel-audit-minimal.yaml) 复用官方 Collector Contrib 的 `transform`，只留下已归属工具的 `user.email`、`tool.name`、`server_id` 和资源 `service.name`，保留标准 trace/span 标识、时间和状态码，但清除状态说明、trace state、scope 自定义字段和事件。需使用 `otel/opentelemetry-collector-contrib:0.120.0@sha256:85ac41c2db88d0df9bd6145e608a3cb023f5d8443868adbfbbf66efb51087917`；不能用旧版 core 镜像直接读取。**已在私有试点上线**：仅重建 Collector，核对网关与入口容器未变、接收网络和端口限制未变；现场两套 SDK 验收通过，独立新目录收到两条可归属的成功记录，字段符合白名单。历史日志保留原目录，不混入新格式。 可通过 [严格审计覆盖](compose.audit-minimal.yaml) 叠在基础配置和普通审计覆盖之后；`CONTEXTFORGE_AUDIT_MINIMAL_DATA` 必须指向与历史数据不同的、已存在且仅所有者可访问的目录。`python otel-network-smoke.py --minimal` 检查最终合并镜像、实际挂载和内部网络，不给 Collector 新增发布端口。
 
-`python otel-audit-smoke.py --minimal` 已验证未知 span/resource/scope 字段和合成状态说明均未落盘，仍能关联调用者与工具，轮转限制仍生效。切换后可在抽检中加 `--strict-fields`，要求实际落盘符合可选方案的 span/resource/scope 字段约束，并阻止未知字段、自由文本状态或链接混入验收。该检查不适用于现网旧版 core 日志。`python smoke.py --pg19 --policy --otel-strict --require-attribution --require-revocation` 在临时网关走完整 SDK，只接受实际生成的、已归属且符合严格白名单的成功记录，并保证旧目录未被写入。随后仅回滚 Collector 到普通覆盖，不重建网关；要求新调用重新写入旧目录并可归属，严格目录内容保持不变。此次演练不保证切换期间没有丢失遥测。白名单限制字段，不证明保留字段的值不含个人信息，也不解决拒绝归属或不可篡改留存；仅允许可信 gateway 连接 Collector。
+`python otel-audit-smoke.py --minimal` 已验证未知 span/resource/scope 字段和合成状态说明均未落盘，仍能关联调用者与工具，轮转限制仍生效。切换后可在抽检中加 `--strict-fields`，要求实际落盘符合可选方案的 span/resource/scope 字段约束，并阻止未知字段、自由文本状态或链接混入验收。该检查不适用于现网旧版 core 日志。`python smoke.py --pg19 --policy --otel-strict --require-attribution --require-revocation` 在临时网关走完整 SDK，只接受本轮实际生成、调用者与虚拟服务均匹配且符合严格白名单的成功记录，并保证旧目录未被写入。随后仅回滚 Collector 到普通覆盖，不重建网关；要求新调用重新写入旧目录并可归属，严格目录内容保持不变。此次演练不保证切换期间没有丢失遥测。白名单限制字段，不证明保留字段的值不含个人信息，也不解决拒绝归属或不可篡改留存；仅允许可信 gateway 连接 Collector。
 
 ## 审计记录抽检
 
