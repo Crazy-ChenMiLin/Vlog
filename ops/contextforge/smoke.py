@@ -313,6 +313,12 @@ def main():
                    '--allow-local-http', '--token-stdin', '--tool', allowed['name'], '--expect-denied', excluded['name']]
         for name in sorted(expected_names):
             command += ['--expect', name]
+        audit_trace_file = None
+        if args.otel_strict:
+            trace_id = secrets.token_hex(16)
+            audit_trace_file = audit_root / 'approved-trace.txt'
+            audit_trace_file.write_text(trace_id + '\n', encoding='ascii')
+            command += ['--trace-id', trace_id]
         try:
             subprocess.run(command, cwd=root, env=env, input=reader + '\n', text=True, check=True, timeout=60)
         except subprocess.SubprocessError:
@@ -321,6 +327,9 @@ def main():
             # Exercise the actual SDK wrapper, not just a fake session. Keep the
             # strict successful control above; inject only one read-only test call.
             budget_command = [*command, '--approved-call-budget', '1']
+            if '--trace-id' in budget_command:
+                index = budget_command.index('--trace-id')
+                del budget_command[index:index + 2]
             budget_command[budget_command.index('--tool') + 1] = tools['lifecycle_probe']['name']
             marker = '/tmp/stack-lifecycle'
             docker('exec', '-T', 'smoke-lifecycle', 'touch', marker)
@@ -433,7 +442,8 @@ def main():
             audit_dir = audit_root / 'strict'
             storage_checks = ['--owner-only', '--reject-extended-acl'] if sys.platform.startswith('linux') else []
             check = [sys.executable, str(root / 'check-audit.py'), str(audit_dir), *storage_checks,
-                     '--strict-fields', '--require-success', '--actor-stdin', '--since', audit_since, '--until', audit_until,
+                     '--strict-fields', '--require-success', '--expect-single', '--actor-stdin',
+                     '--since', audit_since, '--until', audit_until, '--trace-file', str(audit_trace_file),
                      '--expect-route', f"{allowed['name']}={server['id']}"]
             for _ in range(12):
                 outcome = subprocess.run(check, input=email + '\n', cwd=root, text=True, capture_output=True, timeout=10)
