@@ -14,7 +14,7 @@
 
 ## 变更顺序
 
-1. 可将受信 Docker inspect 输出直接传给 `check-deployment-policy.py`，检查运行态认证、代理身份、SSRF、内存缓存、回环端口、镜像 ID 和健康是否漂移（现场 Linux/amd64 基线，不只比较可变镜像标签）；脚本只输出失败项名称，勿留存含凭据的原始 inspect。现场已通过。`--audit-network` 额外接收 gateway、collector、ingress、network 四份 inspect 对象，检查内部网络的精确成员、无发布端口、只读配置挂载和 Collector 运行限制；现场也已通过。再运行私有 SDK 验收和凭据、证书预警，不使用仅有 `/health` 或 `tools/list` 的结果放行。
+1. 可将受信 Docker inspect 输出直接传给 `check-deployment-policy.py`，检查运行态认证、代理身份、SSRF、内存缓存、回环端口、镜像 ID 和健康是否漂移（现场 Linux/amd64 基线，不只比较可变镜像标签）；脚本只输出失败项名称，勿留存含凭据的原始 inspect。现场已通过。`--audit-network` 额外接收 gateway、collector、ingress、network 四份 inspect 对象，检查内部网络的精确成员、无发布端口、只读配置挂载和 Collector 运行限制。再传 `--ingress-ip <预期私有 Tailscale IPv4>` 可检查私有入口唯一绑定、只读配置及日志轮转。现场均已通过，不把现场 IP 写入基线。再运行私有 SDK 验收和凭据、证书预警，不使用仅有 `/health` 或 `tools/list` 的结果放行。
 2. 若变更涉及 Collector，校验内部网与独立目录，做真实允许调用并从严格目录验证本轮新记录；只能以出现在同一条记录中的账号、工具、服务和结果作为证据。
 3. 恢复旧备份时先隔离流量，比对并重放其后单枚令牌吊销和退组，再用正负向凭据验收。未知或缺失的撤权信息不视作没有撤权。
 4. GitHub 只核验临时环境和合成数据。现场验收单独进行，不将私有地址、账号凭据或原始审计日志交给公共 runner。

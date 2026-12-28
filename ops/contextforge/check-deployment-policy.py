@@ -1,5 +1,6 @@
 """Check ContextForge private pilot deployment controls from a trusted Docker inspect JSON stream."""
 import argparse
+import ipaddress
 import json
 import sys
 
@@ -42,7 +43,7 @@ def verify(data):
     return drift
 
 
-def verify_audit_network(data):
+def verify_audit_network(data, ingress_ip=None):
     if not isinstance(data, dict) or set(data) != {'gateway', 'collector', 'ingress', 'network'}:
         raise ValueError('Expected four trusted inspect objects')
     gateway, collector, ingress, network = (data[key] for key in ('gateway', 'collector', 'ingress', 'network'))
@@ -65,6 +66,18 @@ def verify_audit_network(data):
         drift.append('collector_image')
     if ingress.get('Image') != IMAGES['ingress']:
         drift.append('ingress_image')
+    if ingress_ip is not None:
+        # The pilot uses a single IPv4 Tailscale address, never a wildcard bind.
+        if ipaddress.ip_address(ingress_ip) not in ipaddress.ip_network('100.64.0.0/10'):
+            raise ValueError('Expected the trusted pilot Tailscale IPv4 address')
+        ingress_host = ingress['HostConfig']
+        if ingress_host.get('PortBindings') != {'9444/tcp': [{'HostIp': ingress_ip, 'HostPort': '9444'}]}:
+            drift.append('ingress_private_port')
+        logs = ingress_host.get('LogConfig', {})
+        if logs.get('Type') != 'json-file' or logs.get('Config', {}).get('max-size') != '5m' or logs.get('Config', {}).get('max-file') != '3':
+            drift.append('ingress_log_rotation')
+        if [(mount['Destination'], mount['RW']) for mount in ingress['Mounts']] != [('/pilot', False)]:
+            drift.append('ingress_mounts')
     host = collector['HostConfig']
     if (host.get('PortBindings') or host.get('Privileged') is not False or host.get('ReadonlyRootfs') is not True
             or host.get('CapDrop') != ['ALL'] or 'no-new-privileges:true' not in (host.get('SecurityOpt') or [])):
@@ -78,12 +91,16 @@ def verify_audit_network(data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--audit-network', action='store_true', help='Verify an object containing gateway, collector, ingress and network inspect objects')
+    parser.add_argument('--ingress-ip', help='With --audit-network, require the exact trusted Tailscale IPv4 binding and ingress storage limits')
     args = parser.parse_args()
+    if args.ingress_ip is not None and not args.audit_network:
+        parser.error('--ingress-ip requires --audit-network')
     try:
         data = sys.stdin.buffer.read(MAX_BYTES + 1)
         if len(data) > MAX_BYTES:
             raise ValueError('Inspect stream too large')
-        drift = (verify_audit_network if args.audit_network else verify)(json.loads(data))
+        payload = json.loads(data)
+        drift = verify_audit_network(payload, args.ingress_ip) if args.audit_network else verify(payload)
     except (OSError, ValueError, AttributeError, TypeError, KeyError):
         print('Could not verify private pilot deployment metadata.', file=sys.stderr)
         return 1
@@ -93,6 +110,8 @@ def main():
     print('Pilot deployment policy passed: authentication, isolation flags, loopback binding and health.')
     if args.audit_network:
         print('Audit isolation passed: internal network membership, collector limits and read-only config mount.')
+    if args.ingress_ip is not None:
+        print('Ingress isolation passed: exact private socket, bounded logging and read-only config.')
     return 0
 
 

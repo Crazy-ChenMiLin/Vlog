@@ -28,7 +28,7 @@ class DeploymentPolicyTests(unittest.TestCase):
         data[0]['Config']['Env'].remove('CACHE_TYPE=memory')
         self.assertEqual(set(policy.verify(data)), {'TRUST_PROXY_AUTH', 'CACHE_TYPE'})
 
-    def test_audit_network_fails_on_extra_member_or_weakened_collector(self):
+    def audit_fixture(self):
         project = 'zhiguang-contextforge'
         ordinary, internal = project + '_default', project + '_audit_only'
         gateway = self.fixture()[0]
@@ -41,12 +41,29 @@ class DeploymentPolicyTests(unittest.TestCase):
         ingress = {'Image': policy.IMAGES['ingress'], 'Config': {'Labels': {'com.docker.compose.project': project + '-ingress', 'com.docker.compose.service': 'proxy'}},
                    'State': {'Running': True}, 'NetworkSettings': {'Networks': {ordinary: {}}}}
         network = {'Name': internal, 'Internal': True, 'Containers': {gateway['Id']: {}, collector['Id']: {}}}
-        fixture = dict(gateway=gateway, collector=collector, ingress=ingress, network=network)
+        return dict(gateway=gateway, collector=collector, ingress=ingress, network=network)
+
+    def test_audit_network_fails_on_extra_member_or_weakened_collector(self):
+        fixture = self.audit_fixture()
         self.assertEqual(policy.verify_audit_network(fixture), [])
-        network['Containers']['unrelated-fixture'] = {}
-        collector['HostConfig']['ReadonlyRootfs'] = False
-        collector['Mounts'][1]['RW'] = True
+        fixture['network']['Containers']['unrelated-fixture'] = {}
+        fixture['collector']['HostConfig']['ReadonlyRootfs'] = False
+        fixture['collector']['Mounts'][1]['RW'] = True
         self.assertEqual(policy.verify_audit_network(fixture), ['audit_network_membership', 'collector_runtime_limits', 'collector_mounts'])
+
+    def test_ingress_rejects_wrong_binding_log_limits_and_writable_mount(self):
+        data = self.audit_fixture()
+        expected = '100.64.1.2'
+        host = {'PortBindings': {'9444/tcp': [{'HostIp': expected, 'HostPort': '9444'}]},
+                'LogConfig': {'Type': 'json-file', 'Config': {'max-size': '5m', 'max-file': '3'}}}
+        data['ingress'].update(HostConfig=host, Mounts=[{'Destination': '/pilot', 'RW': False}])
+        self.assertEqual(policy.verify_audit_network(data, expected), [])
+        host['PortBindings']['9444/tcp'][0]['HostIp'] = '0.0.0.0'
+        host['LogConfig']['Config'].pop('max-file')
+        data['ingress']['Mounts'][0]['RW'] = True
+        self.assertEqual(policy.verify_audit_network(data, expected), ['ingress_private_port', 'ingress_log_rotation', 'ingress_mounts'])
+        with self.assertRaises(ValueError):
+            policy.verify_audit_network(data, '0.0.0.0')
 
     def test_detects_public_port_and_unhealthy_gateway(self):
         data = self.fixture()
