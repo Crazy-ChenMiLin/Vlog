@@ -382,13 +382,24 @@ def main():
         expected = snapshot('contextforge')
         if not expected or any(int(count) < 1 for count in expected.split('|')):
             raise RuntimeError('Backup fixture is missing identity, server, tool, or audit data')
-        def restore(database, archive):
+        def restore(database, archive, expect_failure=False):
             sql('postgres', f'CREATE DATABASE {database} OWNER contextforge_app')
-            subprocess.run([*db, 'pg_restore', '--exit-on-error', '--single-transaction', '--role=contextforge_app',
-                            '--no-owner', '--no-privileges', '-U', 'contextforge', '-d', database],
-                           cwd=root, env=env, input=archive, check=True, timeout=50)
+            result = subprocess.run([*db, 'pg_restore', '--exit-on-error', '--single-transaction', '--role=contextforge_app',
+                                     '--no-owner', '--no-privileges', '-U', 'contextforge', '-d', database],
+                                    cwd=root, env=env, input=archive, capture_output=True, timeout=50)
+            if not expect_failure and result.returncode != 0:
+                raise RuntimeError(f'pg_restore failed (exit {result.returncode})')
+            return result.returncode
 
-        restore('contextforge_restore', dump_database())
+        archive = dump_database()
+        if restore('contextforge_damaged', archive[:len(archive) // 2], expect_failure=True) == 0:
+            raise RuntimeError('pg_restore accepted a truncated archive')
+        if sql('contextforge_damaged', "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'") != '0':
+            raise RuntimeError('Failed restore left partially restored application tables')
+        print('PASS: truncated archive failed closed and left no application tables; damaged database was not started.')
+        started = time.monotonic()
+        restore('contextforge_restore', archive)
+        print(f'Fixture pg_restore completed in {time.monotonic() - started:.2f}s (not a production RTO).')
         actual = snapshot('contextforge_restore')
         if actual != expected:
             raise RuntimeError('Restored identity, virtual service, tool, or audit counts do not match fixture')

@@ -91,12 +91,18 @@ def main():
                     raise RuntimeError('Collector rejected synthetic spans')
         for _ in range(15):
             try:
-                publish([span(1), span(2, tool=False), span(3, actor=False)])
+                # Check readiness without submitting spans that might be duplicated on retry.
+                with urllib.request.urlopen(f'http://{binding}/v1/traces', timeout=2):
+                    raise RuntimeError('OTLP trace endpoint unexpectedly accepted GET')
+            except urllib.error.HTTPError as exc:
+                if exc.code != 405:
+                    raise
                 break
-            except (urllib.error.URLError, http.client.RemoteDisconnected):
+            except (urllib.error.URLError, http.client.RemoteDisconnected, ConnectionResetError, TimeoutError):
                 time.sleep(0.5)
         else:
             raise RuntimeError('OTLP fixture did not become ready')
+        publish([span(1), span(2, tool=False), span(3, actor=False)])
         retained = data_dir / 'tool-invocations.jsonl'
         for _ in range(20):
             if retained.is_file() and retained.stat().st_size:
