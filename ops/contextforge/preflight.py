@@ -128,9 +128,13 @@ def main():
     parser.add_argument('--require-postgres-tls', action='store_true', help='Fail unless the actual database session negotiated native TLS')
     parser.add_argument('--require-postgres-verify-full', action='store_true',
                         help='Require sslmode=verify-full in the URL and a verified native TLS session')
+    parser.add_argument('--postgres-tls-overlay', action='store_true',
+                        help='Mount the configured PostgreSQL CA using the deployment overlay; implies verify-full')
     args = parser.parse_args()
-    if probe(require_postgres_tls=args.require_postgres_tls,
-             require_postgres_verify_full=args.require_postgres_verify_full) != 0:
+    compose = (['docker', 'compose', '-f', 'compose.yaml', '-f', 'compose.postgres-tls.yaml']
+               if args.postgres_tls_overlay else None)
+    if probe(compose, require_postgres_tls=args.require_postgres_tls,
+             require_postgres_verify_full=args.require_postgres_verify_full or args.postgres_tls_overlay) != 0:
         raise SystemExit('ContextForge preflight failed. Review the redacted checks above.')
 
 

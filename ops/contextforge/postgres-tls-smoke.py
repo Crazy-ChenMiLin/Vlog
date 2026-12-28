@@ -1,5 +1,6 @@
 """Verify the preflight's PostgreSQL TLS identity gate against a disposable cluster."""
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -99,8 +100,22 @@ def main():
             print('PASS: native TLS/SCRAM accepts the correct identity and rejects wrong CA, hostname, password and plaintext.')
             # Run the unmodified gateway startup/migrations using the same verified
             # connection path. No host port, production secrets or network egress.
+            trust_path = '/run/contextforge/postgres-ca.pem'
             tls_url = (f'postgresql+psycopg://contextforge_app:{password}@fixture-db/contextforge'
-                       '?sslmode=verify-full&sslrootcert=/fixture/trusted.pem')
+                       f'?sslmode=verify-full&sslrootcert={trust_path}')
+            repo = Path(__file__).resolve().parent
+            compose = ['compose', '--env-file', str(repo / '.env.example'), '-f', str(repo / 'compose.yaml'),
+                       '-f', str(repo / 'compose.postgres-tls.yaml')]
+            rendered = docker(*compose, 'config', '--format', 'json', capture_output=True, text=True,
+                              env=dict(os.environ, DATABASE_URL=tls_url, CONTEXTFORGE_POSTGRES_CA_FILE=str(root / 'trusted.pem'),
+                                       JWT_SECRET_KEY='fixture', AUTH_ENCRYPTION_SECRET='fixture',
+                                       PLATFORM_ADMIN_PASSWORD='fixture', PLATFORM_ADMIN_EMAIL='fixture@example.com',
+                                       DEFAULT_USER_PASSWORD='fixture')).stdout
+            [trust] = json.loads(rendered)['services']['gateway']['volumes']
+            if (trust['target'] != trust_path or Path(trust['source']) != root / 'trusted.pem'
+                    or not trust['read_only'] or trust['bind']['create_host_path'] is not False):
+                raise RuntimeError('TLS overlay must mount only the existing CA file read-only')
+            trust_mount = f"type=bind,source={trust['source']},target={trust['target']},readonly"
             # This file holds only a generated password for the temporary cluster.
             env_file = root / 'fixture.env'
             with os.fdopen(os.open(env_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w', encoding='ascii') as file:
@@ -110,7 +125,7 @@ def main():
                        '("JWT_SECRET_KEY","AUTH_ENCRYPTION_SECRET","DEFAULT_USER_PASSWORD")}); '
                        'os.execv("./docker-entrypoint.sh",["./docker-entrypoint.sh"])')
             docker('run', '-d', '--pull', 'never', '--name', gateway, '--network', network,
-                   '--env-file', str(env_file), '--mount', mounts['trusted.pem'], '--entrypoint', 'python3',
+                   '--env-file', str(env_file), '--mount', trust_mount, '--entrypoint', 'python3',
                    '-e', 'HOST=127.0.0.1', '-e', 'CACHE_TYPE=memory', '-e', 'GUNICORN_WORKERS=1',
                    '-e', 'MCP_REQUIRE_AUTH=true', '-e', 'AUTH_REQUIRED=true', '-e', 'EMAIL_AUTH_ENABLED=true',
                    '-e', 'MCPGATEWAY_ADMIN_API_ENABLED=true', '-e', 'MCP_CLIENT_AUTH_ENABLED=true',
