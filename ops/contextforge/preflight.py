@@ -1,0 +1,99 @@
+"""Check database/cache readiness from the gateway image without starting the gateway."""
+from pathlib import Path
+import subprocess
+
+# Executed by the gateway image's Python, with its Compose environment.
+PROBE = r'''
+import os
+import sys
+from urllib.parse import urlsplit
+
+
+def check_postgres():
+    import psycopg
+
+    url = os.environ.get('DATABASE_URL', '')
+    prefix = 'postgresql+psycopg://'
+    try:
+        if not url.startswith(prefix) or urlsplit(url).path != '/contextforge':
+            print('FAIL: expected a dedicated contextforge database using postgresql+psycopg://')
+            return False
+        with psycopg.connect('postgresql://' + url[len(prefix):], connect_timeout=5,
+                             options='-c statement_timeout=5000', autocommit=True) as conn:
+            with conn.transaction():
+                conn.execute('SET TRANSACTION READ ONLY')
+                db, is_super, create_role, create_db, bypass_rls, writable_server, schema_create, tls = conn.execute("""
+                    SELECT current_database(), rolsuper, rolcreaterole, rolcreatedb, rolbypassrls,
+                           NOT pg_is_in_recovery(), has_schema_privilege(current_user, current_schema(), 'CREATE'),
+                           COALESCE((SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()), false)
+                      FROM pg_roles WHERE rolname = current_user
+                """).fetchone()
+        if db != 'contextforge' or any((is_super, create_role, create_db, bypass_rls)):
+            print('FAIL: PostgreSQL database or role does not match the least-privilege pilot requirements')
+            return False
+        if not (writable_server and schema_create):
+            print('FAIL: PostgreSQL is in recovery or the active schema does not allow migrations')
+            return False
+        print(f'PASS: dedicated PostgreSQL database is reachable; role checks passed; TLS active={tls}')
+        return True
+    except Exception as exc:
+        # Driver messages can contain usernames, internal hostnames or connection strings.
+        print(f'FAIL: PostgreSQL readiness check failed ({type(exc).__name__})')
+        return False
+
+
+def check_cache():
+    mode = os.environ.get('CACHE_TYPE', 'memory')
+    if mode == 'memory':
+        print('SKIP: memory cache selected; no Redis connection made')
+        return True
+    if mode != 'redis':
+        print('FAIL: expected CACHE_TYPE=memory or redis')
+        return False
+    from redis import Redis
+
+    url = os.environ.get('REDIS_URL', '')
+    try:
+        dest = urlsplit(url)
+        if (dest.scheme not in ('redis', 'rediss') or not (dest.hostname and dest.username and dest.password)
+                or dest.username.lower() == 'default'):
+            print('FAIL: Redis requires a server URL and a dedicated non-default ACL user')
+            return False
+        if dest.hostname in ('localhost', '127.0.0.1', '::1'):
+            print('FAIL: Redis must be reachable outside the gateway container loopback')
+            return False
+        with Redis.from_url(url, socket_connect_timeout=5, socket_timeout=5) as client:
+            if client.ping() is not True:
+                print('FAIL: Redis PING did not succeed')
+                return False
+        print('PASS: Redis PING succeeded; command, key and channel ACL isolation still needs separate validation')
+        return True
+    except Exception as exc:
+        print(f'FAIL: Redis readiness check failed ({type(exc).__name__})')
+        return False
+
+
+pg_ok = check_postgres()
+cache_ok = check_cache()
+sys.exit(0 if pg_ok and cache_ok else 1)
+'''
+
+
+def probe(compose=None, env=None):
+    root = Path(__file__).resolve().parent
+    compose = compose or ['docker', 'compose', '-f', 'compose.yaml']
+    return subprocess.run([*compose, 'run', '--rm', '--no-deps', '--entrypoint', 'python3',
+                           'gateway', '-c', PROBE], cwd=root, env=env, timeout=90).returncode
+
+
+def main():
+    if probe() != 0:
+        raise SystemExit('ContextForge preflight failed. Review the redacted checks above.')
+
+
+if __name__ == '__main__':
+    # Avoid including a command or container environment in an error traceback.
+    try:
+        main()
+    except (subprocess.SubprocessError, OSError):
+        raise SystemExit('ContextForge preflight failed. Review the redacted checks above.') from None

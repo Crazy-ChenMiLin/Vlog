@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pem
+*.key
+*.token
+*.log
+*.jsonl
+*.tar
+*.dump
+pilot.json
+pmm-pilot.json
+pmm-viewer.json
+credential-expiry.json
+reader-password.txt

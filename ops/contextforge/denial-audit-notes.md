@@ -1,0 +1,14 @@
+# 现场拒绝事件核查（ContextForge v1.1.4）
+
+在后端已经部署的私有试点，通过已校验 TLS 的客户端入口，使用非管理员、团队范围内的 Reader 截止期凭据，对知光与 PMM 各发起一次白名单外的**只读**工具调用。两项均返回 JSON-RPC 工具错误；匿名握手返回认证拒绝。没有尝试写工具、修改授权、开启请求正文采集或调整试点网络。
+
+| 观察位置 | 白名单外调用实测 |
+| --- | --- |
+| 客户端 | HTTP 200 的 `isError: true`，不能只凭 HTTP 状态判断成功 |
+| ContextForge 应用日志 | 两条 `Unknown tool requested`，含工具、时间、请求及 trace/span 字段，记录本身未包含认证用户 |
+| 专用 PostgreSQL `permission_audit_log` | 用只读事务按 Reader 查询前后计数：这两次没有产生新的拒绝记录 |
+| 私有 OTLP 落盘 | 没有把这两个被拒工具当成已执行调用留存 |
+
+这属于**虚拟服务工具可见性判定**，不同于 `tools.execute` RBAC 拒绝。该版本的 [Streamable HTTP transport](https://github.com/IBM/mcp-context-forge/blob/v1.1.4/mcpgateway/transports/streamablehttp_transport.py) 把该类错误写为 `Unknown tool requested`，并返回工具错误；[工具服务](https://github.com/IBM/mcp-context-forge/blob/v1.1.4/mcpgateway/services/tool_service.py) 在启动 `tool.invoke` span 之前就会拒绝不属于虚拟服务的工具。不能用成功调用的 trace、日志里有 trace 字段、或 RBAC 中其他类别的拒绝来证明该条工具拒绝已归属到用户。
+
+生产验收应保留这个缺口：若需要合规级拒绝追责，要求同一个拒绝事件可可靠关联到认证账号、工具、时间和结果，并通过真实链路回归。不要依靠客户端提供的用户头、时间近似拼接记录、或开启全请求体日志。试点此前已验证的成功调用 OTLP 留存不受此结论影响。

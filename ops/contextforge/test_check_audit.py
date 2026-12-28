@@ -1,0 +1,68 @@
+"""Exercise the audit checker with synthetic positive and negative cases."""
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+spec = importlib.util.spec_from_file_location('check_audit', Path(__file__).with_name('check-audit.py'))
+audit = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(audit)
+
+
+class CheckAuditTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+
+    def write(self, spans, filename='tool-invocations.jsonl'):
+        path = self.root / filename
+        path.write_text(json.dumps({'resourceSpans': [{'scopeSpans': [{'spans': spans}]}]}) + '\n', encoding='utf-8')
+        return path
+
+    @staticmethod
+    def span(tool='approved', actor='fixture@example.invalid', **extra):
+        attributes = [{'key': 'tool.name', 'value': {'stringValue': tool}}]
+        if actor is not None:
+            attributes.append({'key': 'user.email', 'value': {'stringValue': actor}})
+        return {'name': 'tool.invoke', 'startTimeUnixNano': '1', 'attributes': attributes, **extra}
+
+    def test_counts_across_active_and_rotated_files(self):
+        self.write([self.span()])
+        self.write([self.span('older')], 'tool-invocations-2026-12-20T01-02-03.123.jsonl')
+        counts, metrics = audit.read_counts(self.root)
+        self.assertEqual(counts, {'approved': 1, 'older': 1})
+        self.assertEqual(metrics, (2, 2, 0, 0, 0))
+
+    def test_reports_missing_identity_and_restricted_events(self):
+        self.write([self.span(actor=None), self.span(events=[{'name': 'fixture-event'}])])
+        _, metrics = audit.read_counts(self.root)
+        self.assertEqual(metrics, (1, 1, 1, 1, 0))
+
+    def test_reports_restricted_attribute_and_non_tool_span(self):
+        candidate = self.span(name='request')
+        candidate['attributes'].append({'key': 'authorization', 'value': {'stringValue': 'fixture'}})
+        self.write([candidate])
+        _, metrics = audit.read_counts(self.root)
+        self.assertEqual(metrics, (1, 0, 0, 1, 1))
+
+    def test_rejects_more_than_expected_backup_count(self):
+        for i in range(10):
+            self.write([self.span()], f'tool-invocations-2026-12-20T01-02-{i:02d}.123.jsonl')
+        with self.assertRaises(ValueError):
+            audit.read_counts(self.root)
+
+    def test_rejects_oversized_or_malformed_file(self):
+        p = self.root / 'tool-invocations.jsonl'
+        with p.open('wb') as file:
+            file.truncate(audit.MAX_SIZE + 1)
+        with self.assertRaises(ValueError):
+            audit.read_counts(self.root)
+        p.write_text('{bad-json', encoding='utf-8')
+        with self.assertRaises(ValueError):
+            audit.read_counts(self.root)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,98 @@
+# ContextForge 网关 · 知光只读试点
+
+用 [ContextForge v1.1.4](https://github.com/IBM/mcp-context-forge/releases/tag/v1.1.4) 承接认证、工具筛选和审计，不替换现有知光/PMM MCP，也不变更线上入口。本目录是试点配置，不是上线审批结论。
+
+## 部署前检查
+
+1. **选主机**：优先在后端服务器用 `docker info --format '{{.OSType}}/{{.Architecture}}'` 确认架构。镜像清单有 linux/amd64 和 linux/arm64，但该版本官方 README 仍注明 arm64 不受生产支持；优先选能私网连接 PG 的 amd64 主机，而不是按容器存在就直接选韩国云。
+2. **复用 PG 实例，不复用业务库**：确认目标实例、私网地址、备份安排及容器到 PG 的连通性。由 DBA 创建 `contextforge` 独立库和角色，允许该角色管理自己的库对象以运行迁移，不给超级用户或其他业务库访问；不开放公网 5432。`DATABASE_URL` 使用 `postgresql+psycopg://`，密码按 URL 编码；跨机使用私网，按数据库现有 TLS 配置校验证书。
+3. **Redis 按需复用，默认不启用**：单 worker 试点用内存缓存，不会访问已有 Redis。`CACHE_PREFIX` 仅覆盖部分缓存键；本地实测 v1.1.4 的启动还会访问固定键 `gateway_service_leader`、`plugin:global:enabled`，源码的鉴权失效通知也用了固定频道 `mcpgw:auth:invalidate`。因此不要把键前缀或 Redis DB 编号当隔离，也不要用业务账号或 `~* &* +@all` 解决启动问题。若现有实例已被其他 ContextForge 或同名键/频道使用，先保持内存模式，待明确隔离方案再接入。
+4. **配置入口**：保持容器端口只绑定宿主机 loopback。用现有反向代理提供 HTTPS，`APP_DOMAIN` 设为实际 HTTPS origin。试点整个域名限内网或受信访问；管理 UI/API 不对公网开放，对试点用户也只代理批准的虚拟服务路径，使用 [Nginx 客户端入口样例](nginx-mcp-client.locations.conf)，替换示例 ID，并让管理界面走另一个受限入口。实测客户端域名上的 `/mcp`、`/admin`、`/rpc`、`/tools` 等未授权路径都返回 404；不能仅依赖隐藏工具列表或限制管理菜单。
+
+## 当前现场部署
+
+已将独立 `zhiguang-contextforge` 编排提交给自管后端 1Panel（目录 `/opt/zhiguang-contextforge`，网关仅绑定宿主机 loopback）。韩国云现有的独立 PostgreSQL 实例已创建 `contextforge` 专用库与非管理员角色，撤销了 PUBLIC 对该库的 CONNECT，并从本机容器经已认证的 Tailscale 链路验证登录。该实例没有启用 PostgreSQL TLS；此试点仅走加密的 tailnet，未新增数据库端口或公网规则。Redis 保持内存模式。后端直接拉 GHCR 的镜像层中途被截断，已改用 1Panel 私网分片上传官方镜像归档并导入。启动前核对了导入镜像 ID 与仓库固定摘要一致；目标机的编排使用已验证的本地标签和 `pull_policy: never`。初次跨主机迁移超过初始健康探测窗口，但网关未重启，迁移后已确认 Docker `healthy`，端口仅绑定 `127.0.0.1:4444`。上传归档已删除。独立 OpenResty 试点入口仅监听后端 Tailscale 地址的 9444 端口，且仅允许已验证的试点工作站来源。使用该工作站保存的试点 CA 显式验证 HTTPS；不对公网或整个 tailnet 开放。试点虚拟服务只关联 7 个知光公开只读工具，登录、发令牌、管理和全局 MCP 路径在初始化后已关闭。现场非管理员 SDK 握手、完整清单比对和一次只读调用均通过。PMM 已改用独立 Grafana Viewer 服务账号（有效期 30 天），通过 `pmm_whoami` 确认角色、通过真实服务列表查询验证权限；原 Admin 凭据不进入网关。PMM 单独的虚拟服务只开放 `pmm_list_services`，现场非管理员 SDK 验证两份精确清单（知光 7、PMM 1）和实际工具调用均通过。现有 MCP 不切换。
+
+## 启动（在选定主机上）
+
+```sh
+umask 077
+cp .env.example .env
+# 填入专用连接和独立强密钥／密码；不要将 .env 入库、贴进日志或聊天。
+docker compose config -q
+docker compose pull gateway
+python preflight.py
+docker compose up -d --wait --wait-timeout 180 gateway
+curl -fsS http://127.0.0.1:4444/health
+```
+
+[部署预检](preflight.py) 使用网关镜像从容器网络连数据库，但不启动网关或运行迁移。它用只读事务核对库名 `contextforge`、当前角色的高危权限、主库状态和当前 schema 的建表权限；如启用 Redis，只做专用凭证的 `PING`，不写 key。TLS 是否生效会提示，证书校验、跨库权限、已有表的所有权和 Redis ACL 仍需管理员另行确认。
+
+健康检查只证明网关进程报告健康，不代表认证、上游工具、审计均已通过。启动失败先查容器日志、PG 私网连通性及专用库迁移权限。停止试点用 `docker compose stop gateway`，不会停止外部 PG/Redis；升级前备份独立库并准备数据库兼容回滚，不假定切回旧镜像就能逆转迁移。
+
+[备份与恢复记录](recovery.md)：本地用真实 `pg_dump`、`pg_restore` 确认专用库能恢复到新库且保留身份、虚拟服务/工具、权限审计和迁移版本；需要另验恢复后的网关访问与撤权状态，不用现场数据验证恢复。
+
+## 本机无生产凭证冒烟
+
+在装有 Linux 容器引擎、Docker Compose v2+ 和 Python 3.9+ 的开发机，从本目录运行 `python smoke.py`。脚本使用随机 Compose 项目名、临时 PostgreSQL 和有界等待，检查启动迁移、健康接口及匿名 MCP 请求被拒。它不会读取本目录的 `.env`、连接现有 PostgreSQL/Redis 或注册线上工具；结束时清理该次临时项目。宿主机需空出 `127.0.0.1:14444` 和 `127.0.0.1:14445`，Docker 网段不能与 `172.31.247.0/24` 冲突，首次运行需要拉镜像。加 `--policy` 会用厂商的本地 MCP 示例，通过真实 Nginx → ContextForge → MCP 上游链路验证非管理员团队成员的工具列表、实际调用、无团队成员资格的已认证账号被拒，以及客户端入口的路径隔离；对生产网关不改 SSRF 策略。`--policy` 同时检查网关记录的 RBAC 判定和内置 `tool.invoke` 轨迹。需要验收调用者归属时，用 `python smoke.py --policy --require-attribution`：缺归属必须失败，不把普通轨迹误当合规审计。用 `python smoke.py --policy --require-revocation` 验证退组后，同一枚已签发的登录凭证在下一次工具调用时不能继续访问该团队；这不表示该凭证在所有团队或其他服务全局失效。
+
+同一实验还确认：**全局 `/mcp` 会列出同一团队中被虚拟服务排除的工具**。所以虚拟服务白名单不是全局策略，客户端入口必须实际限制路径。运行 `python smoke-ingress.py` 可在禁用网络的临时 Nginx 容器里检查样例：批准路径的 GET/POST 能转发，查询参数不会转给网关，其余路径返回 404。此样例暂用于 Bearer 试点，未开放 OAuth 发现或回调路由。安装样例时还需把 [限流共享区](nginx-mcp-client.http.conf) 在 Nginx `http` 上下文包含一次，并执行 `nginx -t`。试点默认每个来源 IP 5 请求/秒、突发 20，超限返回 `429`；请求体超过 256 KiB 返回 `413`。冒烟验证了超限和恢复。若前面还有代理，需先限定可信代理并正确恢复客户端 IP；共享 NAT 会共用额度。这是入口保护，不是按账号配额或结果大小限制。
+
+在 v1.1.4 的本地实验中，权限判定记录能关联测试账号，但数据库内置工具轨迹的 HTTP 记录 `user_email` 为空。**现成的解决路径：** `python smoke.py --policy --otel --require-attribution` 用官方 OpenTelemetry Collector 验证原生 OTLP 工具 span 能携带已认证用户。验证关闭入参和出参捕获，并检查工具 span 不含测试令牌或密码；Collector 不对宿主机开端口，实验日志只处理临时数据。
+
+这是成功调用的身份追踪，不是完整审计：拒绝记录、生产端可靠留存、权限和保留周期仍需单独验收。不要上线实验用 debug exporter，也不要用客户端自行提供的身份头补归属。可参照 [ContextForge OpenTelemetry 配置](https://github.com/IBM/mcp-context-forge/blob/v1.1.4/docs/docs/manage/observability/opentelemetry.md) 接入私网内已有受控 Collector；当前默认 Compose 未开启导出。
+
+[保留 Collector 样例](otel-audit.yaml) 用官方组件在受控文件目录写入已归属用户的 `tool.invoke`，丢弃其他 span 和 span 事件，过滤常见入参/出参和凭据字段，配置每文件 5 MiB、最多 8 个历史文件、最长 14 天。该配置只适用受控试点，仍需管理端限制目录权限和评估配额，不能当不可篡改审计仓库。`python otel-audit-smoke.py` 已将合成记录发送到实际 Collector 并验证磁盘输出与字段过滤；现场已用核对过摘要的 Collector 镜像接入私有 Docker 网络（未发布任何端口），审计目录权限为 `0700`。重启后用真实非管理员凭据调用知光和 PMM，读回磁盘记录确认两条调用都能匹配已认证用户与工具名，未发现过滤规则所列的字段或 span events；原入口策略仍通过验收。[现场拒绝事件核查](denial-audit-notes.md) 已确认两个未开放的只读工具被拒且没有执行，但这些虚拟服务可见性拒绝仅在应用日志里留下未带用户的工具提示，未新增身份关联的 RBAC 拒绝记录。本地已用相同 Collector 与合成备份验证 14 天年龄清理（轮转时清除 15 天备份、保留 13 天备份）以及八个备份的数量上限。测试只把大小阈值降为 1 MiB，现场仍为 5 MiB。年龄清理依赖轮转触发，不保证低流量时恰满 14 天即删除，且不覆盖当前活跃文件；若要求定点过期，需独立留存策略。现场自然轮转和完整拒绝追责仍待验收。[管理端访问留痕核查](access-audit-notes.md) 确认当前 1Panel v2.2.5 会记录读取尝试和来源，但缺少管理者身份，而且一次成功读取被标为失败；尚未通过访问审计验收。
+
+### 共享 Redis 验证（仅本机诊断）
+
+`python smoke.py --policy --redis --require-revocation` 启动临时 Redis 和独立 ACL，先验证不能读取/修改其他业务前缀、发布到其他频道或清库，再检查实际网关是否写入自有缓存，以及 Redis 是否拒绝任何网关运行时操作。**网关能启动或工具能调用不代表 Redis 隔离试验通过**：网关可能在部分缓存操作被拒时继续工作。样例 ACL 只供当前版本实验，不能复制到生产。当前严格检查实测未通过：业务工具链路正常，但 ACL 日志记录了 `mcpgw:cache:invalidate`、`plugin:invalidation`、`ratelimit:violations:*` 和额外命令的拒绝。不要照着错误直接放宽生产 ACL；保持内存模式，待评估专用 Redis 端点或厂商对这些固定命名的支持。
+
+### 上游超时与恢复
+
+运行 `python smoke.py --policy --resilience --require-revocation`。仅本地覆盖将网关工具超时设为 2 秒，调用官方 8 秒慢工具，验证及时返回 MCP 错误且同一入口上的健康工具仍可调用。普通部署默认 `TOOL_TIMEOUT=40` 秒；上线前按上游和客户端预算调整，代理读超时留出余量。这是超时验收，不代表已验证跨副本限流、熔断或写入重试策略。
+
+## 审计记录抽检
+
+仅在已授权管理端，对现场数据目录或短期受控副本运行 `python check-audit.py <审计目录> --expect-tool <实际发布工具名>`，可重复传 `--expect-tool`。脚本只输出计数（归属缺失、受限字段、损坏记录、缺少预期工具），不打印调用者、业务结果或原始日志；同时检查 1 个活跃文件和最多 8 个轮转文件、单文件 5 MiB 范围。读取失败、文件非普通文件、数据不合规均退出非零。不要上传或长期复制原始审计日志，使用完按管理规程清理检查副本。
+
+现场从权限为 `0700` 的目录抽检：一份文件，四条带调用者的工具调用，两个预期只读工具均存在，受限字段检查为零；把不存在的工具列为必验项时返回非零。这个检查验证已保留记录的形状和覆盖样本，不证明未丢记录、拒绝归属或日志访问留痕。
+
+## 部署后的真实客户端验收
+
+[SDK canary](sdk-canary.py) 复用固定网关镜像内的官方 MCP SDK，不依赖手写 JSON-RPC 客户端。它从同一个 HTTPS 客户端域名检查匿名握手被拒、全局 `/mcp` 和管理路径返回 404，核对**完整分页工具集合与批准清单完全一致**，然后只调用指定的只读工具，不打印返回正文或凭据。提供了 [运行包装脚本](canary.example.sh)：在本目录设置 `MCP_CANARY_URL`、`MCP_CANARY_TOOL`，必要时设置 `MCP_CANARY_ARGUMENTS` 为 JSON 对象；将现有非管理员凭据从密钥管理器直接经 stdin 注入，参数逐个传入工具的实际发布名（可能带上游前缀）。
+
+```sh
+# secret-provider 为示意，替换成已授权的凭据读取命令。
+secret-provider | sh ./canary.example.sh approved_tool_name another_approved_tool
+```
+
+直接运行 SDK canary 时可重复传 `--expect-denied <已知未开放的只读诊断工具>`：该工具必须即使误开放也不会写数据，且响应必须为明确的 MCP 错误；已批准工具禁止作为此参数。现场负向样本为知光的建议查询与 PMM 的身份查询，不使用写接口或通用 SQL。不要从管理员凭据或业务鉴权令牌借用测试身份。成功只代表该地址、该用户与所选工具通过，不能代替跨团队和撤权验收、真实 DNS/TLS 审核或生产审计验收。
+
+已建立试点的受信工作站可用 [一键验收](run-pilot-checks.py)：`python run-pilot-checks.py --origin <已授权的私有 HTTPS origin>`（或通过 `MCP_PILOT_ORIGIN` 提供）从本机受保护目录读取已有证书和 Reader 凭据，检查到期窗口，并通过固定镜像按两套不可由清单扩权的白名单跑知光与 PMM 的正、负用例。任何超期、策略偏差或调用失败返回非零。不要把本机试点文件复制到 Git、公共 runner 或其他机器。此命令不是定时任务、自动轮换或拒绝审计修复。
+
+## 凭据寿命检查
+
+现场 Reader 使用团队范围的短期 canary token，PMM 使用独立 Viewer 短期 token；二者均自目标服务读取到到期依据。工作站在受系统 ACL 保护的本地试点目录另存了只含 `reader` / `pmm_viewer` 两个 ISO 8601 到期时间的 `credential-expiry.json`，不入库。`python check-expiry.py <元数据路径> --warn-days 3` 只需此文件即可检查，临近到期或过期返回非零；它不连接服务器、不读取令牌、也不自动轮换。轮换时先发新凭据、验证 Viewer 和完整客户端链路，再撤旧，最后更新元数据，不能把到期报告当作服务器端仍有效的证据。
+
+## 交接与上线判定
+
+| 验收项 | 当前证据 | 上线前要求 |
+| --- | --- | --- |
+| 只读策略与入口隔离 | 现场知光 7 / PMM 1，官方 SDK 正负向通过 | 扩入口、换版本或变更工具后重跑 |
+| 退组撤权与灾备 | 本机从备份恢复后，已移除成员仍被拒 | 现场恢复、撤权重放与 RPO/RTO 待验 |
+| PostgreSQL 非管理员迁移 | 现场独立库、非管理员角色迁移后网关健康 | 定期备份和独立恢复演练待验 |
+| Redis | 共享 ACL 实验未通过；现场单实例内存缓存 | 不放宽既有业务 Redis ACL |
+| 上游超时与审计 | 本机超时后恢复；现场 OTLP 已留存成功调用 | 全量拒绝身份归属、访问留痕、现场长期留存待验 |
+
+本机完整回归命令：`python smoke.py --policy --otel --resilience --require-attribution --require-revocation`。没有已授权部署入口、没有专用数据库连接或没有目标 HTTPS 入口时，不执行线上迁移、配置或切换。
+
+## 工具接入与验收
+
+- 先在管理界面注册知光 `https://mcp.chenmilin.xyz/mcp`（Streamable HTTP，无上游凭证）。为试点建立专用团队，上游与 `zhiguang-read` 虚拟服务都设为团队可见，避免把“仅所有者可用”的私有服务当成团队共享，仅关联 `search_posts`、`get_post`、`get_post_markdown`、`get_feed`、`list_news`、`list_news_channels`、`get_site_directory`。用实际同步到网关的工具名（可能带前缀）核对清单。
+- 再注册 PMM `https://pmm-mcp.chenmilin.xyz/mcp`，上游只配专用只读 Grafana Token，先只放行 `pmm_list_services`，不要引入通用 SQL 工具。客户端只拿网关自己的非管理员凭证；不要将客户端 Bearer 透明传给上游，不在工具参数中传密钥。暂不接业财、Magpie 或任何写接口。
+- 让试点用户用 [MCP Inspector](https://modelcontextprotocol.io/docs/tools/inspector) 或现有客户端连 `https://<试点域名>/servers/<虚拟服务 ID>/mcp`。确认匿名请求被拒绝；低权限账号只能列出并调用授权工具；未入白名单的工具、全局 `/mcp`、其它虚拟服务和管理 API 均不能被该身份调用。工具筛选不代替后端的对象级授权。
+- 分开验收 RBAC 判定日志与工具调用审计。`PERMISSION_AUDIT_ENABLED` 记录身份与权限判定，不等于每次调用都记录工具名及业务结果。上线前查证允许和拒绝的实际调用能否按调用者、工具、时间和结果追踪，并确保凭证和业务正文不落日志。再验证上游超时与限流；任何业务写入仍需后端授权、确认与幂等。
+- 知光、PMM 现有公网入口仍保持不变：此试点只能治理经网关的流量，不能限制已有入口的直连请求。正式切换前单独决定哪些旧入口保留公开、哪些上游要限制仅网关访问。
+
+参考：[固定版本配置示例](https://github.com/IBM/mcp-context-forge/blob/v1.1.4/.env.example) · [固定版本快速开始](https://github.com/IBM/mcp-context-forge/blob/v1.1.4/README.md)。

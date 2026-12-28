@@ -1,0 +1,18 @@
+# Isolated experiment; do not merge into production Compose.
+services:
+  gateway:
+    environment:
+      OTEL_ENABLE_OBSERVABILITY: 'true'
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://smoke-collector:4318/v1/traces
+      OTEL_SYSTEM_TRACES_ENABLED: 'true'
+      OTEL_CAPTURE_IDENTITY_ATTRIBUTES: 'true'
+      OTEL_CAPTURE_INPUT_SPANS: ''
+      OTEL_CAPTURE_OUTPUT_SPANS: ''
+      OTEL_BSP_SCHEDULE_DELAY: '200'
+  smoke-collector:
+    image: otel/opentelemetry-collector:0.120.0@sha256:1daa4312b48312dbae2d543e67b77e897dd5d9c48e7651d1416cdb417026ad06
+    command: ['--config=/etc/otelcol/smoke.yaml']
+    volumes:
+      - ./otel-smoke.yaml:/etc/otelcol/smoke.yaml:ro

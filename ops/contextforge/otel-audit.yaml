@@ -1,0 +1,35 @@
+# Private single-gateway receiver. Not an immutable compliance ledger.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+processors:
+  filter/audit:
+    error_mode: propagate
+    traces:
+      span:
+        - 'name != "tool.invoke"'
+        - 'attributes["user.email"] == nil or attributes["user.email"] == "anonymous"'
+      spanevent:
+        - 'true'
+  attributes/minimize:
+    actions:
+      # Remove payload-bearing attributes; the retention sink only accepts tool spans.
+      - {pattern: '(?i)(input|output|argument|payload|authorization|header|password|secret|token|body|url|cookie)', action: delete}
+exporters:
+  file/audit:
+    path: /var/audit/tool-invocations.jsonl
+    rotation:
+      max_megabytes: 5
+      max_days: 14
+      max_backups: 8
+service:
+  telemetry:
+    logs:
+      level: warn
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [filter/audit, attributes/minimize]
+      exporters: [file/audit]
