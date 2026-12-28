@@ -382,8 +382,17 @@ def main():
         expected = snapshot('contextforge')
         if not expected or any(int(count) < 1 for count in expected.split('|')):
             raise RuntimeError('Backup fixture is missing identity, server, tool, or audit data')
+        sql('postgres', 'CREATE ROLE contextforge_restore_outsider NOLOGIN')
+
         def restore(database, archive, expect_failure=False):
             sql('postgres', f'CREATE DATABASE {database} OWNER contextforge_app')
+            # --no-privileges intentionally excludes archived ACLs. Reapply and verify
+            # the deployment boundary before the gateway can use this database.
+            sql('postgres', f'REVOKE CONNECT ON DATABASE {database} FROM PUBLIC')
+            privileges = sql('postgres', f"SELECT has_database_privilege('contextforge_app', '{database}', 'CONNECT'), "
+                             f"has_database_privilege('contextforge_restore_outsider', '{database}', 'CONNECT')")
+            if privileges != 't|f':
+                raise RuntimeError('Restore database must allow the gateway owner and reject unrelated roles')
             result = subprocess.run([*db, 'pg_restore', '--exit-on-error', '--single-transaction', '--role=contextforge_app',
                                      '--no-owner', '--no-privileges', '-U', 'contextforge', '-d', database],
                                     cwd=root, env=env, input=archive, capture_output=True, timeout=50)
@@ -400,6 +409,11 @@ def main():
         started = time.monotonic()
         restore('contextforge_restore', archive)
         print(f'Fixture pg_restore completed in {time.monotonic() - started:.2f}s (not a production RTO).')
+        owners = sql('contextforge_restore', "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' "
+                     "AND tableowner <> 'contextforge_app'")
+        if owners != '0':
+            raise RuntimeError('Restored application tables are not owned by the dedicated gateway role')
+        print('PASS: restored database denies unrelated roles; the dedicated gateway role owns the application tables.')
         actual = snapshot('contextforge_restore')
         if actual != expected:
             raise RuntimeError('Restored identity, virtual service, tool, or audit counts do not match fixture')
