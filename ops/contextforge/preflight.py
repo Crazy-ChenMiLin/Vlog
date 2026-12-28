@@ -15,11 +15,16 @@ def check_postgres():
 
     url = os.environ.get('DATABASE_URL', '')
     prefix = 'postgresql+psycopg://'
+    strict_tls = '--require-postgres-verify-full' in sys.argv
     try:
         if not url.startswith(prefix) or urlsplit(url).path != '/contextforge':
             print('FAIL: expected a dedicated contextforge database using postgresql+psycopg://')
             return False
-        with psycopg.connect('postgresql://' + url[len(prefix):], connect_timeout=5,
+        address = 'postgresql://' + url[len(prefix):]
+        if strict_tls and psycopg.conninfo.conninfo_to_dict(address).get('sslmode') != 'verify-full':
+            print('FAIL: PostgreSQL DATABASE_URL must explicitly set sslmode=verify-full')
+            return False
+        with psycopg.connect(address, connect_timeout=5,
                              options='-c statement_timeout=5000', autocommit=True) as conn:
             with conn.transaction():
                 conn.execute('SET TRANSACTION READ ONLY')
@@ -60,7 +65,7 @@ def check_postgres():
         if foreign_owner:
             print('FAIL: active schema contains non-extension tables or sequences not owned by the gateway role')
             return False
-        if '--require-postgres-tls' in sys.argv and not tls:
+        if (strict_tls or '--require-postgres-tls' in sys.argv) and not tls:
             print('FAIL: PostgreSQL native TLS is required but not active')
             return False
         print(f'PASS: dedicated PostgreSQL database is reachable; role checks passed; TLS active={tls}')
@@ -108,10 +113,12 @@ sys.exit(0 if pg_ok and cache_ok else 1)
 '''
 
 
-def probe(compose=None, env=None, *, require_postgres_tls=False):
+def probe(compose=None, env=None, *, require_postgres_tls=False, require_postgres_verify_full=False):
     root = Path(__file__).resolve().parent
     compose = compose or ['docker', 'compose', '-f', 'compose.yaml']
     flags = ['--require-postgres-tls'] if require_postgres_tls else []
+    if require_postgres_verify_full:
+        flags.append('--require-postgres-verify-full')
     return subprocess.run([*compose, 'run', '--rm', '--no-deps', '--entrypoint', 'python3',
                            'gateway', '-c', PROBE, *flags], cwd=root, env=env, timeout=90).returncode
 
@@ -119,8 +126,11 @@ def probe(compose=None, env=None, *, require_postgres_tls=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--require-postgres-tls', action='store_true', help='Fail unless the actual database session negotiated native TLS')
+    parser.add_argument('--require-postgres-verify-full', action='store_true',
+                        help='Require sslmode=verify-full in the URL and a verified native TLS session')
     args = parser.parse_args()
-    if probe(require_postgres_tls=args.require_postgres_tls) != 0:
+    if probe(require_postgres_tls=args.require_postgres_tls,
+             require_postgres_verify_full=args.require_postgres_verify_full) != 0:
         raise SystemExit('ContextForge preflight failed. Review the redacted checks above.')
 
 

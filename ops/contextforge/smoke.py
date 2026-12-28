@@ -760,6 +760,8 @@ def main():
             raise RuntimeError('Preflight rejected the dedicated fixture role')
         if probe(compose, env, require_postgres_tls=True) != 1:
             raise RuntimeError('Strict TLS preflight should reject the plaintext PostgreSQL fixture')
+        if probe(compose, env, require_postgres_verify_full=True) != 1:
+            raise RuntimeError('Verify-full preflight should reject a URL without explicit certificate validation')
         try:
             docker('up', '-d', '--wait', '--wait-timeout', '150')
         except subprocess.CalledProcessError:
