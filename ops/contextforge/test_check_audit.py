@@ -47,6 +47,16 @@ class CheckAuditTests(unittest.TestCase):
         _, metrics = audit.read_counts(self.root)
         self.assertEqual(metrics, (1, 0, 0, 1, 1))
 
+    def test_strict_metadata_rejects_extra_resource_fields_and_links(self):
+        scope = {'scope': {'name': 'contextforge-audit'}, 'spans': []}
+        resource = {'resource': {'attributes': [{'key': 'service.name'}]}, 'scopeSpans': [scope]}
+        span = self.span()
+        self.assertTrue(audit.strict_fields(resource, scope, span))
+        self.assertFalse(audit.strict_fields(resource, scope, {**span, 'links': [{'traceId': 'fixture'}]}))
+        self.assertFalse(audit.strict_fields(resource, scope, {**span, 'status': {'message': 'fixture'}}))
+        resource['resource']['attributes'].append({'key': 'unclassified.extra'})
+        self.assertFalse(audit.strict_fields(resource, scope, span))
+
     def test_freshness_window_does_not_accept_historical_record(self):
         cutoff = '2026-12-20T09:02:03.001234+08:00'
         ns = audit.after_ns(cutoff)

@@ -60,7 +60,7 @@ curl -fsS http://127.0.0.1:4444/health
 
 现网 Collector 使用敏感字段名称过滤。若要求未知字段一律不保留，备选 [严格白名单配置](otel-audit-minimal.yaml) 复用官方 Collector Contrib 的 `transform`，只留下已归属工具的 `user.email`、`tool.name`、`server_id` 和资源 `service.name`，保留标准 trace/span 标识、时间和状态码，但清除状态说明、trace state、scope 自定义字段和事件。需使用 `otel/opentelemetry-collector-contrib:0.120.0@sha256:85ac41c2db88d0df9bd6145e608a3cb023f5d8443868adbfbbf66efb51087917`；不能用现网 core 镜像直接读取。**目前是本地验证备选，未替换现网。**
 
-`python otel-audit-smoke.py --minimal` 已验证未知 span/resource/scope 字段和合成状态说明均未落盘，仍能关联调用者与工具，轮转限制仍生效。白名单限制字段，不证明保留字段的值不含个人信息，也不解决拒绝归属或不可篡改留存；仅允许可信 gateway 连接 Collector。
+`python otel-audit-smoke.py --minimal` 已验证未知 span/resource/scope 字段和合成状态说明均未落盘，仍能关联调用者与工具，轮转限制仍生效。切换后可在抽检中加 `--strict-fields`，要求实际落盘符合可选方案的 span/resource/scope 字段约束，并阻止未知字段、自由文本状态或链接混入验收。该检查不适用于现网旧版 core 日志。白名单限制字段，不证明保留字段的值不含个人信息，也不解决拒绝归属或不可篡改留存；仅允许可信 gateway 连接 Collector。
 
 ## 审计记录抽检
 

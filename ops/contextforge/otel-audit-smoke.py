@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import secrets
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
@@ -158,6 +159,22 @@ def main():
         if any(f.stat().st_size > 1024 * 1024 for f in [retained, *files]):
             raise RuntimeError('The fixture rotation exceeded its 1 MiB file limit')
         print('PASS: multiple rotations occurred and the Collector retained only the configured backup count.')
+        if args.minimal:
+            checker = [sys.executable, str(source.with_name('check-audit.py')), str(data_dir), '--strict-fields']
+            subprocess.run(checker, check=True, timeout=15)
+            # Shift the real exporter output into a separate synthetic copy and
+            # add an innocuous-looking key that a sensitive-name regex misses.
+            invalid = Path(temp.name) / 'invalid'
+            invalid.mkdir()
+            rows = json.loads(contents.splitlines()[0])
+            rows['resourceSpans'][0]['scopeSpans'][0]['spans'][0]['attributes'].append(
+                {'key': 'unclassified.extra', 'value': {'stringValue': 'fixture'}})
+            (invalid / retained.name).write_text(json.dumps(rows) + '\n', encoding='utf-8')
+            rejected = subprocess.run([sys.executable, str(source.with_name('check-audit.py')),
+                                       str(invalid), '--strict-fields'], capture_output=True, text=True, timeout=15)
+            if rejected.returncode != 1 or 'restricted_spans=1' not in rejected.stdout:
+                raise RuntimeError('Strict audit checker accepted an unknown field')
+            print('PASS: strict checker validates active and rotated output and rejects an injected unknown field.')
     finally:
         try:
             subprocess.run(['docker', 'rm', '-f', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)

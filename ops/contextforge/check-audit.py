@@ -23,7 +23,23 @@ def after_ns(value):
     return (delta.days * 86400 + delta.seconds) * 10**9 + delta.microseconds * 1000
 
 
-def read_counts(directory, since=None, actor_expected=None, require_success=False):
+def strict_fields(resource, scope, span):
+    """Recognize the persisted metadata allowed by the optional Contrib config."""
+    resource_attrs = resource.get('resource', {}).get('attributes', [])
+    scope_meta = scope.get('scope', {})
+    attrs = span.get('attributes', [])
+    keys = [a['key'] for a in attrs]
+    return (all(a['key'] == 'service.name' for a in resource_attrs)
+            and len(resource_attrs) <= 1
+            and scope_meta.get('name') == 'contextforge-audit'
+            and not (scope_meta.get('attributes') or scope_meta.get('version'))
+            and len(keys) == len(set(keys))
+            and set(keys) <= {'user.email', 'tool.name', 'server_id'}
+            and all(isinstance(a['value'].get('stringValue'), str) and len(a['value']['stringValue']) <= 254 for a in attrs)
+            and not ((span.get('status') or {}).get('message') or span.get('traceState') or span.get('links')))
+
+
+def read_counts(directory, since=None, actor_expected=None, require_success=False, strict=False):
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError('audit directory is not a real directory')
     paths = sorted(p for p in directory.iterdir() if FILENAME.fullmatch(p.name))
@@ -51,7 +67,8 @@ def read_counts(directory, since=None, actor_expected=None, require_success=Fals
                             if cutoff is not None and int(timestamp) < cutoff:
                                 continue
                             attributes = span.get('attributes', [])
-                            if span.get('events') or any(RESTRICTED.search(a['key']) for a in attributes):
+                            if (span.get('events') or any(RESTRICTED.search(a['key']) for a in attributes)
+                                    or (strict and not strict_fields(resource, scope, span))):
                                 restricted += 1
                             values = {a['key']: a['value'].get('stringValue') for a in attributes}
                             if span.get('name') != 'tool.invoke' or not values.get('tool.name') or not span.get('startTimeUnixNano'):
@@ -80,6 +97,8 @@ def main():
                         help='Require expected tools for the exact authenticated actor supplied over stdin')
     parser.add_argument('--require-success', action='store_true',
                         help='Require an explicit OTLP OK span for each expected tool, not an error or unset status')
+    parser.add_argument('--strict-fields', action='store_true',
+                        help='Check the optional Collector Contrib metadata allowlist; not for legacy core logs')
     args = parser.parse_args()
     if args.require_success and not args.expect_tool:
         parser.error('--require-success needs at least one --expect-tool')
@@ -88,7 +107,7 @@ def main():
         if args.actor_stdin and (not actor or len(actor) > 254 or any(c.isspace() for c in actor)
                                  or actor == 'anonymous' or not args.expect_tool):
             raise ValueError('Invalid actor filter or no expected tools')
-        counts, stats = read_counts(args.directory, args.since, actor, args.require_success)
+        counts, stats = read_counts(args.directory, args.since, actor, args.require_success, args.strict_fields)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         raise SystemExit('Audit verification failed: malformed files, unexpected retention bounds, or insufficient access.') from None
     files, attributed, unattributed, restricted, invalid = stats
