@@ -116,6 +116,17 @@ def main():
                     or not trust['read_only'] or trust['bind']['create_host_path'] is not False):
                 raise RuntimeError('TLS overlay must mount only the existing CA file read-only')
             trust_mount = f"type=bind,source={trust['source']},target={trust['target']},readonly"
+            for url, status, message in (
+                    (tls_url, 0, 'TLS active=True'),
+                    (tls_url.replace(trust_path, '/fixture/trusted.pem'), 1, 'requires the mounted sslrootcert path'),
+                    (tls_url.split('&sslrootcert=', 1)[0], 1, 'requires the mounted sslrootcert path')):
+                result = subprocess.run(['docker', 'run', '--rm', '-i', '--pull', 'never', '--network', network,
+                                         '--mount', trust_mount, '--mount', mounts['trusted.pem'], '--entrypoint', 'python3', CLIENT,
+                                         '-c', client_code, '--require-postgres-verify-full', '--postgres-tls-overlay'],
+                                        input=url + '\n' + preflight.PROBE, text=True, capture_output=True, timeout=20)
+                if result.returncode != status or message not in result.stdout:
+                    raise RuntimeError('TLS overlay preflight did not enforce the mounted trust path')
+            print('PASS: preflight requires the configured CA mount even when an alternate trusted CA file exists.')
             # This file holds only a generated password for the temporary cluster.
             env_file = root / 'fixture.env'
             with os.fdopen(os.open(env_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w', encoding='ascii') as file:

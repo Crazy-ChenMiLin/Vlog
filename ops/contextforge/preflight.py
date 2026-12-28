@@ -21,9 +21,14 @@ def check_postgres():
             print('FAIL: expected a dedicated contextforge database using postgresql+psycopg://')
             return False
         address = 'postgresql://' + url[len(prefix):]
-        if strict_tls and psycopg.conninfo.conninfo_to_dict(address).get('sslmode') != 'verify-full':
-            print('FAIL: PostgreSQL DATABASE_URL must explicitly set sslmode=verify-full')
-            return False
+        if strict_tls:
+            info = psycopg.conninfo.conninfo_to_dict(address)
+            if info.get('sslmode') != 'verify-full':
+                print('FAIL: PostgreSQL DATABASE_URL must explicitly set sslmode=verify-full')
+                return False
+            if '--postgres-tls-overlay' in sys.argv and info.get('sslrootcert') != '/run/contextforge/postgres-ca.pem':
+                print('FAIL: PostgreSQL TLS overlay requires the mounted sslrootcert path in DATABASE_URL')
+                return False
         with psycopg.connect(address, connect_timeout=5,
                              options='-c statement_timeout=5000', autocommit=True) as conn:
             with conn.transaction():
@@ -113,12 +118,15 @@ sys.exit(0 if pg_ok and cache_ok else 1)
 '''
 
 
-def probe(compose=None, env=None, *, require_postgres_tls=False, require_postgres_verify_full=False):
+def probe(compose=None, env=None, *, require_postgres_tls=False, require_postgres_verify_full=False,
+          postgres_tls_overlay=False):
     root = Path(__file__).resolve().parent
     compose = compose or ['docker', 'compose', '-f', 'compose.yaml']
     flags = ['--require-postgres-tls'] if require_postgres_tls else []
-    if require_postgres_verify_full:
+    if require_postgres_verify_full or postgres_tls_overlay:
         flags.append('--require-postgres-verify-full')
+    if postgres_tls_overlay:
+        flags.append('--postgres-tls-overlay')
     return subprocess.run([*compose, 'run', '--rm', '--no-deps', '--entrypoint', 'python3',
                            'gateway', '-c', PROBE, *flags], cwd=root, env=env, timeout=90).returncode
 
@@ -134,7 +142,8 @@ def main():
     compose = (['docker', 'compose', '-f', 'compose.yaml', '-f', 'compose.postgres-tls.yaml']
                if args.postgres_tls_overlay else None)
     if probe(compose, require_postgres_tls=args.require_postgres_tls,
-             require_postgres_verify_full=args.require_postgres_verify_full or args.postgres_tls_overlay) != 0:
+             require_postgres_verify_full=args.require_postgres_verify_full,
+             postgres_tls_overlay=args.postgres_tls_overlay) != 0:
         raise SystemExit('ContextForge preflight failed. Review the redacted checks above.')
 
 
