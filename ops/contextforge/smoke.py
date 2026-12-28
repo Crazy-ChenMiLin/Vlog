@@ -23,8 +23,9 @@ def main():
     parser.add_argument('--resilience', action='store_true', help='Verify timeout and recovery with the official slow fixture')
     parser.add_argument('--redis', action='store_true', help='Verify a disposable shared Redis ACL and cache use')
     parser.add_argument('--restore', action='store_true', help='Verify backup and restore in the disposable PostgreSQL container')
+    parser.add_argument('--rotate-reader', action='store_true', help='Exercise official Reader token issue, overlap, and revocation APIs')
     args = parser.parse_args()
-    if (args.require_attribution or args.require_revocation or args.otel or args.resilience or args.redis or args.restore) and not args.policy:
+    if (args.require_attribution or args.require_revocation or args.otel or args.resilience or args.redis or args.restore or args.rotate_reader) and not args.policy:
         parser.error('strict acceptance options require --policy')
     root = Path(__file__).resolve().parent
     project = 'cf-smoke-' + secrets.token_hex(6)
@@ -239,6 +240,8 @@ def main():
             subprocess.run(command, cwd=root, env=env, input=reader + '\n', text=True, check=True, timeout=60)
         except subprocess.SubprocessError:
             raise RuntimeError('Official SDK acceptance check failed') from None
+        if args.rotate_reader:
+            verify_reader_rotation(reader, team_id, path, allowed['name'], headers)
         removed, _, _ = request(f'/teams/{team_id}/members/{quote(email, safe="")}', token=admin, http_method='DELETE')
         if not 200 <= removed < 300:
             raise RuntimeError(f'Team removal failed (HTTP {removed})')
@@ -306,6 +309,35 @@ def main():
             raise RuntimeError('Tool invocation attribution is required for this acceptance run')
         if args.restore:
             verify_restore(path, allowed['name'], expected_names, team_id, email, password, reader, outsider_email, outsider_password)
+
+    def verify_reader_rotation(session_token, team_id, path, tool, headers):
+        def issue(name):
+            created = api('/tokens', {'name': name, 'team_id': team_id, 'expires_in_days': 7}, session_token)
+            if not created.get('access_token') or not created.get('token', {}).get('id'):
+                raise RuntimeError('Reader token issuance returned incomplete metadata')
+            return created['token']['id'], created['access_token']
+
+        def call(token):
+            return rpc(path, 'tools/call', {'name': tool, 'arguments': {}}, token, headers, base=ingress)
+
+        def successful(token):
+            status, result, _ = call(token)
+            result = (result or {}).get('result', {})
+            return status == 200 and not result.get('isError') and bool(result.get('content'))
+
+        old_id, old = issue('Disposable reader previous')
+        new_id, new = issue('Disposable reader replacement')
+        if old_id == new_id or old == new or not successful(old) or not successful(new):
+            raise RuntimeError('Reader credentials did not both work during overlap')
+        revoked, _, _ = request('/tokens/' + quote(str(old_id), safe=''), token=session_token, http_method='DELETE')
+        if revoked != 204:
+            raise RuntimeError(f'Expected old Reader token revocation HTTP 204, received {revoked}')
+        status, payload, _ = call(old)
+        if status not in (401, 403) and not (status == 200 and isinstance((payload or {}).get('error'), dict)):
+            raise RuntimeError(f'Old Reader credential was not explicitly rejected (HTTP {status})')
+        if not successful(new):
+            raise RuntimeError('Replacement Reader credential failed after old token revocation')
+        print('PASS: Reader rotation preserved overlap, rejected the revoked token, and kept its replacement working.')
 
     def verify_restore(path, tool, expected_names, team_id, removed_email, removed_password, old_token, outsider_email, outsider_password):
         # All commands run inside the disposable smoke database container. The archive
