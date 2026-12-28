@@ -441,6 +441,32 @@ def main():
                 raise RuntimeError('Strict audit output contaminated the legacy directory')
             print(outcome.stdout.strip())
             print('PASS: gateway exported attributed success to strict storage, leaving the legacy directory untouched.')
+            # Recreate only the sink with its prior overlay. Keep the gateway and
+            # both data directories in place; do not send old files to the new sink.
+            legacy_compose = compose.copy()
+            index = legacy_compose.index('compose.audit-minimal.yaml')
+            del legacy_compose[index - 1:index + 1]
+            subprocess.run([*legacy_compose, 'up', '-d', '--no-deps', '--force-recreate', 'contextforge-audit'],
+                           cwd=root, env=env, check=True, timeout=120)
+            before = {file.name: file.read_bytes() for file in audit_dir.iterdir()}
+            code, record, _ = rpc(path, 'tools/call', {'name': allowed['name'], 'arguments': {}},
+                                  admin, {'MCP-Protocol-Version': init['protocolVersion']}, base=ingress)
+            payload = (record or {}).get('result', {})
+            if code != 200 or payload.get('isError') or not payload.get('content'):
+                raise RuntimeError('Approved tool did not work after the collector rollback')
+            legacy_check = [sys.executable, str(root / 'check-audit.py'), str(audit_root / 'legacy'),
+                            '--require-success', '--expect-tool', allowed['name'], '--actor-stdin']
+            for _ in range(15):
+                rollback = subprocess.run(legacy_check, input=env['PLATFORM_ADMIN_EMAIL'] + '\n', cwd=root,
+                                          text=True, capture_output=True, timeout=10)
+                if rollback.returncode == 0:
+                    break
+                time.sleep(1)
+            else:
+                raise RuntimeError('Rolled-back Collector did not retain a newly attributed success')
+            if {file.name: file.read_bytes() for file in audit_dir.iterdir()} != before:
+                raise RuntimeError('Collector rollback modified strict audit files')
+            print('PASS: Collector rollback received new legacy records without modifying strict audit files.')
             attributed = True
         if args.require_attribution and not attributed:
             raise RuntimeError('Tool invocation attribution is required for this acceptance run')
