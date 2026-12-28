@@ -47,6 +47,22 @@ class CheckAuditTests(unittest.TestCase):
         _, metrics = audit.read_counts(self.root)
         self.assertEqual(metrics, (1, 0, 0, 1, 1))
 
+    def test_freshness_window_does_not_accept_historical_record(self):
+        cutoff = '2026-12-20T09:02:03.001234+08:00'
+        ns = audit.after_ns(cutoff)
+        self.assertEqual(ns, audit.after_ns('2026-12-20T01:02:03.001234Z'))
+        self.write([self.span('stale', startTimeUnixNano=str(ns - 1)),
+                    self.span('fresh', startTimeUnixNano=str(ns)),
+                    self.span('bad-time', startTimeUnixNano='timestamp from upstream')])
+        counts, metrics = audit.read_counts(self.root, cutoff)
+        self.assertEqual(counts, {'fresh': 1})
+        self.assertEqual(metrics, (1, 1, 0, 0, 1))
+
+    def test_cutoff_must_include_offset(self):
+        self.write([self.span()])
+        with self.assertRaises(ValueError):
+            audit.read_counts(self.root, '2026-12-20T01:02:03')
+
     def test_rejects_more_than_expected_backup_count(self):
         for i in range(10):
             self.write([self.span()], f'tool-invocations-2026-12-20T01-02-{i:02d}.123.jsonl')
