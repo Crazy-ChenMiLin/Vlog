@@ -38,3 +38,18 @@ jobs:
           python -B smoke-ingress.py
           python -B smoke-docker-dns.py
           python -B otel-network-smoke.py
+
+  offline-recovery:
+    name: MCP · PostgreSQL 恢复与撤权
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ops/contextforge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Exercise disposable backup, restored authorization and token rotation
+        run: python -B smoke.py --policy --restore --rotate-reader --require-revocation
