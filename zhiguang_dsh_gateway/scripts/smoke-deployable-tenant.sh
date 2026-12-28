@@ -32,6 +32,7 @@ import fs from 'node:fs/promises'
 import http from 'node:http'
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
+import { execFileSync } from 'node:child_process'
 const socketPath = '/tenant/sockets/web.sock'
 let cookie
 for (let i = 0; i < 120 && !cookie; i++) {
@@ -40,6 +41,15 @@ for (let i = 0; i < 120 && !cookie; i++) {
 }
 assert.ok(cookie, 'tenant failed to publish owner credential')
 assert.ok((await fs.lstat('/tenant/sockets/view.sock')).isSocket())
+const runtime = '/tenant/state/accounts/u41'
+const dump = execFileSync(process.execPath, ['--expose-internals', process.env.DSH_INSTALL_DIR + '/lib/bin.js',
+  '--profile', 'web', '--patch', runtime + '/dsh-overlay.yml', '--dump-config'], {
+  cwd: runtime + '/process-cwd', env: { ...process.env, HOME: runtime + '/home', DSH_HOME: runtime + '/dsh-home' },
+  encoding: 'utf8', timeout: 15000,
+})
+const defaultRow = dump.match(/^[ \t]*-[ \t]+id:[ \t]+agent-default-model[ \t]*\r?\n(?:(?!^[ \t]*-[ \t]+id:)[\s\S])*/mu)?.[0]
+assert.ok(defaultRow?.includes('provider: deepseek-official') && defaultRow.includes('model: fixture-model/v1'),
+  `pinned DSH must compose the expected default model row; fixture clues: ${JSON.stringify(dump.split('\n').filter(s => /agent-default-model|fixture-model/.test(s)).slice(0, 8))}`)
 const page = await new Promise((resolve, reject) => {
   http.get({ socketPath, path: '/', headers: { Cookie: cookie }, signal: AbortSignal.timeout(5000) }, res => {
     res.setEncoding('utf8'); let body = ''
