@@ -92,9 +92,9 @@ jobs:
           echo "native_dsh=$native_dsh" >> "$GITHUB_OUTPUT"
           echo "Detected scopes: backend=$backend frontend=$frontend e2e=$e2e native_dsh=$native_dsh"
 
-      - name: Prepare exact Git objects for native gateway release
+      - name: Prepare exact Git objects for deployment approval and release
         id: native_pack
-        if: steps.filter.outputs.native_dsh == 'true'
+        if: steps.filter.outputs.backend == 'true' || steps.filter.outputs.frontend == 'true' || steps.filter.outputs.native_dsh == 'true'
         continue-on-error: true # Optional transport only; both consumers still verify exact Git inputs.
         env:
           PUSH_BEFORE: ${{ github.event.before }}
@@ -701,7 +701,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Download verified-input candidate from this workflow
-        if: needs.changes.outputs.native_dsh == 'true'
         id: native_download
         continue-on-error: true # A missing artifact falls back to the existing exact fetch.
         uses: actions/download-artifact@v5
@@ -986,7 +985,6 @@ jobs:
 
     steps:
       - name: Download verified-input candidate from this workflow
-        if: needs.changes.outputs.native_dsh == 'true'
         id: native_download
         continue-on-error: true # A missing artifact falls back to the existing exact fetch.
         uses: actions/download-artifact@v5
