@@ -44,6 +44,10 @@ function buildOverlay(config, account, workspaceRoot, documentsDirectory) {
     '  config:',
     `    documentsDirectory: ${JSON.stringify(documentsDirectory)}`,
   ]
+  if (config.tenantDefaultModel) {
+    lines.push('- id: agent-default-model', '  config:',
+      '    provider: deepseek-official', `    model: ${JSON.stringify(config.tenantDefaultModel)}`)
+  }
   for (const id of DISABLED_PLUGIN_IDS) {
     lines.push(`- id: ${id}`, '  disabled: true')
   }

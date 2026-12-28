@@ -28,6 +28,7 @@ services:
       ZG_DSH_TENANT_KEY: ${ZG_DSH_TENANT_KEY:?tenant account key required}
       ZG_DSH_SITE_ORIGIN: ${ZG_DSH_SITE_ORIGIN:?site origin required}
       ZG_DSH_MODEL_URL: ${ZG_DSH_MODEL_URL:?approved HTTPS model endpoint required}
+      ZG_DSH_MODEL_ID: ${ZG_DSH_MODEL_ID:?approved tenant model ID required}
       ZG_DSH_MODEL_KEY_FILE: /run/secrets/model-key
     volumes:
       - type: bind

@@ -7,7 +7,8 @@ import { loadConfig, readInstalledDshVersion } from './config.mjs'
 import { DshInstance } from './dsh-instance.mjs'
 import { openTenantRelay } from './tenant-relay.mjs'
 
-const { ZG_DSH_TENANT_KEY: key, ZG_DSH_SITE_ORIGIN: origin, DSH_INSTALL_DIR, ZG_DSH_MODEL_URL, ZG_DSH_MODEL_KEY_FILE } = process.env
+const { ZG_DSH_TENANT_KEY: key, ZG_DSH_SITE_ORIGIN: origin, DSH_INSTALL_DIR, ZG_DSH_MODEL_URL, ZG_DSH_MODEL_KEY_FILE, ZG_DSH_MODEL_ID } = process.env
+if (ZG_DSH_MODEL_ID !== undefined && !/^[A-Za-z0-9_-]+(?:[./-][A-Za-z0-9_-]+)*$/u.test(ZG_DSH_MODEL_ID)) throw new Error('Invalid tenant default model ID')
 if (process.platform !== 'linux' || process.getuid() === 0 || !/^u[1-9][0-9]{0,18}$/u.test(key ?? '') || !DSH_INSTALL_DIR) {
   throw new Error('Expected one pinned, non-root Linux tenant container')
 }
@@ -29,6 +30,7 @@ for (const dir of [root, socketRoot]) {
 }
 const config = loadConfig({}, { dshInstallDir: DSH_INSTALL_DIR, runtimeRoot: root, accountStartupTimeoutMs: 60_000 })
 if (readInstalledDshVersion(config.dshInstallDir).version !== config.expectedDshVersion) throw new Error('Unexpected DSH version')
+config.tenantDefaultModel = ZG_DSH_MODEL_ID
 config.viewerHostFixture = {
   pluginPath: fileURLToPath(new URL('../dsh/admin-view-host.mjs', import.meta.url)),
   controlSocket: path.join(socketRoot, 'view.sock'),
