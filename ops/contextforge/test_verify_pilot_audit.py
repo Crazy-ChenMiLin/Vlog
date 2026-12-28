@@ -53,6 +53,20 @@ class PilotAuditVerificationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.verify()
 
+    def test_active_and_rotated_files_can_supply_separate_matches(self):
+        self.path.write_text(json.dumps(self.report), encoding='utf-8')
+        directory = self.state / 'audit'
+        directory.mkdir()
+        for name, span in zip(('tool-invocations.jsonl', 'tool-invocations-2026-12-29T00-00-10.000.jsonl'), self.spans):
+            data = {'resourceSpans': [{'scopeSpans': [{'scope': {'name': 'contextforge-audit'}, 'spans': [span]}]}]}
+            (directory / name).write_text(json.dumps(data) + '\n', encoding='utf-8')
+        self.assertEqual(verifier.verify(self.state, self.path, self.origin, audit_directory=directory),
+                         {'Zhiguang': True, 'PMM': True})
+        (directory / 'tool-invocations-2026-12-29T00-00-10.000.jsonl').write_bytes(
+            (directory / 'tool-invocations.jsonl').read_bytes())
+        self.assertEqual(verifier.verify(self.state, self.path, self.origin, audit_directory=directory),
+                         {'Zhiguang': False, 'PMM': False})
+
     def test_duplicate_success_is_not_a_match(self):
         self.spans.append(self.spans[0])
         self.assertEqual(self.verify(), {'Zhiguang': False, 'PMM': True})

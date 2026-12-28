@@ -33,7 +33,9 @@ def protected_json(path, directory):
     return result
 
 
-def verify(state, report_path, origin, data):
+def verify(state, report_path, origin, data=None, *, audit_directory=None, owner_only=False, reject_acl=False):
+    if (data is None) == (audit_directory is None):
+        raise ValueError('Expected exactly one audit source')
     target = urlsplit(origin)
     if (target.scheme != 'https' or not target.hostname or target.username is not None
             or target.path or target.query or target.fragment):
@@ -66,8 +68,9 @@ def verify(state, report_path, origin, data):
         previous = end
         server = urlsplit(endpoint).path.split('/')[2]
         counts, (_, _, missing_identity, restricted, invalid) = audit.read_counts(
-            None, since=window['started_at'], until=window['finished_at'], actor_expected=actor,
-            require_success=True, strict=True, stdin=io.BytesIO(data), routes={tool: server}, trace_expected=trace)
+            audit_directory, since=window['started_at'], until=window['finished_at'], actor_expected=actor,
+            require_success=True, strict=True, stdin=io.BytesIO(data) if data is not None else None,
+            routes={tool: server}, trace_expected=trace, owner_only=owner_only, reject_acl=reject_acl)
         results[label] = counts[tool] == 1 and not (missing_identity or restricted or invalid)
     return results
 
@@ -77,10 +80,18 @@ def main():
     parser.add_argument('--state-dir', type=Path, required=True)
     parser.add_argument('--report', type=Path, required=True)
     parser.add_argument('--origin', required=True)
+    parser.add_argument('--audit-directory', type=Path, help='Read active and rotated audit files from an authorized local directory instead of stdin')
+    parser.add_argument('--owner-only', action='store_true', help='With --audit-directory, enforce POSIX mode, owner, and link checks')
+    parser.add_argument('--reject-extended-acl', action='store_true', help='With --owner-only, also enforce Linux ACL checks')
     args = parser.parse_args()
+    if (args.owner_only or args.reject_extended_acl) and args.audit_directory is None:
+        parser.error('File permission checks require --audit-directory')
+    if args.reject_extended_acl and not args.owner_only:
+        parser.error('--reject-extended-acl requires --owner-only')
     try:
         outcomes = verify(args.state_dir.resolve(strict=True), args.report, args.origin,
-                          sys.stdin.buffer.read(audit.MAX_SIZE + 1))
+                          sys.stdin.buffer.read(audit.MAX_SIZE + 1) if args.audit_directory is None else None,
+                          audit_directory=args.audit_directory, owner_only=args.owner_only, reject_acl=args.reject_extended_acl)
     except (OSError, ValueError, TypeError, AttributeError, KeyError):
         print('Pilot audit could not be validated against the protected report.', file=sys.stderr)
         return 1
