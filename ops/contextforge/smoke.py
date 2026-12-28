@@ -331,9 +331,14 @@ def main():
                        ' time.sleep(.05)\n'
                        'else: raise SystemExit(1)')
                 print('PASS: the synthetic upstream handler finished after the SDK had already stopped waiting.')
+                attempts = subprocess.check_output([*compose, 'exec', '-T', 'smoke-lifecycle', 'wc', '-l',
+                                                   '/tmp/call-attempts'], cwd=root, env=env, text=True, timeout=5)
+                if attempts.split()[0] != '1':
+                    raise RuntimeError('The held call reached the upstream more than once')
+                print('PASS: the single SDK call reached the upstream exactly once; no retry occurred.')
             finally:
                 docker('exec', '-T', 'smoke-lifecycle', 'rm', '-f', marker, '/tmp/call-started',
-                       '/tmp/call-finished', '/tmp/release-call')
+                       '/tmp/call-finished', '/tmp/release-call', '/tmp/call-attempts')
         rotation = verify_reader_rotation(reader, team_id, path, allowed['name'], headers) if args.rotate_reader else None
         removal_path = f'/teams/{team_id}/members/{quote(email, safe="")}'
         before_removal = (rotation[0] if rotation else dump_database()) if args.restore else None

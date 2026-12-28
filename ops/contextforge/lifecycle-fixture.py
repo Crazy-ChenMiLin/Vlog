@@ -2,7 +2,11 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+from threading import Lock
 import time
+
+
+ATTEMPT_LOCK = Lock()
 
 
 def delay(phase):
@@ -53,6 +57,8 @@ class Handler(BaseHTTPRequestHandler):
                                  'inputSchema': {'type': 'object', 'properties': {}}}]}
         elif method == 'tools/call':
             if Path('/tmp/observe-cancel').exists():
+                with ATTEMPT_LOCK, Path('/tmp/call-attempts').open('a', encoding='ascii') as attempts:
+                    attempts.write('call\n')
                 Path('/tmp/call-started').touch()
                 deadline = time.monotonic() + 8
                 while not Path('/tmp/release-call').exists() and time.monotonic() < deadline:
