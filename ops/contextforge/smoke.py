@@ -758,6 +758,8 @@ def main():
                 subprocess.run([*role_sql, undo], cwd=root, env=env, check=True, timeout=15)
         if probe(compose, env) != 0:
             raise RuntimeError('Preflight rejected the dedicated fixture role')
+        if probe(compose, env, require_postgres_tls=True) != 1:
+            raise RuntimeError('Strict TLS preflight should reject the plaintext PostgreSQL fixture')
         try:
             docker('up', '-d', '--wait', '--wait-timeout', '150')
         except subprocess.CalledProcessError:

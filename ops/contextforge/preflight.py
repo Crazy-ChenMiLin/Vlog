@@ -1,4 +1,5 @@
 """Check database/cache readiness from the gateway image without starting the gateway."""
+import argparse
 from pathlib import Path
 import subprocess
 
@@ -59,6 +60,9 @@ def check_postgres():
         if foreign_owner:
             print('FAIL: active schema contains non-extension tables or sequences not owned by the gateway role')
             return False
+        if '--require-postgres-tls' in sys.argv and not tls:
+            print('FAIL: PostgreSQL native TLS is required but not active')
+            return False
         print(f'PASS: dedicated PostgreSQL database is reachable; role checks passed; TLS active={tls}')
         return True
     except Exception as exc:
@@ -104,15 +108,19 @@ sys.exit(0 if pg_ok and cache_ok else 1)
 '''
 
 
-def probe(compose=None, env=None):
+def probe(compose=None, env=None, *, require_postgres_tls=False):
     root = Path(__file__).resolve().parent
     compose = compose or ['docker', 'compose', '-f', 'compose.yaml']
+    flags = ['--require-postgres-tls'] if require_postgres_tls else []
     return subprocess.run([*compose, 'run', '--rm', '--no-deps', '--entrypoint', 'python3',
-                           'gateway', '-c', PROBE], cwd=root, env=env, timeout=90).returncode
+                           'gateway', '-c', PROBE, *flags], cwd=root, env=env, timeout=90).returncode
 
 
 def main():
-    if probe() != 0:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--require-postgres-tls', action='store_true', help='Fail unless the actual database session negotiated native TLS')
+    args = parser.parse_args()
+    if probe(require_postgres_tls=args.require_postgres_tls) != 0:
         raise SystemExit('ContextForge preflight failed. Review the redacted checks above.')
 
 
