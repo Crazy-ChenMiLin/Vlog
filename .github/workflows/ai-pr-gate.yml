@@ -23,36 +23,179 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - name: Pick git mirror
-        run: |
-          git config --global --unset-all url.https://github.com/.insteadOf 2>/dev/null || true
-          for m in https://ghfast.top/https://github.com/ \
-                   https://github.moeyy.xyz/https://github.com/ \
-                   https://v4.gh-proxy.org/https://github.com/ \
-                   https://gh-proxy.com/https://github.com/ ; do
-            if curl -fsS -m 8 -o /dev/null "${m}Crazy-ChenMiLin/Vlog.git/info/refs?service=git-upload-pack" 2>/dev/null; then
-              git config --global url."$m".insteadOf https://github.com/
-              echo "使用镜像：$m"
-              exit 0
-            fi
-            echo "镜像不可用：$m"
-          done
-          echo "所有镜像都不可用，尝试直连"
-
-      - name: Checkout trusted base commit
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          fetch-depth: 1
-
-      # ai-gate.mjs compares the explicit BASE_SHA..HEAD_SHA Git objects below;
-      # it does not need to check out or execute files from the PR head tree.
-      - name: Fetch PR head for diff only
+      # 必须运行在仓库脚本可用之前，因此无法引用仓库内共享脚本，只能内联。
+      # 只检出受信任的 BASE_SHA 到工作区，PR HEAD 仅作为 Git 对象拉取用于 diff（不检出不执行）。
+      - name: Checkout trusted base commit & fetch PR head
         env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          set -euo pipefail
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
-          git fetch --no-tags --depth=1 origin "$HEAD_SHA"
+          REPO="${GIT_MIRROR_REPO:-${GITHUB_REPOSITORY}}"
+          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-8}"
+          MIRROR_FETCH_TIMEOUT="${GIT_MIRROR_FETCH_TIMEOUT:-15}"
+          DIRECT_FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-45}"
+          # 两个 runner 共用 $HOME；禁止读写共享的 ~/.gitconfig，避免并发任务互删/互设 mirror 配置。
+          export GIT_CONFIG_GLOBAL=/dev/null
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0='*'
+          CANDIDATES=(
+            ""
+            "https://ghfast.top/https://github.com/"
+            "https://gh-proxy.com/https://github.com/"
+            "https://github.moeyy.xyz/https://github.com/"
+          )
+
+          cd "$GITHUB_WORKSPACE"
+          if [ ! -d .git ]; then
+            git init -q
+            git remote add origin "https://github.com/${REPO}.git"
+          fi
+          git remote set-url origin "https://github.com/${REPO}.git"
+
+          file_open_by_process() {
+            local target="$1" target_id fd link
+            target_id="$(stat -c '%d:%i' "$target" 2>/dev/null || true)"
+            [ -n "$target_id" ] || return 0
+            for fd in /proc/[0-9]*/fd/*; do
+              [ -L "$fd" ] || continue
+              link="$(readlink "$fd" 2>/dev/null || true)"
+              if [ "$link" = "$target" ] || [ "$(stat -Lc '%d:%i' "$fd" 2>/dev/null || true)" = "$target_id" ]; then
+                return 0
+              fi
+            done
+            return 1
+          }
+
+          ensure_no_git_lock() {
+            local gd locks lock now mtime busy attempt
+            for attempt in 1 2 3 4 5; do
+              gd="$(git rev-parse --absolute-git-dir 2>/dev/null || echo .git)"
+              locks="$(find "$gd" -name '*.lock' -type f 2>/dev/null || true)"
+              [ -z "$locks" ] && return 0
+              now="$(date +%s)"
+              busy=""
+              while IFS= read -r lock; do
+                [ -n "$lock" ] || continue
+                mtime="$(stat -c '%Y' "$lock" 2>/dev/null || echo "$now")"
+                if file_open_by_process "$lock" || [ $((now - mtime)) -lt 5 ]; then
+                  busy="${busy}${lock}"$'\n'
+                fi
+              done <<< "$locks"
+              if [ -z "$busy" ]; then
+                while IFS= read -r lock; do
+                  [ -n "$lock" ] || continue
+                  echo "清理陈旧 git 锁文件（超过 5s 且无进程打开）：$lock" >&2
+                  rm -f "$lock"
+                done <<< "$locks"
+                return 0
+              fi
+              sleep 1
+            done
+            echo "::error::检测到活跃/刚生成的 git 锁文件，终止 checkout：" >&2
+            printf '%s' "$busy" >&2
+            return 1
+          }
+
+          have_commit() {
+            git cat-file -e "${1}^{commit}" 2>/dev/null && git cat-file -e "${1}^{tree}" 2>/dev/null
+          }
+
+          refspecs=()
+          idx=0
+          for commit in "$BASE_SHA" "$HEAD_SHA"; do
+            if [ "$idx" -eq 1 ] && [ "$HEAD_SHA" = "$BASE_SHA" ]; then
+              continue
+            fi
+            if ! have_commit "$commit"; then
+              refspecs+=("+${commit}:refs/remotes/origin/ci-pr-${idx}")
+            fi
+            idx=$((idx + 1))
+          done
+
+          fetch_with() {
+            local mirror="$1" limit="$2"
+            local -a extra=()
+            if [ -n "$mirror" ]; then
+              extra+=(-c "url.${mirror}.insteadOf=https://github.com/")
+            fi
+            ensure_no_git_lock || return 1
+            timeout --kill-after=5 "$limit" git -c http.version=HTTP/1.1 "${extra[@]}" fetch \
+              --no-tags --prune --no-recurse-submodules --depth=1 --update-shallow origin "${refspecs[@]}"
+          }
+
+          probe_and_fetch() {
+            local tmp i pids m ok
+            tmp="$(mktemp -d)"
+            i=0
+            pids=()
+            for m in "${CANDIDATES[@]}"; do
+              i=$((i + 1))
+              (
+                target="https://github.com/${REPO}.git"
+                [ -n "$m" ] && target="${m}${REPO}.git"
+                if timeout "$PROBE_TIMEOUT" git -c http.version=HTTP/1.1 ls-remote "$target" HEAD >/dev/null 2>&1; then
+                  printf '%s' "$m" > "$tmp/$i"
+                fi
+              ) &
+              pids+=("$!")
+            done
+            for pid in "${pids[@]}"; do wait "$pid" || true; done
+
+            ok=false
+            for i in $(seq 1 ${#CANDIDATES[@]}); do
+              [ -f "$tmp/$i" ] || continue
+              m="$(cat "$tmp/$i")"
+              echo "尝试 ${m:-直连 github.com}..."
+              if fetch_with "$m" "$([[ -n "$m" ]] && echo "$MIRROR_FETCH_TIMEOUT" || echo "$DIRECT_FETCH_TIMEOUT")" &&
+                 have_commit "$BASE_SHA" && have_commit "$HEAD_SHA"; then
+                ok=true
+                break
+              fi
+              echo "::warning::${m:-直连 github.com} fetch 失败，尝试下一条路径"
+            done
+            if [ "$ok" != "true" ]; then
+              echo "探测未命中或探测路径均失败，直连重试..."
+              if fetch_with "" "$DIRECT_FETCH_TIMEOUT" && have_commit "$BASE_SHA" && have_commit "$HEAD_SHA"; then
+                ok=true
+              fi
+            fi
+            rm -rf "$tmp"
+            [ "$ok" = "true" ]
+          }
+
+          if [ "${#refspecs[@]}" -eq 0 ]; then
+            echo "AI PR Gate checkout cache hit: base and head commits present"
+          else
+            fetched=false
+            for round in 1 2 3; do
+              echo "checkout 第 ${round}/3 轮..."
+              if probe_and_fetch; then
+                fetched=true
+                break
+              fi
+              if [ "$round" -lt 3 ]; then
+                echo "::warning::第 ${round} 轮 checkout 失败，5s 后重试"
+                sleep 5
+              fi
+            done
+            if [ "$fetched" != "true" ]; then
+              echo "::error::git fetch 失败：直连与所有镜像均不可用（已重试 3 轮）"
+              exit 1
+            fi
+          fi
+
+          ensure_no_git_lock
+          git checkout --force --detach "$BASE_SHA"
+          git clean -fd
+          if [ "$(git rev-parse HEAD)" != "$BASE_SHA" ]; then
+            echo "::error::checkout SHA 不符（期望 $BASE_SHA，实际 $(git rev-parse HEAD)）"
+            exit 1
+          fi
+          echo "Checked out trusted base $(git rev-parse --short HEAD) with head $HEAD_SHA"
 
       - name: Set up Node
         # 自托管 runner 已缓存 Node 20；直接用本地缓存，避免 codeload 下载超时
