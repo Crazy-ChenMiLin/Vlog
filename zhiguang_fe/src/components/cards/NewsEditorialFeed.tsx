@@ -33,17 +33,19 @@ const NewsEditorialFeed = ({ items, activeChannel, onChannelClick }: NewsEditori
   const hero = spotlight[0];
   const secondary = spotlight.slice(1);
 
+  const showChannelTag = (channel: string) =>
+    Boolean(channel && !(activeChannel && activeChannel === channel));
+
   const renderChannelTag = (channel: string) => {
-    if (!channel) return null;
-    const isActive = Boolean(activeChannel && activeChannel === channel);
+    if (!showChannelTag(channel)) return null;
     if (!onChannelClick) {
       return <span className={styles.channelTag}>{channel}</span>;
     }
     return (
       <button
         type="button"
-        className={`${styles.channelButton} ${isActive ? styles.channelButtonActive : ""}`}
-        title={isActive ? `取消筛选 ${channel}` : `仅看 ${channel} 的资讯`}
+        className={styles.channelButton}
+        title={`仅看 ${channel} 的资讯`}
         onClick={() => onChannelClick(channel)}
       >
         {channel}
@@ -63,7 +65,9 @@ const NewsEditorialFeed = ({ items, activeChannel, onChannelClick }: NewsEditori
           <div className={`${styles.coverFrame} ${styles.heroCover}`}>
             <span className={styles.focusBadge}>焦点 01</span>
             <div className={styles.heroPoster}>
-              <div className={styles.posterKicker}>{hero.channel || "TECH DISPATCH"}</div>
+              {showChannelTag(hero.channel) ? (
+                <div className={styles.posterKicker}>{hero.channel}</div>
+              ) : null}
               <div className={styles.posterHeadline}>{hero.title}</div>
               {hero.description ? <p className={styles.posterExcerpt}>{hero.description}</p> : null}
             </div>
@@ -84,10 +88,12 @@ const NewsEditorialFeed = ({ items, activeChannel, onChannelClick }: NewsEditori
                 hero.title
               )}
             </h2>
-            <div className={styles.metaRow}>
-              {renderChannelTag(hero.channel)}
-              {hero.publishedAt ? <time dateTime={hero.publishedAt}>{formatNewsDate(hero.publishedAt)}</time> : null}
-            </div>
+            {showChannelTag(hero.channel) || hero.publishedAt ? (
+              <div className={styles.metaRow}>
+                {renderChannelTag(hero.channel)}
+                {hero.publishedAt ? <time dateTime={hero.publishedAt}>{formatNewsDate(hero.publishedAt)}</time> : null}
+              </div>
+            ) : null}
           </div>
         </article>
 
@@ -102,7 +108,9 @@ const NewsEditorialFeed = ({ items, activeChannel, onChannelClick }: NewsEditori
                   <div className={`${styles.coverFrame} ${styles.sideCover} ${variantClass}`}>
                     <span className={styles.focusBadge}>{label}</span>
                     <div className={styles.sidePoster}>
-                      <span className={styles.sidePosterChannel}>{item.channel || "NEWS"}</span>
+                      {showChannelTag(item.channel) ? (
+                        <span className={styles.sidePosterChannel}>{item.channel}</span>
+                      ) : null}
                       <div className={styles.sidePosterTitle}>{item.title}</div>
                       {item.description ? (
                         <p className={styles.sidePosterDesc}>{item.description}</p>
@@ -125,10 +133,12 @@ const NewsEditorialFeed = ({ items, activeChannel, onChannelClick }: NewsEditori
                         item.title
                       )}
                     </h3>
-                    <div className={styles.metaRow}>
-                      {renderChannelTag(item.channel)}
-                      {item.publishedAt ? <time dateTime={item.publishedAt}>{formatNewsDate(item.publishedAt)}</time> : null}
-                    </div>
+                    {showChannelTag(item.channel) || item.publishedAt ? (
+                      <div className={styles.metaRow}>
+                        {renderChannelTag(item.channel)}
+                        {item.publishedAt ? <time dateTime={item.publishedAt}>{formatNewsDate(item.publishedAt)}</time> : null}
+                      </div>
+                    ) : null}
                   </div>
                 </article>
               );
@@ -142,20 +152,24 @@ const NewsEditorialFeed = ({ items, activeChannel, onChannelClick }: NewsEditori
         <section className={styles.recentSection} aria-label="最新资讯">
           <header className={styles.recentHeader}>
             <span className={styles.recentEyebrow}>RECENT NEWS</span>
-            <span className={styles.recentSub}>最新实时聚合 · 共 {items.length} 条</span>
+            <span className={styles.recentSub}>共 {items.length} 条</span>
           </header>
 
           <div className={styles.recentGrid}>
-            {recent.map((item) => (
-              <article key={item.id} className={styles.recentCard}>
-                <div className={styles.recentMeta}>
-                  {renderChannelTag(item.channel)}
-                  {item.publishedAt ? (
-                    <time className={styles.recentTime} dateTime={item.publishedAt}>
-                      {formatNewsDate(item.publishedAt)}
-                    </time>
+            {recent.map((item) => {
+              const hasChannel = showChannelTag(item.channel);
+              return (
+                <article key={item.id} className={styles.recentCard}>
+                  {hasChannel || item.publishedAt ? (
+                    <div className={styles.recentMeta}>
+                      {renderChannelTag(item.channel)}
+                      {item.publishedAt ? (
+                        <time className={styles.recentTime} dateTime={item.publishedAt}>
+                          {formatNewsDate(item.publishedAt)}
+                        </time>
+                      ) : null}
+                    </div>
                   ) : null}
-                </div>
 
                 <h3 className={styles.recentTitle}>
                   {item.sourceUrl ? (
@@ -173,24 +187,9 @@ const NewsEditorialFeed = ({ items, activeChannel, onChannelClick }: NewsEditori
                 </h3>
 
                 {item.description ? <p className={styles.recentDesc}>{item.description}</p> : null}
-
-                {item.sourceUrl ? (
-                  <span className={styles.recentFooter} aria-hidden="true">
-                    阅读原文
-                    <svg viewBox="0 0 16 16" width="12" height="12">
-                      <path
-                        d="M4 12L12 4M12 4H6M12 4v6"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </span>
-                ) : null}
               </article>
-            ))}
+              );
+            })}
           </div>
         </section>
       ) : null}

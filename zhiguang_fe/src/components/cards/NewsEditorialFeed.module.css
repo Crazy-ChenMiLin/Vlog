@@ -224,33 +224,28 @@
 }
 
 .channelTag {
-  font-weight: 700;
-  color: var(--color-text-strong);
+  font-weight: 500;
+  color: var(--color-text-muted);
 }
 
 .channelButton {
   position: relative;
   z-index: 2;
-  padding: 2px 8px;
-  margin-left: -8px;
+  padding: 2px 6px;
+  margin-left: -6px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   font-size: 12px;
-  font-weight: 700;
-  color: var(--color-text);
+  font-weight: 500;
+  color: var(--color-text-muted);
   cursor: pointer;
   transition: color 0.16s ease, background 0.16s ease;
 }
 
 .channelButton:hover {
   color: var(--color-primary-strong);
-  background: rgba(195, 95, 47, 0.1);
-}
-
-.channelButtonActive {
-  color: var(--color-primary-strong);
-  background: rgba(195, 95, 47, 0.14);
+  background: rgba(195, 95, 47, 0.08);
 }
 
 .cardLink {
@@ -369,17 +364,6 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-}
-
-.recentFooter {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: auto;
-  padding-top: 2px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-primary-strong);
 }
 
 @media (max-width: 1060px) {
