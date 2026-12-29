@@ -191,6 +191,13 @@ describe("HomePage 原创文章筛选与付费标价", () => {
         priceType: "all"
       });
     });
+
+    expect(screen.getByLabelText("搜索结果文章类型筛选")).toBeInTheDocument();
+    expect(await screen.findByText("换一个关键词试试，或返回知识广场浏览全部知文。")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "清空搜索" }));
+    expect(await screen.findByRole("tab", { name: "原创文章" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("搜索结果文章类型筛选")).not.toBeInTheDocument();
   });
 
   it("登录时默认推荐，切换价格或排序时从第一页开始", async () => {
