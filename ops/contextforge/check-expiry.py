@@ -4,6 +4,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import json
 import re
+import sys
+from contextlib import nullcontext
 
 
 MAX_METADATA_BYTES = 4096
@@ -47,13 +49,15 @@ def check(report, now, warn_days):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('report', type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('report', type=Path, nargs='?')
+    source.add_argument('--metadata-stdin', action='store_true', help='Read bounded expiration metadata from stdin')
     parser.add_argument('--warn-days', type=int, default=3)
     args = parser.parse_args()
     if args.warn_days < 0:
         parser.error('--warn-days must be nonnegative')
     try:
-        with args.report.open('rb') as file:
+        with (nullcontext(sys.stdin.buffer) if args.metadata_stdin else args.report.open('rb')) as file:
             ok = check(load_metadata(file), datetime.now(timezone.utc), args.warn_days)
     except (ValueError, OSError, TypeError, OverflowError):
         raise SystemExit('Cannot verify recorded credential expiration metadata.') from None

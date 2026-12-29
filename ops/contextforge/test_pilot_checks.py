@@ -119,6 +119,8 @@ class ManifestPolicyTests(unittest.TestCase):
                        'origin': self.origin, 'allowed': sorted(names), 'tool': called}
             (state / file).write_text(json.dumps(payload), encoding='utf-8')
         (state / 'pilot-ca.pem').write_text('synthetic certificate', encoding='utf-8')
+        expiry_data = b'{"reader":"2027-01-04T00:00:00Z","pmm_viewer":"2027-01-27T00:00:00Z"}'
+        (state / 'credential-expiry.json').write_bytes(expiry_data)
         destination = state / 'pilot-report-fixture.json'
         commands = []
 
@@ -130,6 +132,9 @@ class ManifestPolicyTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command, tls_result)
             if any(Path(part).name == 'check-expiry.py' for part in command):
                 commands.append('expiry')
+                self.assertIn('--metadata-stdin', command)
+                self.assertEqual(kwargs['input'], expiry_data)
+                self.assertNotIn(str(state / 'credential-expiry.json'), command)
                 return subprocess.CompletedProcess(command, 0)
             if command[0] == 'docker':
                 commands.append('canary')

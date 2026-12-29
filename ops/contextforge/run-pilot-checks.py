@@ -183,8 +183,9 @@ def run():
     except subprocess.TimeoutExpired:
         print('TLS certificate check exceeded its time budget.', file=sys.stderr, flush=True)
         report['tls_window_ok'] = report['tls_verified'] = False
-    expiry = subprocess.run([sys.executable, str(root / 'check-expiry.py'), str(state / 'credential-expiry.json'),
-                             '--warn-days', str(args.warn_days)], timeout=10)
+    metadata = read_protected(state / 'credential-expiry.json', state, 4096)
+    expiry = subprocess.run([sys.executable, str(root / 'check-expiry.py'), '--metadata-stdin',
+                             '--warn-days', str(args.warn_days)], input=metadata, timeout=10)
     report['credential_window_ok'] = expiry.returncode == 0
     failed = not (report['credential_window_ok'] and report['tls_window_ok'])
     token = None
