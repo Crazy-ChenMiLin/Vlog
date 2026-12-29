@@ -474,13 +474,6 @@ const HomePage = () => {
     setSearchParams(next);
   }, [input, query, executeSearch, searchParams, setSearchParams]);
 
-  const clearSearch = useCallback(() => {
-    setInput("");
-    setSuggestions([]);
-    const next = new URLSearchParams(searchParams);
-    next.delete("q");
-    setSearchParams(next);
-  }, [searchParams, setSearchParams]);
 
   const handleInputChange = useCallback((val: string) => {
     setInput(val);
@@ -693,38 +686,21 @@ const HomePage = () => {
           </div>
         ) : null}
         {searching ? (
-          <>
-            <header className={`${styles.feedHeader} ${styles.searchHeader}`}>
-              <div className={styles.searchTitle}>
-                <h2>搜索「{query}」</h2>
-                <span className={styles.searchMeta}>
-                  {searchLoading
-                    ? "搜索中…"
-                    : searchItems.length
-                      ? `已加载 ${searchItems.length} 条${searchHasMore ? "，继续下滑加载更多" : ""}`
-                      : "没有找到相关内容"}
-                </span>
-              </div>
-              <button type="button" className={styles.clearButton} onClick={clearSearch}>
-                {tab === "news" ? "返回科技资讯" : "返回知识广场"}
-              </button>
-            </header>
-            <div className={styles.newsFilterBar} aria-label="搜索结果文章类型筛选">
-              <div className={styles.channelChips}>
-                {ARTICLE_PRICE_FILTERS.map(option => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    className={`${styles.channelChip} ${priceType === option.value ? styles.channelChipActive : ""}`}
-                    aria-pressed={priceType === option.value}
-                    onClick={() => togglePriceType(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
+          <div className={styles.newsFilterBar} aria-label="搜索结果文章类型筛选">
+            <div className={styles.channelChips}>
+              {ARTICLE_PRICE_FILTERS.map(option => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={`${styles.channelChip} ${priceType === option.value ? styles.channelChipActive : ""}`}
+                  aria-pressed={priceType === option.value}
+                  onClick={() => togglePriceType(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
             </div>
-          </>
+          </div>
         ) : null}
 
         {searching && showLoginHint && !user ? (

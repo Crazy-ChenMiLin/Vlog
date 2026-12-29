@@ -167,6 +167,11 @@ describe("HomePage 原创文章筛选与付费标价", () => {
       });
     });
 
+    expect(screen.queryByRole("heading", { name: "搜索「Redis」" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "返回知识广场" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "返回科技资讯" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/继续下滑加载更多/)).not.toBeInTheDocument();
+
     await user.click(screen.getByRole("button", { name: "付费文章" }));
     await waitFor(() => {
       expect(mockedSearch.query).toHaveBeenCalledWith({
