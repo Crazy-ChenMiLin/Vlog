@@ -88,7 +88,7 @@ class ManifestPolicyTests(unittest.TestCase):
 
     def test_replacement_token_input_is_bounded(self):
         self.assertEqual(pilot.validated_token(io.StringIO('synthetic-token\r\n')), 'synthetic-token')
-        for value in ('', 'a b', 'a\nb', 'a' * 8193):
+        for value in ('', 'a b', 'a\nb', 'a\n\n', 'a\x00', 'aé', 'a' * 8193):
             with self.assertRaises(ValueError):
                 pilot.validated_token(io.StringIO(value))
 

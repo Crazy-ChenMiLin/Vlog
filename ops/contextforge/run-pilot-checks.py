@@ -1,11 +1,13 @@
 """Run bounded checks for the deployed private Zhiguang ContextForge pilot."""
 import argparse
 from datetime import datetime, timezone
+import io
 import json
 import os
 from pathlib import Path
 import re
 import secrets
+import stat
 import subprocess
 import sys
 import time
@@ -23,11 +25,20 @@ PILOTS = (
 )
 
 
-def protected_json(path, directory):
+def read_protected(path, directory, limit):
     if path.parent.resolve(strict=True) != directory or path.is_symlink() or not path.is_file():
         raise ValueError('Expected a regular file in the protected state directory')
-    with path.open('rb') as file:
-        data = file.read(65537)
+    flags = os.O_RDONLY | getattr(os, 'O_BINARY', 0)
+    if os.name == 'posix':
+        flags |= os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(path, flags), 'rb') as file:
+        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+            raise ValueError('Expected a regular protected file after opening')
+        return file.read(limit + 1)
+
+
+def protected_json(path, directory):
+    data = read_protected(path, directory, 65536)
     if len(data) > 65536:
         raise ValueError('Protected metadata exceeds limit')
 
@@ -123,9 +134,9 @@ def canary_failure_category(stderr):
 
 
 def validated_token(source):
-    value = source.read(8194)
-    token = value.rstrip('\r\n')
-    if not token or len(token) > 8192 or any(char.isspace() for char in token):
+    value = source.read(8195)
+    token = value.removesuffix('\r\n') if value.endswith('\r\n') else value.removesuffix('\n')
+    if not token or len(token) > 8192 or any(not ('!' <= char <= '~') for char in token):
         raise ValueError('Reader token input is invalid')
     return token
 
@@ -177,8 +188,10 @@ def run():
         if args.reader_token_stdin:
             token = validated_token(sys.stdin)
         else:
-            with (state / 'reader-canary.token').open(encoding='utf-8') as file:
-                token = validated_token(file)
+            raw_token = read_protected(state / 'reader-canary.token', state, 8194)
+            if len(raw_token) > 8194:
+                raise ValueError('Reader token input is too large')
+            token = validated_token(io.StringIO(raw_token.decode('utf-8')))
     else:
         print('Skipping authenticated canaries: ingress TLS was not verified.', file=sys.stderr, flush=True)
     for label, endpoint, expected, called, excluded in manifests:
