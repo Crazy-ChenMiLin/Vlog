@@ -650,6 +650,11 @@
     padding: 12px;
   }
 
+  .featureStage {
+    min-height: 0;
+    padding: 14px;
+  }
+
   .heroStage {
     padding: 16px;
     min-height: 176px;
