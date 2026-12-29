@@ -622,8 +622,20 @@ def main():
             result = subprocess.run([*db, 'pg_restore', '--exit-on-error', '--single-transaction', '--role=contextforge_app',
                                      '--no-owner', '--no-privileges', '-U', 'contextforge', '-d', database],
                                     cwd=root, env=env, input=archive, capture_output=True, timeout=50)
-            if not expect_failure and result.returncode != 0:
-                raise RuntimeError(f'pg_restore failed (exit {result.returncode})')
+            if not expect_failure:
+                if result.returncode != 0:
+                    raise RuntimeError(f'pg_restore failed (exit {result.returncode})')
+                isolation = sql(database, """
+                    SELECT has_schema_privilege('contextforge_app', 'public', 'CREATE'),
+                           NOT EXISTS (SELECT 1 FROM pg_namespace n
+                                       CROSS JOIN LATERAL aclexplode(COALESCE(n.nspacl, acldefault('n', n.nspowner))) a
+                                       WHERE n.nspname = 'public' AND a.grantee = 0 AND a.privilege_type = 'CREATE'),
+                           NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                                       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'S')
+                                             AND c.relowner <> 'contextforge_app'::regrole)
+                """)
+                if isolation != 't|t|t':
+                    raise RuntimeError('Restored schema creation rights or relation ownership differ from the pilot policy')
             return result.returncode
 
         archive = dump_database()
@@ -636,11 +648,7 @@ def main():
         restore('contextforge_restore', archive)
         archive_restored_at = time.monotonic()
         print(f'Fixture target setup and pg_restore completed in {archive_restored_at - started:.2f}s (not a production RTO).')
-        owners = sql('contextforge_restore', "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' "
-                     "AND tableowner <> 'contextforge_app'")
-        if owners != '0':
-            raise RuntimeError('Restored application tables are not owned by the dedicated gateway role')
-        print('PASS: restored database denies unrelated roles; the dedicated gateway role owns the application tables.')
+        print('PASS: restored database denies unrelated roles and PUBLIC schema creation; the gateway owns application tables and sequences.')
         actual = snapshot('contextforge_restore')
         if actual != expected:
             raise RuntimeError('Restored identity, virtual service, tool, or audit counts do not match fixture')
