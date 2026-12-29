@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent } from "react";
-import { SearchIcon } from "@/components/icons/Icon";
+import { CloseIcon, SearchIcon } from "@/components/icons/Icon";
 import styles from "./SearchBar.module.css";
 
 type SearchBarProps = {
@@ -7,16 +7,26 @@ type SearchBarProps = {
   value: string;
   onChange: (value: string) => void;
   onSubmit?: () => void;
+  onClear?: () => void;
   buttonLabel?: string;
   suggestions?: string[];
   suggestLoading?: boolean;
   onSuggestionClick?: (value: string) => void;
 };
 
-const SearchBar = ({ placeholder, value, onChange, onSubmit, buttonLabel = "搜索", suggestions = [], suggestLoading = false, onSuggestionClick }: SearchBarProps) => {
+const SearchBar = ({ placeholder, value, onChange, onSubmit, onClear, buttonLabel = "搜索", suggestions = [], suggestLoading = false, onSuggestionClick }: SearchBarProps) => {
   const [focused, setFocused] = useState(false);
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     onChange(event.target.value);
+  };
+
+  const handleClear = () => {
+    if (onClear) {
+      onClear();
+    } else {
+      onChange("");
+    }
+    setFocused(false);
   };
 
   return (
@@ -35,6 +45,17 @@ const SearchBar = ({ placeholder, value, onChange, onSubmit, buttonLabel = "搜�
           }
         }}
       />
+      {value.length > 0 && (
+        <button
+          className={styles.clearButton}
+          type="button"
+          aria-label="清空搜索"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={handleClear}
+        >
+          <CloseIcon width={16} height={16} strokeWidth={2} />
+        </button>
+      )}
       <button className={styles.button} type="button" onClick={onSubmit}>
         {buttonLabel}
       </button>

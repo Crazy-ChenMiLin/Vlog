@@ -474,6 +474,13 @@ const HomePage = () => {
     setSearchParams(next);
   }, [input, query, executeSearch, searchParams, setSearchParams]);
 
+  const clearSearch = useCallback(() => {
+    setInput("");
+    setSuggestions([]);
+    const next = new URLSearchParams(searchParams);
+    next.delete("q");
+    setSearchParams(next);
+  }, [searchParams, setSearchParams]);
 
   const handleInputChange = useCallback((val: string) => {
     setInput(val);
@@ -575,6 +582,7 @@ const HomePage = () => {
               setInput(s);
               submitSearch(s);
             }}
+            onClear={clearSearch}
             onSubmit={() => submitSearch()}
           />
         </MainHeader>
