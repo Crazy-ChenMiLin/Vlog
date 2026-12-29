@@ -27,7 +27,8 @@ export const WaterfallLayout = <T,>({
     const w = window.innerWidth;
     if (w < 680) return 1;
     if (w < 1040) return 2;
-    return 3;
+    if (w < 1520) return 3;
+    return 4;
   });
 
   useEffect(() => {
@@ -41,8 +42,9 @@ export const WaterfallLayout = <T,>({
 
     const computeColumns = (width: number) => {
       if (width < 640) return 1;
-      if (width < 1000) return 2;
-      return 3;
+      if (width < 980) return 2;
+      if (width < 1340) return 3;
+      return 4;
     };
 
     setColumnCount(computeColumns(el.offsetWidth));

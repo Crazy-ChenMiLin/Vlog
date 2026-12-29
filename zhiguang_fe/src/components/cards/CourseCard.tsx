@@ -8,7 +8,7 @@ import QuickPayModal from "@/features/market/QuickPayModal";
 import { useAuth } from "@/context/AuthContext";
 import { knowpostService } from "@/services/knowpostService";
 import type { KnowpostDetailResponse, VisibleScope } from "@/types/knowpost";
-import { formatPriceLabel, resolveCoverTopic } from "./cardHelpers";
+import { formatPaidBadgeText, resolveCoverTopic } from "./cardHelpers";
 import styles from "./CourseCard.module.css";
 
 const renderEmHighlightedText = (text: string): ReactNode => {
@@ -268,11 +268,11 @@ const CourseCard = ({
         {paidContent ? (
           entitled ? (
             <span className={clsx(styles.paidBadge, styles.paidBadgeOwned)}>
-              已购 · {formatPriceLabel(priceFen)}
+              {formatPaidBadgeText(true, priceFen)}
             </span>
           ) : editable ? (
             <span className={styles.paidBadge}>
-              付费 · {formatPriceLabel(priceFen)}
+              {formatPaidBadgeText(false, priceFen)}
             </span>
           ) : (
             <button
@@ -286,7 +286,7 @@ const CourseCard = ({
               aria-label={`购买《${title}》`}
               title="扫码购买"
             >
-              付费 · {formatPriceLabel(priceFen)}
+              {formatPaidBadgeText(false, priceFen)}
             </button>
           )
         ) : null}
