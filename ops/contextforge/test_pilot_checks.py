@@ -1,6 +1,8 @@
 import importlib.util
 import io
 import json
+import os
+import stat
 from pathlib import Path
 import subprocess
 import sys
@@ -127,6 +129,8 @@ class ManifestPolicyTests(unittest.TestCase):
                 validate.assert_called_once()
             else:
                 validate.assert_not_called()
+        if os.name == 'posix':
+            self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o600)
         report = json.loads(destination.read_text(encoding='utf-8'))
         self.assertEqual(report['tls_verified'], verify)
         self.assertFalse(report['tls_window_ok'])

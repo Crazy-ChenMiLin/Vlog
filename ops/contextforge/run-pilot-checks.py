@@ -233,7 +233,12 @@ def run():
     report['finished_at'] = datetime.now(timezone.utc).isoformat()
     report['ok'] = not failed
     if destination:
-        with destination.open('x', encoding='utf-8') as file:
+        # Keep optional trace identifiers as private as the state directory.
+        # Exclusive creation preserves the previous no-overwrite guarantee.
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        if os.name == 'posix':
+            flags |= os.O_NOFOLLOW
+        with os.fdopen(os.open(destination, flags, 0o600), 'w', encoding='utf-8') as file:
             json.dump(report, file, indent=2)
             file.write('\n')
         print('Aggregate pilot report saved.', flush=True)
