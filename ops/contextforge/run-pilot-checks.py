@@ -32,8 +32,12 @@ def read_protected(path, directory, limit):
     if os.name == 'posix':
         flags |= os.O_NOFOLLOW | os.O_NONBLOCK
     with os.fdopen(os.open(path, flags), 'rb') as file:
-        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+        opened = os.fstat(file.fileno())
+        if not stat.S_ISREG(opened.st_mode):
             raise ValueError('Expected a regular protected file after opening')
+        if os.name == 'posix' and (stat.S_IMODE(opened.st_mode) & 0o077 or opened.st_nlink != 1
+                                   or opened.st_uid != directory.stat().st_uid):
+            raise ValueError('Protected file mode, owner or link count does not match state directory')
         return file.read(limit + 1)
 
 

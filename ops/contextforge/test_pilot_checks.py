@@ -20,6 +20,10 @@ class ManifestPolicyTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
+        # Fixture metadata must match the production owner-only policy.
+        if os.name == 'posix':
+            saved_umask = os.umask(0o077)
+            self.addCleanup(os.umask, saved_umask)
         self.origin = 'https://gateway.example.invalid:9444'
         self.entry = pilot.PILOTS[1]
         self.manifest = {'serverId': 'a' * 32, 'origin': self.origin, 'allowed': sorted(self.entry[2]), 'tool': self.entry[3]}
@@ -27,6 +31,20 @@ class ManifestPolicyTests(unittest.TestCase):
     def check(self):
         (self.root / self.entry[1]).write_text(json.dumps(self.manifest), encoding='utf-8')
         return pilot.checked_manifest(self.root, self.entry, self.origin)
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX mode and hard-link semantics')
+    def test_protected_state_rejects_broad_mode_or_extra_link(self):
+        state = self.root.resolve()
+        path = state / 'reader-fixture.token'
+        path.write_bytes(b'fixture')
+        self.assertEqual(pilot.read_protected(path, state, 8), b'fixture')
+        path.chmod(0o644)
+        with self.assertRaises(ValueError):
+            pilot.read_protected(path, state, 8)
+        path.chmod(0o600)
+        os.link(path, state / 'extra-link')
+        with self.assertRaises(ValueError):
+            pilot.read_protected(path, state, 8)
 
     def test_correct_manifest_resolves_exact_virtual_url(self):
         self.assertEqual(self.check()[1], self.origin + '/servers/' + 'a' * 32 + '/mcp')

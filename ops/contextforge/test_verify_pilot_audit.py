@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -15,6 +16,9 @@ class PilotAuditVerificationTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.state = Path(tmp.name).resolve()
+        if os.name == 'posix':
+            saved_umask = os.umask(0o077)
+            self.addCleanup(os.umask, saved_umask)
         self.path = self.state / 'pilot-report-fixture.json'
         self.origin = 'https://pilot.example.invalid'
         self.report = {'ok': True, 'checked_at': self.instant(0), 'finished_at': self.instant(9), 'services': {}}
