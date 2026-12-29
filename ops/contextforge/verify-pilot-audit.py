@@ -27,7 +27,13 @@ def protected_json(path, directory):
         data = file.read(65537)
     if len(data) > 65536:
         raise ValueError('Protected metadata exceeds limit')
-    result = json.loads(data)
+    def unique_pairs(pairs):
+        value = dict(pairs)
+        if len(value) != len(pairs):
+            raise ValueError('Duplicate protected metadata field')
+        return value
+
+    result = json.loads(data, object_pairs_hook=unique_pairs)
     if not isinstance(result, dict):
         raise ValueError('Invalid protected metadata')
     return result

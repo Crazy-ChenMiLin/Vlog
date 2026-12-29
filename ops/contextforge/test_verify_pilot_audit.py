@@ -70,6 +70,16 @@ class PilotAuditVerificationTests(unittest.TestCase):
         self.assertEqual(verifier.verify(self.state, self.path, self.origin, audit_directory=directory),
                          {'Zhiguang': False, 'PMM': False})
 
+    def test_duplicate_report_or_manifest_fields_are_rejected(self):
+        self.path.write_text('{"ok":false,' + json.dumps(self.report)[1:], encoding='utf-8')
+        with self.assertRaises(ValueError):
+            verifier.verify(self.state, self.path, self.origin, b'')
+        manifest = self.state / 'pilot.json'
+        text = manifest.read_text(encoding='utf-8')
+        manifest.write_text('{"email":"other@example.invalid",' + text[1:], encoding='utf-8')
+        with self.assertRaises(ValueError):
+            self.verify()
+
     def test_duplicate_success_is_not_a_match(self):
         self.spans.append(self.spans[0])
         self.assertEqual(self.verify(), {'Zhiguang': False, 'PMM': True})
