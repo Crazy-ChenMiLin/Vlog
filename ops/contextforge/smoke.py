@@ -634,7 +634,8 @@ def main():
         print('PASS: truncated archive failed closed and left no application tables; damaged database was not started.')
         started = time.monotonic()
         restore('contextforge_restore', archive)
-        print(f'Fixture pg_restore completed in {time.monotonic() - started:.2f}s (not a production RTO).')
+        archive_restored_at = time.monotonic()
+        print(f'Fixture target setup and pg_restore completed in {archive_restored_at - started:.2f}s (not a production RTO).')
         owners = sql('contextforge_restore', "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' "
                      "AND tableowner <> 'contextforge_app'")
         if owners != '0':
@@ -656,6 +657,9 @@ def main():
                            cwd=root, env=restored_env, check=True, timeout=180)
 
         start_from('contextforge_restore')
+        gateway_ready_at = time.monotonic()
+        print(f'Fixture gateway healthy {gateway_ready_at - started:.2f}s after target setup began (not a production RTO).')
+
         def login(email, password):
             return api('/auth/email/login', {'email': email, 'password': password})['access_token']
         restored_admin = login(env['PLATFORM_ADMIN_EMAIL'], env['PLATFORM_ADMIN_PASSWORD'])
@@ -683,6 +687,7 @@ def main():
         print('PASS: restored gateway rejected anonymous access and denied old/fresh credentials of the removed reader and the outsider.')
         # Recover an older snapshot independently. Its membership is stale: demonstrate
         # that solely inside the fixture before replaying the removal through the admin API.
+        replay_started = time.monotonic()
         restore('contextforge_before_removal', before_removal)
         start_from('contextforge_before_removal')
         restored_admin = login(env['PLATFORM_ADMIN_EMAIL'], env['PLATFORM_ADMIN_PASSWORD'])
@@ -734,6 +739,8 @@ def main():
         if code != 200 or not result or result.get('result', {}).get('isError') or not result.get('result', {}).get('content'):
             raise RuntimeError('Restored authorized tool did not return content')
         print('PASS: a newly authorized member can list exactly the restored allowlist and call its read-only tool.')
+        print(f'Fixture older-snapshot recovery through replay and successful read-only call: '
+              f'{time.monotonic() - replay_started:.2f}s (not a production RTO).')
 
     docker('config', '-q')
     try:
