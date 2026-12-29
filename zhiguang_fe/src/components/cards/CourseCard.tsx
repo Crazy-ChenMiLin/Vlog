@@ -8,6 +8,7 @@ import QuickPayModal from "@/features/market/QuickPayModal";
 import { useAuth } from "@/context/AuthContext";
 import { knowpostService } from "@/services/knowpostService";
 import type { KnowpostDetailResponse, VisibleScope } from "@/types/knowpost";
+import { formatPriceLabel, resolveCoverTopic } from "./cardHelpers";
 import styles from "./CourseCard.module.css";
 
 const renderEmHighlightedText = (text: string): ReactNode => {
@@ -43,14 +44,6 @@ const compactCoverTitle = (value: string) => {
   return cleaned.length > 12 ? `${cleaned.slice(0, 12)}\n${cleaned.slice(12, 20)}` : cleaned;
 };
 
-const coverTopic = (tags: string[]) => {
-  const latinTag = tags.find(tag => /[A-Za-z]/.test(tag));
-  if (latinTag) {
-    return latinTag.replace(/^#/, "").toUpperCase();
-  }
-  return (tags[0] ?? "知光").replace(/^#/, "");
-};
-
 const buildCoverLines = (topic: string, title: string) => {
   const titleLines = title.split("\n").map(line => line.trim()).filter(Boolean);
   const normalizedTopic = topic.trim();
@@ -58,12 +51,6 @@ const buildCoverLines = (topic: string, title: string) => {
     ? [normalizedTopic, ...titleLines]
     : titleLines;
   return lines.slice(0, 2);
-};
-
-const formatPriceLabel = (fen?: number | null) => {
-  if (fen === null || fen === undefined) return "付费";
-  const yuan = fen / 100;
-  return Number.isInteger(yuan) ? `¥${yuan}` : `¥${yuan.toFixed(2)}`;
 };
 
 export type CourseCardProps = {
@@ -132,7 +119,7 @@ const CourseCard = ({
   const [payOpen, setPayOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const coverKicker = coverTopic(tags ?? []);
+  const coverKicker = resolveCoverTopic(tags ?? []);
   const generatedCoverTitle = compactCoverTitle(title);
   const generatedCoverLines = buildCoverLines(coverKicker, generatedCoverTitle);
   const paidContent = isPaid || !isFree;

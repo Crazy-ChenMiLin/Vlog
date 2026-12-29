@@ -14,6 +14,7 @@ import { searchService } from "@/services/searchService";
 import type { FeedItem, FeedPriceType } from "@/types/knowpost";
 import type { BotPostChannelItem, BotPostItem } from "@/types/botpost";
 import NewsEditorialFeed from "@/components/cards/NewsEditorialFeed";
+import PostsSectionedFeed from "@/components/cards/PostsSectionedFeed";
 import AuthStatus from "@/features/auth/AuthStatus";
 import HomeSplash from "@/components/common/HomeSplash";
 import { useAuth } from "@/context/AuthContext";
@@ -585,7 +586,7 @@ const HomePage = () => {
           />
         </MainHeader>
       }
-      variant="cardless"
+      variant="canvas"
     >
       {searching || tab === "news" ? null : <HomeSplash />}
 
@@ -759,12 +760,11 @@ const HomePage = () => {
             onChannelClick={handleCardChannelClick}
           />
         ) : (
-          <WaterfallLayout
+          <PostsSectionedFeed
             items={items}
-            getItemKey={(item) => item.id}
             estimateHeight={estimateFeedItemHeight}
-            gap={18}
-            renderItem={renderCard}
+            renderCard={renderCard}
+            onPurchased={markPurchased}
           />
         )}
 
