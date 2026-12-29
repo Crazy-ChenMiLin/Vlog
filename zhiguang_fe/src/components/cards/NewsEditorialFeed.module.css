@@ -310,6 +310,12 @@
   gap: 16px;
 }
 
+@media (min-width: 1440px) {
+  .recentGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 .recentCard {
   position: relative;
   display: flex;

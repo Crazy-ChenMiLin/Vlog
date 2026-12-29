@@ -1,19 +1,45 @@
 .wrapper {
+  --section-card-bg: var(--color-surface, #fffdf7);
+  --section-card-border: var(--color-border-soft, rgba(83, 75, 64, 0.09));
+  --section-card-border-hover: var(--color-border, rgba(83, 75, 64, 0.16));
+  --section-hero-bg: linear-gradient(135deg, #211d1a 0%, #312822 65%, #4a3123 100%);
+  --section-hero-ink: #f8f4ec;
+  --section-hero-kicker: #eab08e;
+  --section-blue-surface: linear-gradient(150deg, #fffdf7 0%, #f4f7fb 100%);
+  --section-blue-tint: #e9f0f8;
+  --section-blue-ink: #2b5486;
+  --section-amber-surface: linear-gradient(150deg, #fffdf7 0%, #fcf4e7 100%);
+  --section-amber-tint: #faeedc;
+  --section-amber-ink: #925617;
+  --section-warm-panel: linear-gradient(145deg, #f5ede0 0%, #fffdf7 100%);
+  --section-feature-stage: linear-gradient(155deg, #f3ecdf 0%, #eeebe3 100%);
+
   display: flex;
   flex-direction: column;
   gap: 28px;
 }
 
 .spotlightSection,
+.digestSection,
 .moreSection {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
+.paidSection {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 22px;
+  border-radius: 18px;
+  border: 1px solid var(--section-card-border-hover);
+  background: var(--section-warm-panel);
+}
+
 .sectionRule {
   height: 1px;
-  background: linear-gradient(90deg, var(--color-border, rgba(83, 75, 64, 0.16)), var(--color-border-soft, rgba(83, 75, 64, 0.09)), transparent);
+  background: linear-gradient(90deg, var(--section-card-border-hover), var(--section-card-border), transparent);
 }
 
 .sectionHeader {
@@ -57,8 +83,8 @@
   flex-direction: column;
   justify-content: space-between;
   border-radius: 16px;
-  border: 1px solid var(--color-border-soft, rgba(83, 75, 64, 0.09));
-  background: var(--color-surface, #fffdf7);
+  border: 1px solid var(--section-card-border);
+  background: var(--section-card-bg);
   box-shadow: 0 6px 20px rgba(44, 39, 33, 0.045);
   overflow: hidden;
   transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
@@ -68,7 +94,7 @@
 
 .spotlightCard:hover {
   transform: translateY(-3px);
-  border-color: var(--color-border, rgba(83, 75, 64, 0.16));
+  border-color: var(--section-card-border-hover);
   box-shadow: 0 14px 32px rgba(44, 39, 33, 0.09);
 }
 
@@ -93,7 +119,7 @@
 .heroStage {
   position: relative;
   flex: 1;
-  min-height: 212px;
+  min-height: 224px;
   padding: 20px 22px;
   border-radius: 12px;
   overflow: hidden;
@@ -101,8 +127,8 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 14px;
-  background: linear-gradient(135deg, #211d1a 0%, #312822 65%, #4a3123 100%);
-  color: #f8f4ec;
+  background: var(--section-hero-bg);
+  color: var(--section-hero-ink);
 }
 
 .heroCoverImg {
@@ -159,8 +185,6 @@
   font-weight: 600;
   letter-spacing: 0.03em;
   background: rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   color: #fffdf7;
 }
 
@@ -187,7 +211,7 @@
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #eab08e;
+  color: var(--section-hero-kicker);
 }
 
 .heroTitle {
@@ -221,14 +245,14 @@
   flex: 1;
   padding: 15px 16px 12px;
   gap: 10px;
-  background: linear-gradient(150deg, #fffdf7 0%, #f4f7fb 100%);
+  background: var(--section-blue-surface);
 }
 
 .sideCardAmber {
   flex: 1;
   padding: 15px 16px 12px;
   gap: 10px;
-  background: linear-gradient(150deg, #fffdf7 0%, #fcf4e7 100%);
+  background: var(--section-amber-surface);
 }
 
 .sideMain {
@@ -263,13 +287,13 @@
 }
 
 .sideBadgeBlue {
-  background: #e9f0f8;
-  color: #2b5486;
+  background: var(--section-blue-tint);
+  color: var(--section-blue-ink);
 }
 
 .sideBadgeAmber {
-  background: #faeedc;
-  color: #925617;
+  background: var(--section-amber-tint);
+  color: var(--section-amber-ink);
 }
 
 .sideTopBadge {
@@ -296,7 +320,9 @@
   transition: color 0.18s ease;
 }
 
-.spotlightCard:hover .sideTitle {
+.spotlightCard:hover .sideTitle,
+.spotlightCard:hover .featureTitle,
+.spotlightCard:hover .digestTitle {
   color: var(--color-primary-strong, #9f4823);
 }
 
@@ -324,27 +350,190 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-border-soft, rgba(83, 75, 64, 0.09));
+  border: 1px solid var(--section-card-border);
 }
 
 .sideThumbBlue {
-  background: #e9f0f8;
-  color: #2b5486;
+  background: var(--section-blue-tint);
+  color: var(--section-blue-ink);
 }
 
 .sideThumbAmber {
-  background: #faeedc;
-  color: #925617;
+  background: var(--section-amber-tint);
+  color: var(--section-amber-ink);
 }
 
 .sideThumbImg {
   object-fit: cover;
-  border: 1px solid var(--color-border-soft, rgba(83, 75, 64, 0.09));
+  border: 1px solid var(--section-card-border);
+}
+
+/* ---------- 02 · 精选速读（左特写 + 右编号列表） ---------- */
+.digestGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.38fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.featureCard {
+  padding: 16px;
+  gap: 12px;
+}
+
+.featureStage {
+  padding: 18px;
+  border-radius: 12px;
+  border: 1px solid var(--section-card-border);
+  background: var(--section-feature-stage);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 148px;
+  justify-content: space-between;
+}
+
+.featureStageTop {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.featureTag {
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: rgba(195, 95, 47, 0.12);
+  color: var(--color-primary-strong, #9f4823);
+}
+
+.featureTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  line-height: 1.38;
+  font-weight: 700;
+  color: var(--color-text-strong, #191817);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  transition: color 0.18s ease;
+}
+
+.featureExcerpt {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-text-muted, #746f67);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.digestList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.digestRow {
+  flex: 1;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 16px;
+}
+
+.digestIndex {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: var(--color-surface-soft, #eeebe3);
+  color: var(--color-primary-strong, #9f4823);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.digestBody {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.digestHeadRow {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.digestTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  line-height: 1.38;
+  font-weight: 700;
+  color: var(--color-text-strong, #191817);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  transition: color 0.18s ease;
+}
+
+.digestExcerpt {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--color-text-muted, #746f67);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+
+.digestMetaRow {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+/* ---------- 03 · 付费专栏 ---------- */
+.paidGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.paidShowcaseCard {
+  padding: 15px 16px 12px;
+  gap: 10px;
 }
 
 /* ---------- 卡片底部作者与互动区 ---------- */
 .heroFooter,
 .sideFooter {
+  position: relative;
+  z-index: 2;
   margin-top: auto;
   padding-top: 8px;
   border-top: 1px solid rgba(83, 75, 64, 0.07);
@@ -404,8 +593,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  flex-wrap: nowrap;
-  overflow: hidden;
+  flex-wrap: wrap;
 }
 
 .interactiveSlot {
@@ -446,7 +634,8 @@
 }
 
 @media (max-width: 1024px) {
-  .spotlightGrid {
+  .spotlightGrid,
+  .digestGrid {
     grid-template-columns: 1fr;
   }
 
@@ -456,7 +645,8 @@
 }
 
 @media (max-width: 640px) {
-  .heroCard {
+  .heroCard,
+  .featureCard {
     padding: 12px;
   }
 
@@ -466,8 +656,17 @@
   }
 
   .sideCardBlue,
-  .sideCardAmber {
+  .sideCardAmber,
+  .paidShowcaseCard {
     padding: 13px 14px 11px;
+  }
+
+  .paidSection {
+    padding: 14px;
+  }
+
+  .digestRow {
+    padding: 12px;
   }
 
   .sideThumbIcon,
@@ -478,5 +677,20 @@
 
   .tagList {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotlightCard,
+  .heroCoverImg,
+  .sideTitle,
+  .featureTitle,
+  .digestTitle {
+    transition: none;
+  }
+
+  .spotlightCard:hover,
+  .heroCard:hover .heroCoverImg {
+    transform: none;
   }
 }

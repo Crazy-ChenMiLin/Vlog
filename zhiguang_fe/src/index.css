@@ -26,6 +26,7 @@
   --shadow-soft: 0 18px 46px rgba(44, 39, 33, 0.06);
   --shadow-card: 0 12px 30px rgba(44, 39, 33, 0.055);
   --sidebar-width: 204px;
+  --shell-pad-y: 16px;
   --color-nav-active-bg: rgba(232, 226, 215, 0.72);
   --color-search-bg: rgba(255, 255, 255, 0.88);
   --color-search-border: rgba(255, 138, 65, 0.2);
@@ -100,13 +101,13 @@ a {
 }
 
 .app-shell {
-  width: min(1480px, 100%);
+  width: 100%;
   min-width: 0;
   min-height: 100vh;
   display: grid;
   grid-template-columns: var(--sidebar-width) 1fr;
-  gap: 24px;
-  padding: 18px 34px 34px;
+  gap: 20px;
+  padding: var(--shell-pad-y) 24px 28px;
 }
 
 .ghost-button {
@@ -130,11 +131,12 @@ a {
 @media (max-width: 1200px) {
   :root {
     --sidebar-width: 184px;
+    --shell-pad-y: 14px;
   }
 
   .app-shell {
-    gap: 20px;
-    padding: 14px 20px 24px;
+    gap: 18px;
+    padding: var(--shell-pad-y) 18px 24px;
   }
 }
 

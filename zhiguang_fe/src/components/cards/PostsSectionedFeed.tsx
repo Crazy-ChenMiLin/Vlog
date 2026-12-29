@@ -8,7 +8,7 @@ import WaterfallLayout from "@/components/common/WaterfallLayout";
 import QuickPayModal from "@/features/market/QuickPayModal";
 import { useAuth } from "@/context/AuthContext";
 import type { FeedItem } from "@/types/knowpost";
-import { formatPriceLabel, resolveCoverTopic } from "./cardHelpers";
+import { formatPaidBadgeText, splitHeroKickerTags } from "./cardHelpers";
 import styles from "./PostsSectionedFeed.module.css";
 
 export type PostsSectionedFeedProps = {
@@ -18,14 +18,148 @@ export type PostsSectionedFeedProps = {
   onPurchased: (postId: string) => void;
 };
 
-type SpotlightCardProps = {
-  item: FeedItem;
-  slotIndex: 0 | 1 | 2;
-  onPurchased: (postId: string) => void;
+type PostCardActionState = {
+  entitled: boolean;
+  paidContent: boolean;
+  quickBuy: boolean;
+  payOpen: boolean;
+  setPayOpen: (open: boolean) => void;
+  markPaid: () => void;
+  openPay: () => void;
+  handleCardClick: (event: ReactMouseEvent<HTMLAnchorElement>) => void;
 };
 
+const usePostCardPay = (item: FeedItem, onPurchased: (postId: string) => void): PostCardActionState => {
+  const { tokens } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [entitled, setEntitled] = useState(Boolean(item.hasEntitlement));
+  const [payOpen, setPayOpen] = useState(false);
+
+  useEffect(() => {
+    setEntitled(Boolean(item.hasEntitlement));
+  }, [item.hasEntitlement]);
+
+  const paidContent = Boolean(item.isPaid);
+  const quickBuy = paidContent && !entitled;
+
+  const openPay = () => {
+    if (!tokens?.accessToken) {
+      navigate("/login", { state: { from: location.pathname + location.search } });
+      return;
+    }
+    setPayOpen(true);
+  };
+
+  const handleCardClick = (event: ReactMouseEvent<HTMLAnchorElement>) => {
+    if (!quickBuy) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    openPay();
+  };
+
+  const markPaid = () => {
+    setEntitled(true);
+    onPurchased(item.id);
+  };
+
+  return { entitled, paidContent, quickBuy, payOpen, setPayOpen, markPaid, openPay, handleCardClick };
+};
+
+const PaidChip = ({
+  item,
+  paidContent,
+  entitled,
+  onPayClick
+}: {
+  item: FeedItem;
+  paidContent: boolean;
+  entitled: boolean;
+  onPayClick: () => void;
+}) => {
+  if (!paidContent) return null;
+  const label = formatPaidBadgeText(entitled, item.priceFen);
+  if (entitled) {
+    return <span className={clsx(styles.paidBadge, styles.paidBadgeOwned)}>{label}</span>;
+  }
+  return (
+    <button
+      type="button"
+      className={clsx(styles.paidBadge, styles.paidBadgeAction)}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onPayClick();
+      }}
+      aria-label={`购买《${item.title}》`}
+    >
+      {label}
+    </button>
+  );
+};
+
+const AuthorRow = ({ item }: { item: FeedItem }) => {
+  const avatarUrl = item.authorAvatar ?? item.authorAvator;
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [avatarUrl]);
+
+  return (
+    <div className={styles.authorWrap}>
+      {avatarUrl && !avatarFailed ? (
+        <img
+          className={styles.authorAvatarImg}
+          src={avatarUrl}
+          alt={item.authorNickname}
+          onError={() => setAvatarFailed(true)}
+        />
+      ) : (
+        <span className={styles.authorAvatarFallback}>{item.authorNickname?.charAt(0) || "知"}</span>
+      )}
+      <span className={styles.authorName} title={item.authorNickname}>
+        {item.authorNickname}
+      </span>
+    </div>
+  );
+};
+
+const PostLinkOverlay = ({
+  item,
+  quickBuy,
+  onClick
+}: {
+  item: FeedItem;
+  quickBuy: boolean;
+  onClick: (event: ReactMouseEvent<HTMLAnchorElement>) => void;
+}) => (
+  <Link
+    to={`/post/${item.id}`}
+    className={styles.stretchedLink}
+    onClick={onClick}
+    aria-label={quickBuy ? `扫码购买《${item.title}》` : `阅读《${item.title}》`}
+    title={quickBuy ? "扫码购买" : undefined}
+  />
+);
+
+const InteractiveLikeFav = ({ item }: { item: FeedItem }) => (
+  <div className={styles.interactiveSlot}>
+    <LikeFavBar
+      entityId={item.id}
+      compact
+      initialCounts={{ like: item.likeCount ?? 0, fav: item.favoriteCount ?? 0 }}
+      initialState={{ liked: item.liked, faved: item.faved }}
+    />
+  </div>
+);
+
 const SpotlightIcon = ({ variant }: { variant: "blue" | "amber" }) => (
-  <div className={clsx(styles.sideThumbIcon, variant === "blue" ? styles.sideThumbBlue : styles.sideThumbAmber)} aria-hidden="true">
+  <div
+    className={clsx(styles.sideThumbIcon, variant === "blue" ? styles.sideThumbBlue : styles.sideThumbAmber)}
+    aria-hidden="true"
+  >
     {variant === "blue" ? (
       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
         <circle cx="6" cy="6" r="2.5" />
@@ -44,95 +178,20 @@ const SpotlightIcon = ({ variant }: { variant: "blue" | "amber" }) => (
   </div>
 );
 
-const SpotlightCard = ({ item, slotIndex, onPurchased }: SpotlightCardProps) => {
-  const { tokens } = useAuth();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [entitled, setEntitled] = useState(Boolean(item.hasEntitlement));
-  const [payOpen, setPayOpen] = useState(false);
-  const [avatarFailed, setAvatarFailed] = useState(false);
-
+const SpotlightCard = ({
+  item,
+  slotIndex,
+  onPurchased
+}: {
+  item: FeedItem;
+  slotIndex: 0 | 1 | 2;
+  onPurchased: (postId: string) => void;
+}) => {
+  const pay = usePostCardPay(item, onPurchased);
   const isHero = slotIndex === 0;
   const focusLabel = `焦点 0${slotIndex + 1}`;
-  const paidContent = Boolean(item.isPaid);
-  const quickBuy = paidContent && !entitled;
-  const avatarUrl = item.authorAvatar ?? item.authorAvator;
   const tags = item.tags ?? [];
-  const kicker = resolveCoverTopic(tags);
-
-  useEffect(() => {
-    setEntitled(Boolean(item.hasEntitlement));
-  }, [item.hasEntitlement]);
-
-  useEffect(() => {
-    setAvatarFailed(false);
-  }, [avatarUrl]);
-
-  const openPay = () => {
-    if (!tokens?.accessToken) {
-      navigate("/login", { state: { from: location.pathname + location.search } });
-      return;
-    }
-    setPayOpen(true);
-  };
-
-  const handleCardClick = (event: ReactMouseEvent<HTMLAnchorElement>) => {
-    if (!quickBuy) return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    openPay();
-  };
-
-  const renderPaidChip = () => {
-    if (!paidContent) return null;
-    if (entitled) {
-      return <span className={clsx(styles.paidBadge, styles.paidBadgeOwned)}>已购 · {formatPriceLabel(item.priceFen)}</span>;
-    }
-    return (
-      <button
-        type="button"
-        className={clsx(styles.paidBadge, styles.paidBadgeAction)}
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          openPay();
-        }}
-        aria-label={`购买《${item.title}》`}
-      >
-        付费 · {formatPriceLabel(item.priceFen)}
-      </button>
-    );
-  };
-
-  const renderAuthor = () => (
-    <div className={styles.authorWrap}>
-      {avatarUrl && !avatarFailed ? (
-        <img
-          className={styles.authorAvatarImg}
-          src={avatarUrl}
-          alt={item.authorNickname}
-          onError={() => setAvatarFailed(true)}
-        />
-      ) : (
-        <span className={styles.authorAvatarFallback}>{item.authorNickname?.charAt(0) || "知"}</span>
-      )}
-      <span className={styles.authorName} title={item.authorNickname}>
-        {item.authorNickname}
-      </span>
-    </div>
-  );
-
-  const renderLikeFav = () => (
-    <div className={styles.interactiveSlot}>
-      <LikeFavBar
-        entityId={item.id}
-        compact
-        initialCounts={{ like: item.likeCount ?? 0, fav: item.favoriteCount ?? 0 }}
-        initialState={{ liked: item.liked, faved: item.faved }}
-      />
-    </div>
-  );
+  const { kicker, remainingTags } = splitHeroKickerTags(tags);
 
   return (
     <>
@@ -166,7 +225,7 @@ const SpotlightCard = ({ item, slotIndex, onPurchased }: SpotlightCardProps) => 
                   <span className={styles.heroFocusBadge}>{focusLabel}</span>
                   {item.isTop ? <span className={styles.heroTopBadge}>置顶</span> : null}
                 </div>
-                {renderPaidChip()}
+                <PaidChip item={item} paidContent={pay.paidContent} entitled={pay.entitled} onPayClick={pay.openPay} />
               </div>
 
               <div className={styles.heroStageBody}>
@@ -178,16 +237,16 @@ const SpotlightCard = ({ item, slotIndex, onPurchased }: SpotlightCardProps) => 
 
             <div className={styles.heroFooter}>
               <div className={styles.heroAuthorGroup}>
-                {renderAuthor()}
-                {tags.slice(0, 2).length > 0 ? (
+                <AuthorRow item={item} />
+                {remainingTags.slice(0, 2).length > 0 ? (
                   <div className={styles.tagList}>
-                    {tags.slice(0, 2).map((tag) => (
+                    {remainingTags.slice(0, 2).map((tag) => (
                       <Tag key={tag}>#{tag}</Tag>
                     ))}
                   </div>
                 ) : null}
               </div>
-              {renderLikeFav()}
+              <InteractiveLikeFav item={item} />
             </div>
           </>
         ) : (
@@ -196,12 +255,17 @@ const SpotlightCard = ({ item, slotIndex, onPurchased }: SpotlightCardProps) => 
               <div className={styles.sideTextCol}>
                 <div className={styles.sideTopRow}>
                   <div className={styles.badgeCluster}>
-                    <span className={clsx(styles.sideFocusBadge, slotIndex === 1 ? styles.sideBadgeBlue : styles.sideBadgeAmber)}>
+                    <span
+                      className={clsx(
+                        styles.sideFocusBadge,
+                        slotIndex === 1 ? styles.sideBadgeBlue : styles.sideBadgeAmber
+                      )}
+                    >
                       {focusLabel}
                     </span>
                     {item.isTop ? <span className={styles.sideTopBadge}>置顶</span> : null}
                   </div>
-                  {renderPaidChip()}
+                  <PaidChip item={item} paidContent={pay.paidContent} entitled={pay.entitled} onPayClick={pay.openPay} />
                 </div>
                 <h3 className={styles.sideTitle}>{item.title}</h3>
                 {item.description?.trim() ? <p className={styles.sideExcerpt}>{item.description}</p> : null}
@@ -216,33 +280,145 @@ const SpotlightCard = ({ item, slotIndex, onPurchased }: SpotlightCardProps) => 
 
             <div className={styles.sideFooter}>
               <div className={styles.heroAuthorGroup}>
-                {renderAuthor()}
+                <AuthorRow item={item} />
                 {tags[0] ? <Tag>#{tags[0]}</Tag> : null}
               </div>
-              {renderLikeFav()}
+              <InteractiveLikeFav item={item} />
             </div>
           </>
         )}
 
-        <Link
-          to={`/post/${item.id}`}
-          className={styles.stretchedLink}
-          onClick={handleCardClick}
-          aria-label={quickBuy ? `扫码购买《${item.title}》` : `阅读《${item.title}》`}
-          title={quickBuy ? "扫码购买" : undefined}
-        />
+        <PostLinkOverlay item={item} quickBuy={pay.quickBuy} onClick={pay.handleCardClick} />
       </article>
 
-      {payOpen ? (
+      {pay.payOpen ? (
         <QuickPayModal
           postId={item.id}
           title={item.title}
           priceFen={item.priceFen ?? null}
-          onClose={() => setPayOpen(false)}
-          onPaid={(purchasedId) => {
-            setEntitled(true);
-            onPurchased(purchasedId);
-          }}
+          onClose={() => pay.setPayOpen(false)}
+          onPaid={pay.markPaid}
+        />
+      ) : null}
+    </>
+  );
+};
+
+const EditorialFeatureCard = ({ item, onPurchased }: { item: FeedItem; onPurchased: (postId: string) => void }) => {
+  const pay = usePostCardPay(item, onPurchased);
+  const tags = item.tags ?? [];
+  const { kicker, remainingTags } = splitHeroKickerTags(tags);
+
+  return (
+    <>
+      <article className={clsx(styles.spotlightCard, styles.featureCard)}>
+        <div className={styles.featureStage}>
+          <div className={styles.featureStageTop}>
+            <span className={styles.featureTag}>{kicker}</span>
+            <PaidChip item={item} paidContent={pay.paidContent} entitled={pay.entitled} onPayClick={pay.openPay} />
+          </div>
+          <h3 className={styles.featureTitle}>{item.title}</h3>
+        </div>
+
+        {item.description?.trim() ? <p className={styles.featureExcerpt}>{item.description}</p> : null}
+
+        <div className={styles.sideFooter}>
+          <div className={styles.heroAuthorGroup}>
+            <AuthorRow item={item} />
+            {remainingTags[0] ? <Tag>#{remainingTags[0]}</Tag> : null}
+          </div>
+          <InteractiveLikeFav item={item} />
+        </div>
+
+        <PostLinkOverlay item={item} quickBuy={pay.quickBuy} onClick={pay.handleCardClick} />
+      </article>
+
+      {pay.payOpen ? (
+        <QuickPayModal
+          postId={item.id}
+          title={item.title}
+          priceFen={item.priceFen ?? null}
+          onClose={() => pay.setPayOpen(false)}
+          onPaid={pay.markPaid}
+        />
+      ) : null}
+    </>
+  );
+};
+
+const NumberedDigestRow = ({
+  item,
+  index,
+  onPurchased
+}: {
+  item: FeedItem;
+  index: number;
+  onPurchased: (postId: string) => void;
+}) => {
+  const pay = usePostCardPay(item, onPurchased);
+  const tags = item.tags ?? [];
+
+  return (
+    <>
+      <article className={clsx(styles.spotlightCard, styles.digestRow)}>
+        <span className={styles.digestIndex}>{`0${index + 1}`}</span>
+        <div className={styles.digestBody}>
+          <div className={styles.digestHeadRow}>
+            <h3 className={styles.digestTitle}>{item.title}</h3>
+            <PaidChip item={item} paidContent={pay.paidContent} entitled={pay.entitled} onPayClick={pay.openPay} />
+          </div>
+          {item.description?.trim() ? <p className={styles.digestExcerpt}>{item.description}</p> : null}
+          <div className={styles.digestMetaRow}>
+            <div className={styles.heroAuthorGroup}>
+              <AuthorRow item={item} />
+              {tags[0] ? <Tag>#{tags[0]}</Tag> : null}
+            </div>
+            <InteractiveLikeFav item={item} />
+          </div>
+        </div>
+        <PostLinkOverlay item={item} quickBuy={pay.quickBuy} onClick={pay.handleCardClick} />
+      </article>
+
+      {pay.payOpen ? (
+        <QuickPayModal
+          postId={item.id}
+          title={item.title}
+          priceFen={item.priceFen ?? null}
+          onClose={() => pay.setPayOpen(false)}
+          onPaid={pay.markPaid}
+        />
+      ) : null}
+    </>
+  );
+};
+
+const PaidShowcaseCard = ({ item, onPurchased }: { item: FeedItem; onPurchased: (postId: string) => void }) => {
+  const pay = usePostCardPay(item, onPurchased);
+  const tags = item.tags ?? [];
+
+  return (
+    <>
+      <article className={clsx(styles.spotlightCard, styles.paidShowcaseCard)}>
+        <div className={styles.sideTopRow}>
+          <PaidChip item={item} paidContent={pay.paidContent} entitled={pay.entitled} onPayClick={pay.openPay} />
+          {tags[0] ? <Tag>#{tags[0]}</Tag> : null}
+        </div>
+        <h3 className={styles.sideTitle}>{item.title}</h3>
+        {item.description?.trim() ? <p className={styles.sideExcerpt}>{item.description}</p> : null}
+        <div className={styles.sideFooter}>
+          <AuthorRow item={item} />
+          <InteractiveLikeFav item={item} />
+        </div>
+        <PostLinkOverlay item={item} quickBuy={pay.quickBuy} onClick={pay.handleCardClick} />
+      </article>
+
+      {pay.payOpen ? (
+        <QuickPayModal
+          postId={item.id}
+          title={item.title}
+          priceFen={item.priceFen ?? null}
+          onClose={() => pay.setPayOpen(false)}
+          onPaid={pay.markPaid}
         />
       ) : null}
     </>
@@ -250,8 +426,8 @@ const SpotlightCard = ({ item, slotIndex, onPurchased }: SpotlightCardProps) => 
 };
 
 /**
- * 知识广场「原创文章」板块化视图（Step 1）：
- * 顶部 1+2 Bento 编辑焦点区 + 下方延展瀑布流。
+ * 知识广场「原创文章」板块化视图（Step 2）：
+ * 01 编辑焦点（1+2 Bento）→ 02 精选速读（左特写 + 右编号精读列表）→ 03 付费专栏 → 04 更多知文（自适应多列瀑布流）。
  */
 const PostsSectionedFeed = ({ items, estimateHeight, renderCard, onPurchased }: PostsSectionedFeedProps) => {
   if (items.length < 3) {
@@ -270,6 +446,23 @@ const PostsSectionedFeed = ({ items, estimateHeight, renderCard, onPurchased }: 
   const secondary = items.slice(1, 3);
   const rest = items.slice(3);
 
+  const paidPool = rest.filter((item) => Boolean(item.isPaid));
+  const freePool = rest.filter((item) => !item.isPaid);
+
+  const digestSource = freePool.length >= 4 ? freePool : paidPool.length === 0 ? rest : [];
+  const digestItems = digestSource.length >= 4 ? digestSource.slice(0, 4) : [];
+  const digestIds = new Set(digestItems.map((item) => item.id));
+
+  const paidShowcase = paidPool.slice(0, 4);
+  const paidShowcaseIds = new Set(paidShowcase.map((item) => item.id));
+
+  const waterfallItems = rest.filter((item) => !digestIds.has(item.id) && !paidShowcaseIds.has(item.id));
+
+  let sectionOrder = 2;
+  const digestOrder = digestItems.length > 0 ? sectionOrder++ : 0;
+  const paidOrder = paidShowcase.length > 0 ? sectionOrder++ : 0;
+  const moreOrder = waterfallItems.length > 0 ? sectionOrder : 0;
+
   return (
     <div className={styles.wrapper}>
       <section className={styles.spotlightSection} aria-label="编辑焦点">
@@ -279,7 +472,7 @@ const PostsSectionedFeed = ({ items, estimateHeight, renderCard, onPurchased }: 
         </div>
 
         <div className={styles.spotlightGrid}>
-          <SpotlightCard item={hero} slotIndex={0} onPurchased={onPurchased} />
+          <SpotlightCard key={hero.id} item={hero} slotIndex={0} onPurchased={onPurchased} />
           <div className={styles.secondaryStack}>
             {secondary.map((item, idx) => (
               <SpotlightCard
@@ -293,15 +486,53 @@ const PostsSectionedFeed = ({ items, estimateHeight, renderCard, onPurchased }: 
         </div>
       </section>
 
-      {rest.length > 0 ? (
+      {digestItems.length >= 4 ? (
+        <section className={styles.digestSection} aria-label="精选速读">
+          <div className={styles.sectionRule} aria-hidden="true" />
+          <div className={styles.sectionHeader}>
+            <span className={styles.sectionEyebrow}>{`0${digestOrder} · FEATURED DIGEST`}</span>
+            <h2 className={styles.sectionHeading}>精选速读</h2>
+          </div>
+
+          <div className={styles.digestGrid}>
+            <EditorialFeatureCard key={digestItems[0].id} item={digestItems[0]} onPurchased={onPurchased} />
+            <div className={styles.digestList}>
+              {digestItems.slice(1).map((item, idx) => (
+                <NumberedDigestRow
+                  key={item.id}
+                  item={item}
+                  index={idx}
+                  onPurchased={onPurchased}
+                />
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {paidShowcase.length > 0 ? (
+        <section className={styles.paidSection} aria-label="付费专栏">
+          <div className={styles.sectionHeader}>
+            <span className={styles.sectionEyebrow}>{`0${paidOrder} · PREMIUM COLUMNS`}</span>
+            <h2 className={styles.sectionHeading}>付费专栏</h2>
+          </div>
+          <div className={styles.paidGrid}>
+            {paidShowcase.map((item) => (
+              <PaidShowcaseCard key={item.id} item={item} onPurchased={onPurchased} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {waterfallItems.length > 0 ? (
         <section className={styles.moreSection} aria-label="更多知文">
           <div className={styles.sectionRule} aria-hidden="true" />
           <div className={styles.sectionHeader}>
-            <span className={styles.sectionEyebrow}>02 · EXPLORE MORE</span>
+            <span className={styles.sectionEyebrow}>{`0${moreOrder} · EXPLORE MORE`}</span>
             <h2 className={styles.sectionHeading}>更多知文</h2>
           </div>
           <WaterfallLayout
-            items={rest}
+            items={waterfallItems}
             getItemKey={(item) => item.id}
             estimateHeight={estimateHeight}
             gap={18}
