@@ -156,8 +156,19 @@ def main():
         team_id = (team.get('team') or team)['id']
         api(f'/teams/{team_id}/members', {'email': email, 'role': 'member'}, admin)
         reader = api('/auth/email/login', {'email': email, 'password': password})['access_token']
+        def db_query(sql):
+            return subprocess.check_output([*compose, 'exec', '-T', 'smoke-db', 'psql', '-U', 'contextforge',
+                                            '-d', 'contextforge', '-Atc', sql], cwd=root, env=env, text=True,
+                                           timeout=15).strip()
+
+        denial_sql = "SELECT COUNT(*) FROM permission_audit_log WHERE user_email = 'readonly-smoke@example.com' AND NOT granted"
+        before_admin_denial = int(db_query(denial_sql))
         if request('/auth/email/admin/users', token=reader)[0] not in (401, 403):
             raise RuntimeError('Reader unexpectedly reached user administration')
+        admin_denial_delta = int(db_query(denial_sql)) - before_admin_denial
+        if admin_denial_delta != 1:
+            raise RuntimeError('Expected one attributed denial for the direct user-administration refusal')
+        print('PASS: direct user-administration refusal adds one attributed RBAC denial.')
 
         upstream = api('/gateways', {'name': 'smoke-fixture', 'url': 'http://smoke-upstream:9080/mcp',
                                      'transport': 'STREAMABLEHTTP', 'team_id': team_id,
@@ -372,14 +383,7 @@ def main():
                 docker('exec', '-T', 'smoke-lifecycle', 'rm', '-f', marker, '/tmp/call-started',
                        '/tmp/call-finished', '/tmp/release-call', '/tmp/call-attempts')
         if args.otel_strict:
-            def reader_denials():
-                return subprocess.check_output([*compose, 'exec', '-T', 'smoke-db', 'psql', '-U', 'contextforge',
-                                                '-d', 'contextforge', '-Atc',
-                                                "SELECT COUNT(*) FROM permission_audit_log "
-                                                "WHERE user_email = 'readonly-smoke@example.com' AND NOT granted"],
-                                               cwd=root, env=env, text=True, timeout=10).strip()
-
-            denials_before_tool = reader_denials()
+            denials_before_tool = db_query(denial_sql)
             denied_trace = secrets.token_hex(16)
             denied_trace_file = audit_root / 'denied-trace.txt'
             denied_trace_file.write_text(denied_trace + '\n', encoding='ascii')
@@ -391,7 +395,7 @@ def main():
             if (denied_code != 200 or denied_payload.get('isError') is not True
                     or denied_payload.get('content') != [{'type': 'text', 'text': f"Unknown tool: {excluded['name']}"}]):
                 raise RuntimeError('Audit trace control did not receive an explicit visibility denial')
-            if reader_denials() != denials_before_tool:
+            if db_query(denial_sql) != denials_before_tool:
                 raise RuntimeError('Visibility denial changed the Reader RBAC denial count; review vendor behavior')
             print('PASS: traced tool visibility denial did not increment the Reader permission audit count.')
         rotation = verify_reader_rotation(reader, team_id, path, allowed['name'], headers) if args.rotate_reader else None
@@ -399,12 +403,6 @@ def main():
         before_removal = (rotation[0] if rotation else dump_database()) if args.restore else None
         # Measure both operation deltas separately; an aggregate denial count
         # is not evidence that team removal or the following call was audited.
-        def db_query(sql):
-            return subprocess.check_output([*compose, 'exec', '-T', 'smoke-db', 'psql', '-U', 'contextforge',
-                                            '-d', 'contextforge', '-Atc', sql], cwd=root, env=env, text=True,
-                                           timeout=15).strip()
-
-        denial_sql = "SELECT COUNT(*) FROM permission_audit_log WHERE user_email = 'readonly-smoke@example.com' AND NOT granted"
         before_removal_denials = int(db_query(denial_sql))
         removal_trace = secrets.token_hex(16)
         removed, _, _ = request(removal_path, token=admin, http_method='DELETE')
