@@ -97,6 +97,7 @@ export class DshGateway {
     this.ownsModel = !deps.model
     this.instanceManager = deps.instanceManager
     this.adminViewIssuer = deps.adminViewIssuer
+    this.tenantAdmission = deps.tenantAdmission
     this.gatewayOrigin = config.publicOrigin || ''
     this.server = http.createServer((req, res) => {
       this.#handleRequest(req, res).catch(error => {
@@ -360,8 +361,19 @@ export class DshGateway {
         return sendJson(res, 502, { error: 'invalid_identity' })
       }
       if (String(user.role ?? '').toUpperCase() !== 'ADMIN' && !this.instanceManager.has(`u${id}`)) {
-        // Do not persist metadata for real site users who have not been admitted.
-        return sendJson(res, 403, { error: 'account_not_provisioned' })
+        // Caller identity is verified above. The browser never supplies the provisioning key.
+        // Do not issue a session or persist account metadata until the runtime is registered.
+        if (!this.tenantAdmission) return sendJson(res, 403, { error: 'account_not_provisioned' })
+        let state
+        try { state = await this.tenantAdmission.admit(`u${id}`) } catch {
+          return sendJson(res, 503, { error: 'tenant_provisioning_unavailable' })
+        }
+        if (state === 'unapproved') return sendJson(res, 403, { error: 'account_not_provisioned' })
+        if (state === 'pending') return sendJson(res, 202, { error: 'tenant_provisioning' })
+        if (state === 'busy' || state === 'capacity') return sendJson(res, 503, { error: 'tenant_provisioning_capacity' })
+        if (state !== 'ready' || !this.instanceManager.has(`u${id}`)) {
+          return sendJson(res, 503, { error: 'tenant_provisioning_unavailable' })
+        }
       }
     }
     let account

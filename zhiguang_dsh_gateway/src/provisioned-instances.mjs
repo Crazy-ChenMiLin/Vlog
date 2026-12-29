@@ -18,22 +18,32 @@ async function readPrivate(file, limit, { metadataOnly = false } = {}) {
   } finally { await handle.close() }
 }
 
-// A separate trusted provisioner owns tenants. This gateway never starts Docker or shares workspace mounts.
-export async function loadProvisionedInstances(file, { allowEmpty = false, socketRoot } = {}) {
-  async function checkDirectory(dir) {
-    const stat = await fs.lstat(dir)
-    if (!stat.isDirectory() || (stat.uid !== 0 && stat.uid !== process.getuid()) || (stat.mode & 0o022)) {
-      throw new Error('Unsafe DSH socket directory ownership or permissions')
-    }
+export async function checkTrustedDirectory(dir) {
+  const stat = await fs.lstat(dir)
+  if (!stat.isDirectory() || (stat.uid !== 0 && stat.uid !== process.getuid()) || (stat.mode & 0o022)) {
+    throw new Error('Unsafe DSH directory ownership or permissions')
   }
+  return stat
+}
+
+export const MAX_MANIFEST_BYTES = 64 * 1024
+export async function readTenantManifest(file) {
+  return JSON.parse(await readPrivate(file, MAX_MANIFEST_BYTES))
+}
+
+// A separate trusted provisioner owns tenants. This gateway never starts Docker or shares workspace mounts.
+export async function loadProvisionedInstances(file, options) {
+  return validateTenantManifest(await readTenantManifest(file), options)
+}
+
+export async function validateTenantManifest(rows, { allowEmpty = false, socketRoot } = {}) {
   if (socketRoot) {
     if (!path.posix.isAbsolute(socketRoot) || path.posix.normalize(socketRoot) !== socketRoot || socketRoot === '/') throw new Error('Invalid socket root')
     for (let dir = socketRoot; ; dir = path.posix.dirname(dir)) {
-      await checkDirectory(dir)
+      await checkTrustedDirectory(dir)
       if (dir === '/') break
     }
   }
-  const rows = JSON.parse(await readPrivate(file, 64 * 1024))
   if (!Array.isArray(rows) || (!allowEmpty && rows.length === 0) || rows.length > 128) throw new Error('Invalid DSH tenant manifest')
   const entries = new Map()
   const usedSockets = new Set()
@@ -52,7 +62,7 @@ export async function loadProvisionedInstances(file, { allowEmpty = false, socke
     }
     if (socketRoot) {
       const dir = path.posix.join(socketRoot, key)
-      await checkDirectory(dir)
+      await checkTrustedDirectory(dir)
       for (const socket of [socketPath, controlSocket]) {
         if (path.posix.dirname(socket) !== dir) throw new Error('DSH socket is outside its dedicated account directory')
         const stat = await fs.lstat(socket)
@@ -62,7 +72,7 @@ export async function loadProvisionedInstances(file, { allowEmpty = false, socke
       // The file is still opened without following the final symlink and must be gateway-owned 0600.
       if (ownerCookieFile !== path.posix.join(dir, 'owner.cookie')) {
         for (let parent = path.posix.dirname(ownerCookieFile); ; parent = path.posix.dirname(parent)) {
-          await checkDirectory(parent)
+          await checkTrustedDirectory(parent)
           if (parent === '/') break
         }
       }
@@ -74,6 +84,14 @@ export async function loadProvisionedInstances(file, { allowEmpty = false, socke
   }
   return {
     viewerEndpoints: [...entries.values()].map(row => [row.key, row.controlSocket]),
+    // Internal comparison only: never expose paths through HTTP or logs.
+    sameBinding(key, other) {
+      const before = entries.get(key)
+      const next = other?.bindingFor(key)
+      return Boolean(before && next && before.socketPath === next.socketPath
+        && before.controlSocket === next.controlSocket && before.ownerCookieFile === next.ownerCookieFile)
+    },
+    bindingFor(key) { return entries.get(key) },
     has(key) { return entries.has(key) },
     keys() { return [...entries.keys()] },
     get() { return undefined }, // No host filesystem access for tenant inventory.
