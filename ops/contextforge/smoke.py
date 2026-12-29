@@ -398,6 +398,18 @@ def main():
             if db_query(denial_sql) != denials_before_tool:
                 raise RuntimeError('Visibility denial changed the Reader RBAC denial count; review vendor behavior')
             print('PASS: traced tool visibility denial did not increment the Reader permission audit count.')
+            unknown_trace = secrets.token_hex(16)
+            unknown_name = 'unregistered-fixture-readonly-' + secrets.token_hex(8)
+            unknown_headers = {**headers, 'traceparent': f'00-{unknown_trace}-{secrets.token_hex(8)}-01'}
+            code, result, _ = rpc(path, 'tools/call', {'name': unknown_name, 'arguments': {}},
+                                  reader, unknown_headers, base=ingress)
+            payload = (result or {}).get('result', {})
+            if (code != 200 or payload.get('isError') is not True
+                    or payload.get('content') != [{'type': 'text', 'text': f'Unknown tool: {unknown_name}'}]):
+                raise RuntimeError('Unregistered fixture tool did not return the same visibility denial shape')
+            if db_query(denial_sql) != denials_before_tool:
+                raise RuntimeError('Unregistered tool changed the Reader RBAC denial count; review vendor behavior')
+            print('PASS: unregistered and registered-but-excluded tools share the denial shape and neither increments RBAC audit.')
         rotation = verify_reader_rotation(reader, team_id, path, allowed['name'], headers) if args.rotate_reader else None
         removal_path = f'/teams/{team_id}/members/{quote(email, safe="")}'
         before_removal = (rotation[0] if rotation else dump_database()) if args.restore else None
@@ -495,7 +507,7 @@ def main():
                 for line in log.read_text(encoding='utf-8').splitlines():
                     for resource in json.loads(line)['resourceSpans']:
                         for scope in resource['scopeSpans']:
-                            if any(span.get('traceId') == denied_trace for span in scope['spans']):
+                            if any(span.get('traceId') in {denied_trace, unknown_trace} for span in scope['spans']):
                                 raise RuntimeError('Denied tool now produces a retained span; review the vendor audit boundary')
             print('PASS: denied trace cannot substitute for approved success; strict sink retains no denial span.')
             if any((audit_root / 'legacy').iterdir()):
