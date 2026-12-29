@@ -710,6 +710,13 @@ def main():
                 old_token, login(removed_email, removed_password), login(outsider_email, outsider_password))):
             raise RuntimeError('Restored gateway allowed a removed or unrelated reader to invoke the tool')
         print('PASS: restored gateway rejected anonymous access and denied old/fresh credentials of the removed reader and the outsider.')
+        if rotation:
+            _, _, revoked_token, replacement = rotation
+            if rpc(path, 'initialize', init, revoked_token, base=ingress)[0] not in (401, 403):
+                raise RuntimeError('Post-revocation archive did not preserve rejection of the explicitly revoked token')
+            if not denies_invoke(replacement):
+                raise RuntimeError('Post-revocation archive allowed replacement token access after team removal')
+            print('PASS: post-revocation archive rejected the revoked API token and blocked the replacement after team removal.')
         verify_authorized_member(restored_admin)
         print(f'PASS: post-revocation archive verified through an authorized read-only call in '
               f'{time.monotonic() - started:.2f}s from target setup (not a production RTO).')
@@ -741,7 +748,10 @@ def main():
         replay, _, _ = request(removal_path, token=restored_admin, http_method='DELETE')
         if not 200 <= replay < 300:
             raise RuntimeError(f'Restored membership removal failed (HTTP {replay})')
-        if not all(denies_invoke(token) for token in (old_token, login(removed_email, removed_password))):
+        after_replay = [old_token, login(removed_email, removed_password)]
+        if rotation:
+            after_replay.append(replacement)
+        if not all(denies_invoke(token) for token in after_replay):
             raise RuntimeError('Older archive still grants removed reader access after revocation replay')
         print('PASS: replaying team removal on the pre-removal snapshot blocks both old and freshly issued Reader credentials.')
         verify_authorized_member(restored_admin)
