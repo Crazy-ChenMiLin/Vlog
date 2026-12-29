@@ -112,7 +112,7 @@ class ManifestPolicyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pilot.validated_token(io.StringIO(value))
 
-    def run_with_tls(self, tls_result, verify):
+    def run_with_tls(self, tls_result, verify, expiry_result=0):
         state = self.root.resolve()
         for label, file, names, called, _ in pilot.PILOTS:
             payload = {'serverId': ('b' if label == 'PMM' else 'a') * 32,
@@ -135,7 +135,9 @@ class ManifestPolicyTests(unittest.TestCase):
                 self.assertIn('--metadata-stdin', command)
                 self.assertEqual(kwargs['input'], expiry_data)
                 self.assertNotIn(str(state / 'credential-expiry.json'), command)
-                return subprocess.CompletedProcess(command, 0)
+                if isinstance(expiry_result, Exception):
+                    raise expiry_result
+                return subprocess.CompletedProcess(command, expiry_result)
             if command[0] == 'docker':
                 commands.append('canary')
                 self.assertEqual(kwargs['input'], 'fixture-token\n')
@@ -148,7 +150,7 @@ class ManifestPolicyTests(unittest.TestCase):
         with patch.object(sys, 'argv', argv), patch.object(pilot.subprocess, 'run', side_effect=process), \
                 patch.object(pilot, 'validated_token', return_value='fixture-token') as validate:
             self.assertEqual(pilot.run(), 1)
-            if verify:
+            if verify and expiry_result in (0, 1):
                 validate.assert_called_once()
             else:
                 validate.assert_not_called()
@@ -167,6 +169,15 @@ class ManifestPolicyTests(unittest.TestCase):
                 self.assertEqual(commands, ['tls', 'expiry'])
                 self.assertEqual(services, dict.fromkeys(('Zhiguang', 'PMM'),
                                                         {'ok': False, 'skip_reason': 'tls_not_verified'}))
+                (self.root / 'pilot-report-fixture.json').unlink()
+
+    def test_invalid_expiry_metadata_never_consumes_token_and_saves_report(self):
+        for outcome in (3, subprocess.TimeoutExpired('expiry fixture', 10)):
+            with self.subTest(outcome=outcome):
+                services, commands = self.run_with_tls(1, verify=True, expiry_result=outcome)
+                self.assertEqual(commands, ['tls', 'expiry'])
+                self.assertEqual(services, dict.fromkeys(('Zhiguang', 'PMM'),
+                                                        {'ok': False, 'skip_reason': 'credential_metadata_invalid'}))
                 (self.root / 'pilot-report-fixture.json').unlink()
 
     def test_verified_tls_warning_still_runs_both_canaries(self):

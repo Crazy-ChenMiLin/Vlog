@@ -183,13 +183,23 @@ def run():
     except subprocess.TimeoutExpired:
         print('TLS certificate check exceeded its time budget.', file=sys.stderr, flush=True)
         report['tls_window_ok'] = report['tls_verified'] = False
-    metadata = read_protected(state / 'credential-expiry.json', state, 4096)
-    expiry = subprocess.run([sys.executable, str(root / 'check-expiry.py'), '--metadata-stdin',
-                             '--warn-days', str(args.warn_days)], input=metadata, timeout=10)
-    report['credential_window_ok'] = expiry.returncode == 0
+    try:
+        metadata = read_protected(state / 'credential-expiry.json', state, 4096)
+        expiry = subprocess.run([sys.executable, str(root / 'check-expiry.py'), '--metadata-stdin',
+                                 '--warn-days', str(args.warn_days)], input=metadata, timeout=10)
+        report['credential_window_ok'] = expiry.returncode == 0
+        report['credential_metadata_valid'] = expiry.returncode in (0, 1)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        print('Credential expiration metadata could not be checked.', file=sys.stderr, flush=True)
+        report['credential_window_ok'] = report['credential_metadata_valid'] = False
     failed = not (report['credential_window_ok'] and report['tls_window_ok'])
     token = None
-    if report['tls_verified']:
+    skip_reason = None
+    if not report['tls_verified']:
+        skip_reason = 'tls_not_verified'
+    elif not report['credential_metadata_valid']:
+        skip_reason = 'credential_metadata_invalid'
+    if skip_reason is None:
         if args.reader_token_stdin:
             token = validated_token(sys.stdin)
         else:
@@ -198,10 +208,10 @@ def run():
                 raise ValueError('Reader token input is too large')
             token = validated_token(io.StringIO(raw_token.decode('utf-8')))
     else:
-        print('Skipping authenticated canaries: ingress TLS was not verified.', file=sys.stderr, flush=True)
+        print(f'Skipping authenticated canaries: {skip_reason}.', file=sys.stderr, flush=True)
     for label, endpoint, expected, called, excluded in manifests:
         if token is None:
-            report['services'][label] = {'ok': False, 'skip_reason': 'tls_not_verified'}
+            report['services'][label] = {'ok': False, 'skip_reason': skip_reason}
             continue
         command = ['docker', 'run', '--rm', '-i', '--pull', 'never',
                    '--mount', f'type=bind,source={root / "sdk-canary.py"},target=/tmp/canary.py,readonly',

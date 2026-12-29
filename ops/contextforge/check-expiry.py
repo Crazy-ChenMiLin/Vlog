@@ -60,7 +60,8 @@ def main():
         with (nullcontext(sys.stdin.buffer) if args.metadata_stdin else args.report.open('rb')) as file:
             ok = check(load_metadata(file), datetime.now(timezone.utc), args.warn_days)
     except (ValueError, OSError, TypeError, OverflowError):
-        raise SystemExit('Cannot verify recorded credential expiration metadata.') from None
+        print('Cannot verify recorded credential expiration metadata.', file=sys.stderr)
+        raise SystemExit(3) from None
     raise SystemExit(0 if ok else 1)
 
 
