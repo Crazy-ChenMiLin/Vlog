@@ -15,6 +15,7 @@ import urllib.error
 from urllib.parse import quote
 import urllib.request
 
+from archive_catalog import matches_catalog
 from preflight import probe
 
 
@@ -643,11 +644,7 @@ def main():
             # A readable table of contents is not proof that the payload restores.
             result = subprocess.run([*db, 'pg_restore', '--list'], cwd=root, env=env,
                                     input=archive, capture_output=True, timeout=15)
-            entries = {tuple(line.split()[3:7]) for line in result.stdout.decode('utf-8', errors='replace').splitlines()
-                       if line and not line.startswith(';')}
-            required = {'alembic_version', 'email_users', 'servers', 'tools', 'server_tool_association',
-                        'permission_audit_log', 'email_api_tokens'}
-            return result.returncode == 0 and all(('TABLE', 'DATA', 'public', name) in entries for name in required)
+            return result.returncode == 0 and matches_catalog(result.stdout)
 
         archive = dump_database()
         if not check_archive_catalog(archive):
