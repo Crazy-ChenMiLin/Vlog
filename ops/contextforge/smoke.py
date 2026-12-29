@@ -656,6 +656,31 @@ def main():
             subprocess.run([*compose, 'up', '-d', '--wait', '--wait-timeout', '150', '--force-recreate', 'gateway'],
                            cwd=root, env=restored_env, check=True, timeout=180)
 
+        def verify_authorized_member(admin):
+            # Use a new fixture account, never re-add the removed Reader. The
+            # exact list plus a real call distinguishes policy denials from outages.
+            verifier = 'restore-verifier@example.com'
+            password = fixture_password()
+            api('/auth/email/admin/users', {'email': verifier, 'password': password, 'is_admin': False}, admin)
+            api(f'/teams/{team_id}/members', {'email': verifier, 'role': 'member'}, admin)
+            token = login(verifier, password)
+            status, hello, response_headers = rpc(path, 'initialize', init, token, base=ingress)
+            if status != 200 or not hello or 'result' not in hello:
+                raise RuntimeError('Authorized verifier did not reach restored MCP service')
+            headers = {'MCP-Protocol-Version': hello['result']['protocolVersion']}
+            if response_headers.get('Mcp-Session-Id'):
+                headers['Mcp-Session-Id'] = response_headers['Mcp-Session-Id']
+            rpc(path, 'notifications/initialized', {}, token, headers, notification=True, base=ingress)
+            code, result, _ = rpc(path, 'tools/list', {}, token, headers, base=ingress)
+            page = (result or {}).get('result', {})
+            names = [entry['name'] for entry in page.get('tools', [])]
+            if code != 200 or set(names) != expected_names or len(names) != len(expected_names) or page.get('nextCursor'):
+                raise RuntimeError('Restored virtual service tool allowlist differs from the approved fixture')
+            code, result, _ = rpc(path, 'tools/call', {'name': tool, 'arguments': {}}, token, headers, base=ingress)
+            payload = (result or {}).get('result', {})
+            if code != 200 or payload.get('isError') or not payload.get('content'):
+                raise RuntimeError('Restored authorized tool did not return content')
+
         start_from('contextforge_restore')
         gateway_ready_at = time.monotonic()
         print(f'Fixture gateway healthy {gateway_ready_at - started:.2f}s after target setup began (not a production RTO).')
@@ -685,6 +710,9 @@ def main():
                 old_token, login(removed_email, removed_password), login(outsider_email, outsider_password))):
             raise RuntimeError('Restored gateway allowed a removed or unrelated reader to invoke the tool')
         print('PASS: restored gateway rejected anonymous access and denied old/fresh credentials of the removed reader and the outsider.')
+        verify_authorized_member(restored_admin)
+        print(f'PASS: post-revocation archive verified through an authorized read-only call in '
+              f'{time.monotonic() - started:.2f}s from target setup (not a production RTO).')
         # Recover an older snapshot independently. Its membership is stale: demonstrate
         # that solely inside the fixture before replaying the removal through the admin API.
         replay_started = time.monotonic()
@@ -716,28 +744,7 @@ def main():
         if not all(denies_invoke(token) for token in (old_token, login(removed_email, removed_password))):
             raise RuntimeError('Older archive still grants removed reader access after revocation replay')
         print('PASS: replaying team removal on the pre-removal snapshot blocks both old and freshly issued Reader credentials.')
-        # Prove the negatives above are policy decisions, not a universally broken fixture.
-        # Grant a new account only in the restored disposable database; never re-add the removed reader.
-        verifier = 'restore-verifier@example.com'
-        password = fixture_password()
-        api('/auth/email/admin/users', {'email': verifier, 'password': password, 'is_admin': False}, restored_admin)
-        api(f'/teams/{team_id}/members', {'email': verifier, 'role': 'member'}, restored_admin)
-        token = login(verifier, password)
-        status, hello, response_headers = rpc(path, 'initialize', init, token, base=ingress)
-        if status != 200 or not hello or 'result' not in hello:
-            raise RuntimeError('Authorized verifier did not reach restored MCP service')
-        headers = {'MCP-Protocol-Version': hello['result']['protocolVersion']}
-        if response_headers.get('Mcp-Session-Id'):
-            headers['Mcp-Session-Id'] = response_headers['Mcp-Session-Id']
-        rpc(path, 'notifications/initialized', {}, token, headers, notification=True, base=ingress)
-        code, result, _ = rpc(path, 'tools/list', {}, token, headers, base=ingress)
-        page = result.get('result', {}) if result else {}
-        names = {entry['name'] for entry in page.get('tools', [])}
-        if code != 200 or names != expected_names or page.get('nextCursor'):
-            raise RuntimeError('Restored virtual service tool allowlist differs from the approved fixture')
-        code, result, _ = rpc(path, 'tools/call', {'name': tool, 'arguments': {}}, token, headers, base=ingress)
-        if code != 200 or not result or result.get('result', {}).get('isError') or not result.get('result', {}).get('content'):
-            raise RuntimeError('Restored authorized tool did not return content')
+        verify_authorized_member(restored_admin)
         print('PASS: a newly authorized member can list exactly the restored allowlist and call its read-only tool.')
         print(f'Fixture older-snapshot recovery through replay and successful read-only call: '
               f'{time.monotonic() - replay_started:.2f}s (not a production RTO).')
