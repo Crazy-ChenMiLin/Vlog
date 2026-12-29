@@ -2,7 +2,6 @@
 import argparse
 import importlib.util
 import io
-import json
 import re
 import sys
 from pathlib import Path
@@ -20,25 +19,6 @@ audit = local_module('check-audit')
 pilot = local_module('run-pilot-checks')
 
 
-def protected_json(path, directory):
-    if path.parent.resolve(strict=True) != directory or path.is_symlink() or not path.is_file():
-        raise ValueError('Expected a regular file in the protected state directory')
-    with path.open('rb') as file:
-        data = file.read(65537)
-    if len(data) > 65536:
-        raise ValueError('Protected metadata exceeds limit')
-    def unique_pairs(pairs):
-        value = dict(pairs)
-        if len(value) != len(pairs):
-            raise ValueError('Duplicate protected metadata field')
-        return value
-
-    result = json.loads(data, object_pairs_hook=unique_pairs)
-    if not isinstance(result, dict):
-        raise ValueError('Invalid protected metadata')
-    return result
-
-
 def verify(state, report_path, origin, data=None, *, audit_directory=None, owner_only=False, reject_acl=False):
     if (data is None) == (audit_directory is None):
         raise ValueError('Expected exactly one audit source')
@@ -48,14 +28,14 @@ def verify(state, report_path, origin, data=None, *, audit_directory=None, owner
         raise ValueError('Invalid pilot origin')
     if not re.fullmatch(r'pilot-report-[A-Za-z0-9_-]+\.json', report_path.name):
         raise ValueError('Invalid report filename')
-    report = protected_json(report_path, state)
+    report = pilot.protected_json(report_path, state)
     labels = {entry[0] for entry in pilot.PILOTS}
     if report.get('ok') is not True or set(report['services']) != labels:
         raise ValueError('Expected a passing two-service SDK report')
     checked, finished = (audit.after_ns(report[key]) for key in ('checked_at', 'finished_at'))
     # The wrapper uses one Reader for both services. The primary manifest owns
     # this identity; older PMM manifests need not duplicate it.
-    primary = protected_json(state / pilot.PILOTS[0][1], state)
+    primary = pilot.protected_json(state / pilot.PILOTS[0][1], state)
     actor = audit.read_expected_actor(io.BytesIO(primary['email'].encode('utf-8')))
     traces, results = set(), {}
     # Materialize each bounded file once, so both service decisions use the
@@ -65,7 +45,7 @@ def verify(state, report_path, origin, data=None, *, audit_directory=None, owner
                 if audit_directory is not None else [data])
     previous = checked
     for entry in pilot.PILOTS:
-        manifest = primary if entry == pilot.PILOTS[0] else protected_json(state / entry[1], state)
+        manifest = primary if entry == pilot.PILOTS[0] else pilot.protected_json(state / entry[1], state)
         label, endpoint, _, tool, _ = pilot.checked_manifest(state, entry, origin, configuration=manifest)
         if 'email' in manifest and manifest['email'] != actor:
             raise ValueError('Conflicting Reader identity in pilot manifests')

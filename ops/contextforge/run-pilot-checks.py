@@ -23,10 +23,30 @@ PILOTS = (
 )
 
 
+def protected_json(path, directory):
+    if path.parent.resolve(strict=True) != directory or path.is_symlink() or not path.is_file():
+        raise ValueError('Expected a regular file in the protected state directory')
+    with path.open('rb') as file:
+        data = file.read(65537)
+    if len(data) > 65536:
+        raise ValueError('Protected metadata exceeds limit')
+
+    def unique_pairs(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError('Duplicate protected metadata field')
+        return result
+
+    result = json.loads(data, object_pairs_hook=unique_pairs)
+    if not isinstance(result, dict):
+        raise ValueError('Invalid protected metadata')
+    return result
+
+
 def checked_manifest(root, entry, origin, *, configuration=None):
     service, filename, expected, called, excluded = entry
     if configuration is None:
-        configuration = json.loads((root / filename).read_text(encoding='utf-8'))
+        configuration = protected_json(root / filename, root.resolve(strict=True))
     if not isinstance(configuration, dict):
         raise ValueError('Invalid pilot manifest')
     remote = configuration.get('origin')

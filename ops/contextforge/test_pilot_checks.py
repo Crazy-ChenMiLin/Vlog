@@ -29,6 +29,15 @@ class ManifestPolicyTests(unittest.TestCase):
     def test_correct_manifest_resolves_exact_virtual_url(self):
         self.assertEqual(self.check()[1], self.origin + '/servers/' + 'a' * 32 + '/mcp')
 
+    def test_manifest_rejects_duplicate_keys_and_oversize_before_network(self):
+        path = self.root / self.entry[1]
+        path.write_text('{"origin":"https://wrong.example.invalid",' + json.dumps(self.manifest)[1:], encoding='utf-8')
+        with self.assertRaises(ValueError):
+            pilot.checked_manifest(self.root, self.entry, self.origin)
+        path.write_bytes(b' ' * 65537)
+        with self.assertRaises(ValueError):
+            pilot.checked_manifest(self.root, self.entry, self.origin)
+
     def test_origin_drift_rejected(self):
         self.manifest['origin'] = 'https://other.example.invalid'
         with self.assertRaises(ValueError):
