@@ -1,12 +1,12 @@
 .sidebar {
   position: sticky;
-  top: var(--shell-pad-y, 16px);
+  top: var(--shell-pad-top, 16px);
   align-self: start;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 18px;
-  height: calc(100vh - var(--shell-pad-y, 16px) * 2);
+  height: calc(100vh - var(--shell-pad-top, 16px) - var(--shell-pad-bottom, 28px));
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;

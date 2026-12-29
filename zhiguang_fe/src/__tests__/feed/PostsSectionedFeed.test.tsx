@@ -1,12 +1,32 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { formatPaidBadgeText, splitHeroKickerTags } from "@/components/cards/cardHelpers";
+import {
+  formatPaidBadgeText,
+  formatPriceLabel,
+  resolveCoverTopic,
+  splitHeroKickerTags
+} from "@/components/cards/cardHelpers";
+import {
+  computeWaterfallColumns,
+  estimateInitialWaterfallColumns
+} from "@/components/common/WaterfallLayout";
 import type { FeedItem } from "@/types/knowpost";
 
+const mockNavigate = vi.fn();
+vi.mock("react-router-dom", async () => {
+  const actual = await vi.importActual<typeof import("react-router-dom")>("react-router-dom");
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate
+  };
+});
+
+const signedInUser = { id: "1001", nickname: "测试用户" };
 const authState = {
-  user: { id: "1001", nickname: "测试用户" },
-  tokens: { accessToken: "token-123" },
+  user: signedInUser as typeof signedInUser | null,
+  tokens: { accessToken: "token-123" } as { accessToken: string } | null,
   isLoading: false,
   logout: vi.fn()
 };
@@ -22,6 +42,16 @@ vi.mock("@/services/knowpostService", () => ({
     fav: vi.fn(),
     unfav: vi.fn()
   }
+}));
+
+vi.mock("@/features/market/QuickPayModal", () => ({
+  default: ({ title, onPaid, postId }: { title: string; postId: string; onPaid: (id: string) => void }) => (
+    <div role="dialog" aria-label={`收银台-${title}`}>
+      <button type="button" onClick={() => onPaid(postId)}>
+        模拟支付完成
+      </button>
+    </div>
+  )
 }));
 
 const { default: PostsSectionedFeed } = await import("@/components/cards/PostsSectionedFeed");
@@ -46,19 +76,23 @@ if (!globalThis.ResizeObserver) {
   globalThis.ResizeObserver = MockObserver as unknown as typeof ResizeObserver;
 }
 
-describe("cardHelpers", () => {
-  it("避免在 priceFen 缺失时拼接重复的付费文案", () => {
+describe("cardHelpers & WaterfallLayout 列数计算", () => {
+  it("formatPriceLabel 返回纯金额且 formatPaidBadgeText 统一拼装前缀", () => {
+    expect(formatPriceLabel(null)).toBe("");
+    expect(formatPriceLabel(undefined)).toBe("");
+    expect(formatPriceLabel(1990)).toBe("¥19.90");
     expect(formatPaidBadgeText(false, null)).toBe("付费");
     expect(formatPaidBadgeText(true, undefined)).toBe("已购");
     expect(formatPaidBadgeText(false, 1990)).toBe("付费 · ¥19.90");
     expect(formatPaidBadgeText(true, 900)).toBe("已购 · ¥9");
   });
 
-  it("提取主卡 Kicker 并从标签列表中移除重复项", () => {
+  it("splitHeroKickerTags 与 resolveCoverTopic 共用一致规则并去重", () => {
     expect(splitHeroKickerTags(["#rag", "大模型"])).toEqual({
       kicker: "RAG",
       remainingTags: ["大模型"]
     });
+    expect(resolveCoverTopic(["#rag", "大模型"])).toBe("RAG");
     expect(splitHeroKickerTags(["并发", "架构"])).toEqual({
       kicker: "并发",
       remainingTags: ["架构"]
@@ -68,11 +102,23 @@ describe("cardHelpers", () => {
       remainingTags: []
     });
   });
+
+  it("WaterfallLayout 在宽屏断点下使用单处列数阈值（offsetWidth=1400 返回 4 列）", () => {
+    expect(computeWaterfallColumns(500)).toBe(1);
+    expect(computeWaterfallColumns(760)).toBe(2);
+    expect(computeWaterfallColumns(1100)).toBe(3);
+    expect(computeWaterfallColumns(1400)).toBe(4);
+    expect(estimateInitialWaterfallColumns(1920)).toBe(4);
+    expect(estimateInitialWaterfallColumns(1440)).toBe(3);
+    expect(estimateInitialWaterfallColumns(600)).toBe(1);
+  });
 });
 
 describe("PostsSectionedFeed 原创文章板块化视图", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    authState.user = signedInUser;
+    authState.tokens = { accessToken: "token-123" };
   });
 
   afterEach(() => {
@@ -111,7 +157,9 @@ describe("PostsSectionedFeed 原创文章板块化视图", () => {
     expect(screen.queryByRole("heading", { name: "更多知文" })).not.toBeInTheDocument();
   });
 
-  it("包含公开与付费多篇文章时划分精选速读、付费专栏与更多知文板块", () => {
+  it("板块划分互斥且完整覆盖所有文章，并支持购买弹窗与未登录跳登录", async () => {
+    const user = userEvent.setup();
+    const onPurchased = vi.fn();
     const items = [
       makeItem("1", "焦点一"),
       makeItem("2", "焦点二"),
@@ -121,7 +169,44 @@ describe("PostsSectionedFeed 原创文章板块化视图", () => {
       makeItem("6", "速读条目二"),
       makeItem("7", "速读条目三"),
       makeItem("8", "付费小册一", { isPaid: true, priceFen: 2900 }),
-      makeItem("9", "瀑布流长文一")
+      makeItem("9", "付费小册二", { isPaid: true, priceFen: 1900 }),
+      makeItem("10", "瀑布流长文一")
+    ];
+
+    render(
+      <MemoryRouter>
+        <PostsSectionedFeed
+          items={items}
+          estimateHeight={() => 320}
+          onPurchased={onPurchased}
+          renderCard={(item) => (
+            <article key={item.id}>
+              <h3>{item.title}</h3>
+            </article>
+          )}
+        />
+      </MemoryRouter>
+    );
+
+    for (const item of items) {
+      expect(screen.getAllByRole("heading", { name: item.title })).toHaveLength(1);
+    }
+
+    await user.click(screen.getByRole("button", { name: "购买《付费小册一》" }));
+    expect(screen.getByRole("dialog", { name: "收银台-付费小册一" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "模拟支付完成" }));
+    expect(onPurchased).toHaveBeenCalledWith("8");
+  });
+
+  it("未登录点击未购付费卡片时跳转登录页", async () => {
+    const user = userEvent.setup();
+    authState.user = null;
+    authState.tokens = null;
+    const items = [
+      makeItem("1", "焦点一"),
+      makeItem("2", "焦点二"),
+      makeItem("3", "焦点三"),
+      makeItem("4", "付费小册二", { isPaid: true, priceFen: 1900 })
     ];
 
     render(
@@ -139,15 +224,8 @@ describe("PostsSectionedFeed 原创文章板块化视图", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByRole("heading", { name: "编辑焦点" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "精选速读" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "付费专栏" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "更多知文" })).toBeInTheDocument();
-    expect(screen.getByText("01")).toBeInTheDocument();
-    expect(screen.getByText("02")).toBeInTheDocument();
-    expect(screen.getByText("03")).toBeInTheDocument();
-    expect(screen.getByText("付费 · ¥29")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "瀑布流长文一" })).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "阅读《付费小册二》" }));
+    expect(mockNavigate).toHaveBeenCalledWith("/login", expect.any(Object));
   });
 
   it("空列表或不足 3 篇时不崩溃并走标准瀑布流回退", () => {

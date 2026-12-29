@@ -1,6 +1,26 @@
 import { ReactNode, useEffect, useRef, useState, useMemo } from "react";
 import styles from "./WaterfallLayout.module.css";
 
+const SIDEBAR_AND_SHELL_OFFSET = 276;
+const DESKTOP_BREAKPOINT = 901;
+
+/** 根据瀑布流容器宽度计算列数（单处阈值定义，避免首帧与监听跳变） */
+export const computeWaterfallColumns = (containerWidth: number): number => {
+  if (containerWidth < 640) return 1;
+  if (containerWidth < 980) return 2;
+  if (containerWidth < 1340) return 3;
+  return 4;
+};
+
+/** 首帧渲染时按视口宽估算容器宽，再复用同一套列数阈值 */
+export const estimateInitialWaterfallColumns = (viewportWidth: number): number => {
+  const estimatedContainerWidth =
+    viewportWidth >= DESKTOP_BREAKPOINT
+      ? Math.max(0, viewportWidth - SIDEBAR_AND_SHELL_OFFSET)
+      : viewportWidth;
+  return computeWaterfallColumns(estimatedContainerWidth);
+};
+
 export type WaterfallLayoutProps<T> = {
   items: T[];
   renderItem: (item: T, index: number) => ReactNode;
@@ -24,11 +44,7 @@ export const WaterfallLayout = <T,>({
   const [columnCount, setColumnCount] = useState<number>(() => {
     if (manualColumns) return manualColumns;
     if (typeof window === "undefined") return 3;
-    const w = window.innerWidth;
-    if (w < 680) return 1;
-    if (w < 1040) return 2;
-    if (w < 1520) return 3;
-    return 4;
+    return estimateInitialWaterfallColumns(window.innerWidth);
   });
 
   useEffect(() => {
@@ -40,20 +56,15 @@ export const WaterfallLayout = <T,>({
     const el = containerRef.current;
     if (!el) return;
 
-    const computeColumns = (width: number) => {
-      if (width < 640) return 1;
-      if (width < 980) return 2;
-      if (width < 1340) return 3;
-      return 4;
-    };
-
-    setColumnCount(computeColumns(el.offsetWidth));
+    if (el.offsetWidth > 0) {
+      setColumnCount(computeWaterfallColumns(el.offsetWidth));
+    }
 
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const w = entry.contentRect.width;
         if (w > 0) {
-          const nextCols = computeColumns(w);
+          const nextCols = computeWaterfallColumns(w);
           setColumnCount((prev) => (prev !== nextCols ? nextCols : prev));
         }
       }

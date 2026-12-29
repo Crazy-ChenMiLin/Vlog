@@ -128,19 +128,16 @@ const AuthorRow = ({ item }: { item: FeedItem }) => {
 
 const PostLinkOverlay = ({
   item,
-  quickBuy,
   onClick
 }: {
   item: FeedItem;
-  quickBuy: boolean;
   onClick: (event: ReactMouseEvent<HTMLAnchorElement>) => void;
 }) => (
   <Link
     to={`/post/${item.id}`}
     className={styles.stretchedLink}
     onClick={onClick}
-    aria-label={quickBuy ? `扫码购买《${item.title}》` : `阅读《${item.title}》`}
-    title={quickBuy ? "扫码购买" : undefined}
+    aria-label={`阅读《${item.title}》`}
   />
 );
 
@@ -288,7 +285,7 @@ const SpotlightCard = ({
           </>
         )}
 
-        <PostLinkOverlay item={item} quickBuy={pay.quickBuy} onClick={pay.handleCardClick} />
+        <PostLinkOverlay item={item} onClick={pay.handleCardClick} />
       </article>
 
       {pay.payOpen ? (
@@ -330,7 +327,7 @@ const EditorialFeatureCard = ({ item, onPurchased }: { item: FeedItem; onPurchas
           <InteractiveLikeFav item={item} />
         </div>
 
-        <PostLinkOverlay item={item} quickBuy={pay.quickBuy} onClick={pay.handleCardClick} />
+        <PostLinkOverlay item={item} onClick={pay.handleCardClick} />
       </article>
 
       {pay.payOpen ? (
@@ -376,7 +373,7 @@ const NumberedDigestRow = ({
             <InteractiveLikeFav item={item} />
           </div>
         </div>
-        <PostLinkOverlay item={item} quickBuy={pay.quickBuy} onClick={pay.handleCardClick} />
+        <PostLinkOverlay item={item} onClick={pay.handleCardClick} />
       </article>
 
       {pay.payOpen ? (
@@ -409,7 +406,7 @@ const PaidShowcaseCard = ({ item, onPurchased }: { item: FeedItem; onPurchased: 
           <AuthorRow item={item} />
           <InteractiveLikeFav item={item} />
         </div>
-        <PostLinkOverlay item={item} quickBuy={pay.quickBuy} onClick={pay.handleCardClick} />
+        <PostLinkOverlay item={item} onClick={pay.handleCardClick} />
       </article>
 
       {pay.payOpen ? (
