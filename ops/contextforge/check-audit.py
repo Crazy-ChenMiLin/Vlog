@@ -105,14 +105,27 @@ def route_expectation(value):
     return tool, server
 
 
+def load_audit_file(path, owner, owner_only=False, reject_acl=False):
+    data = read_protected_file(path, owner, owner_only, reject_acl)
+    if len(data) > MAX_SIZE:
+        raise ValueError('audit input exceeds one file')
+    return data
+
+
 def read_counts(directory, since=None, actor_expected=None, require_success=False, strict=False, *, stdin=None,
                 routes=None, owner_only=False, reject_acl=False, retention_since=None, expired_count=None, until=None,
-                trace_expected=None):
+                trace_expected=None, snapshot=None):
     if retention_since is not None and expired_count is None:
         raise ValueError('Retention checks require a result counter')
     if stdin is not None and (owner_only or reject_acl):
         raise ValueError('File permissions cannot be checked on stdin')
-    sources = [stdin] if stdin is not None else audit_files(directory, owner_only, reject_acl)
+    if snapshot is not None:
+        if (directory is not None or stdin is not None or owner_only or reject_acl
+                or not 1 <= len(snapshot) <= MAX_FILES):
+            raise ValueError('Expected a bounded prevalidated snapshot')
+        sources = snapshot
+    else:
+        sources = [stdin] if stdin is not None else audit_files(directory, owner_only, reject_acl)
     counts = Counter()
     attributed = 0
     cutoff = after_ns(since) if since else None
@@ -121,9 +134,11 @@ def read_counts(directory, since=None, actor_expected=None, require_success=Fals
         raise ValueError('Audit window end is before its start')
     missing_identity = restricted = invalid_shape = 0
     for source in sources:
-        if stdin is None:
+        if snapshot is not None:
+            data = source
+        elif stdin is None:
             path, owner = source
-            data = read_protected_file(path, owner, owner_only, reject_acl)
+            data = load_audit_file(path, owner, owner_only, reject_acl)
         else:
             data = source.read(MAX_SIZE + 1)
         if len(data) > MAX_SIZE:

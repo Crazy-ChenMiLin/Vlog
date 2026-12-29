@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('verify_pilot_audit', Path(__file__).with_name('verify-pilot-audit.py'))
 verifier = importlib.util.module_from_spec(spec)
@@ -60,8 +61,10 @@ class PilotAuditVerificationTests(unittest.TestCase):
         for name, span in zip(('tool-invocations.jsonl', 'tool-invocations-2026-12-29T00-00-10.000.jsonl'), self.spans):
             data = {'resourceSpans': [{'scopeSpans': [{'scope': {'name': 'contextforge-audit'}, 'spans': [span]}]}]}
             (directory / name).write_text(json.dumps(data) + '\n', encoding='utf-8')
-        self.assertEqual(verifier.verify(self.state, self.path, self.origin, audit_directory=directory),
-                         {'Zhiguang': True, 'PMM': True})
+        with patch.object(verifier.audit, 'load_audit_file', wraps=verifier.audit.load_audit_file) as load:
+            self.assertEqual(verifier.verify(self.state, self.path, self.origin, audit_directory=directory),
+                             {'Zhiguang': True, 'PMM': True})
+            self.assertEqual(load.call_count, 2)
         (directory / 'tool-invocations-2026-12-29T00-00-10.000.jsonl').write_bytes(
             (directory / 'tool-invocations.jsonl').read_bytes())
         self.assertEqual(verifier.verify(self.state, self.path, self.origin, audit_directory=directory),

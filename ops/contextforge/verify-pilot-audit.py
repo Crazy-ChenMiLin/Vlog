@@ -52,6 +52,11 @@ def verify(state, report_path, origin, data=None, *, audit_directory=None, owner
     primary = protected_json(state / pilot.PILOTS[0][1], state)
     actor = audit.read_expected_actor(io.BytesIO(primary['email'].encode('utf-8')))
     traces, results = set(), {}
+    # Materialize each bounded file once, so both service decisions use the
+    # same input bytes rather than rescanning a directory during rotation.
+    snapshot = ([audit.load_audit_file(path, uid, owner_only, reject_acl)
+                 for path, uid in audit.audit_files(audit_directory, owner_only, reject_acl)]
+                if audit_directory is not None else [data])
     previous = checked
     for entry in pilot.PILOTS:
         manifest = primary if entry == pilot.PILOTS[0] else protected_json(state / entry[1], state)
@@ -68,9 +73,8 @@ def verify(state, report_path, origin, data=None, *, audit_directory=None, owner
         previous = end
         server = urlsplit(endpoint).path.split('/')[2]
         counts, (_, _, missing_identity, restricted, invalid) = audit.read_counts(
-            audit_directory, since=window['started_at'], until=window['finished_at'], actor_expected=actor,
-            require_success=True, strict=True, stdin=io.BytesIO(data) if data is not None else None,
-            routes={tool: server}, trace_expected=trace, owner_only=owner_only, reject_acl=reject_acl)
+            None, since=window['started_at'], until=window['finished_at'], actor_expected=actor,
+            require_success=True, strict=True, snapshot=snapshot, routes={tool: server}, trace_expected=trace)
         results[label] = counts[tool] == 1 and not (missing_identity or restricted or invalid)
     return results
 
