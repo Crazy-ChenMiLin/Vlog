@@ -5,21 +5,21 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 22px;
-  min-height: calc(100vh - 36px);
-  padding: 2px 18px 18px 0;
-  border-right: 0;
-  background: transparent;
+  gap: 18px;
+  height: calc(100vh - 36px);
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 18px 14px;
+  border-radius: var(--radius-lg, 18px);
+  border: 1px solid var(--color-border-soft, rgba(83, 75, 64, 0.09));
+  background: var(--color-surface, #fffdf7);
+  box-shadow: var(--shadow-card, 0 12px 30px rgba(44, 39, 33, 0.055));
 }
 
-.sidebar::after {
-  content: "";
-  position: absolute;
-  top: 4px;
-  right: 0;
-  width: 1px;
-  height: calc(100vh - 44px);
-  background: linear-gradient(180deg, transparent, rgba(83, 75, 64, 0.16) 12%, rgba(83, 75, 64, 0.1) 78%, transparent);
+.sidebar::-webkit-scrollbar {
+  display: none;
 }
 
 .logo {
@@ -220,19 +220,15 @@
     flex-direction: row;
     justify-content: space-between;
     width: 100%;
+    height: auto;
     min-height: 0;
+    overflow-y: visible;
     padding: 10px 0 14px;
-    border-right: 0;
-    border-bottom: 0;
-  }
-
-  .sidebar::after {
-    top: auto;
-    right: 0;
-    bottom: 0;
-    width: 100%;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(83, 75, 64, 0.15), transparent);
+    border: 0;
+    border-bottom: 1px solid var(--color-border-soft, rgba(83, 75, 64, 0.12));
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
   }
 
   .nav {
@@ -284,14 +280,17 @@
     left: 0;
     right: 0;
     width: 100%;
+    height: auto;
     min-height: 0;
+    overflow-y: visible;
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
     margin: 0;
     background: var(--color-mobile-bar-bg, rgba(255, 253, 247, 0.96));
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
+    border: 0;
     border-top: 1px solid var(--color-border-soft, rgba(83, 75, 64, 0.1));
-    border-right: none;
+    border-radius: 0;
     box-shadow: 0 -3px 16px rgba(44, 39, 33, 0.06);
     z-index: 100;
     display: flex;
@@ -299,10 +298,6 @@
     align-items: center;
     justify-content: space-around;
     gap: 0;
-  }
-
-  .sidebar::after {
-    display: none;
   }
 
   .logo {
