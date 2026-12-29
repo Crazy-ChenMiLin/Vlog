@@ -1,0 +1,60 @@
+# Standalone, opt-in staging template. Do NOT combine with the pilot Compose file.
+# Only the manager uses an engine. The gateway sees private endpoints read-only.
+services:
+  gateway:
+    image: ${ZG_DSH_IMAGE:?pinned local DSH image required}
+    pull_policy: never
+    init: true
+    restart: unless-stopped
+    user: ${ZG_DSH_UID:?dedicated non-root runtime UID required}:${ZG_DSH_GID:?dedicated runtime GID required}
+    # Site gateway binds only loopback, on a dedicated non-pilot port.
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 256m
+    cpus: 0.5
+    working_dir: /opt/zg-native-dsh
+    entrypoint: [node, src/site-main.mjs]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:'+process.env.ZG_NATIVE_DYNAMIC_LOOPBACK_PORT+'/native-dsh/healthz',{signal:AbortSignal.timeout(4000)}).then(r=>r.ok?r.json():null).then(x=>{if(x?.service!=='zhiguang-dsh-gateway'||x?.ok!==true)process.exitCode=1}).catch(()=>{process.exitCode=1})"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    environment:
+      ZG_NATIVE_SITE_ORIGIN: ${ZG_NATIVE_SITE_ORIGIN:?exact staging HTTPS origin required}
+      ZHIGUANG_AUTH_BASE_URL: ${ZHIGUANG_AUTH_BASE_URL:?trusted staging auth origin required}
+      ZHIGUANG_DSH_RUNTIME_ROOT: /gateway/state
+      ZG_NATIVE_TENANT_MANIFEST: /gateway/inventory/tenants.json
+      ZG_NATIVE_PROVISIONER_SOCKET: /gateway/queue/ensure.sock
+      ZG_NATIVE_DYNAMIC_LOOPBACK_PORT: ${ZG_DSH_STAGING_HOST_PORT:?unused staging loopback port required}
+      ZG_NATIVE_SOCKET_ROOT: /run/zg
+      ZG_NATIVE_ALLOW_EMPTY: ${ZG_NATIVE_ALLOW_EMPTY:-false}
+      ZG_NATIVE_RELEASE_SHA: ${ZG_NATIVE_RELEASE_SHA:-}
+    volumes:
+      - type: bind
+        source: ${ZG_DSH_CODE_DIR:?absolute gateway source directory required}
+        target: /opt/zg-native-dsh
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ZG_DSH_GATEWAY_STATE_DIR:?dedicated gateway state directory required}
+        target: /gateway/state
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ZG_DSH_MANIFEST_DIR:?dedicated manifest directory required}
+        target: /gateway/inventory
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ZG_DSH_PROVISIONER_SOCKET_DIR:?dedicated request socket directory required}
+        target: /gateway/queue
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ZG_DSH_SOCKET_ROOT:?dedicated private tenant endpoints tree required}
+        target: /run/zg
+        read_only: true
+        bind: {create_host_path: false}
