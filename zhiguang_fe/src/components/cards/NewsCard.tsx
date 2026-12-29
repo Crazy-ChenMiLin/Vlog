@@ -27,17 +27,17 @@ export type NewsCardProps = {
  * 契约：Swagger UI（/swagger-ui/index.html）或 zhiguang_be/docs/API interface/模块说明_资讯.md
  */
 const NewsCard = ({ item, activeChannel, onChannelClick }: NewsCardProps) => {
-  const isChannelActive = Boolean(activeChannel && item.channel && activeChannel === item.channel);
+  const showChannel = Boolean(item.channel && !(activeChannel && activeChannel === item.channel));
 
   return (
     <article className={styles.card}>
       <div className={styles.metaRow}>
         <span className={styles.badge}>资讯</span>
-        {item.channel ? (
+        {showChannel ? (
           onChannelClick ? (
             <button
               type="button"
-              className={`${styles.channelButton} ${isChannelActive ? styles.channelButtonActive : ""}`}
+              className={styles.channelButton}
               title={`仅看 ${item.channel} 的资讯`}
               onClick={() => onChannelClick(item.channel)}
             >
@@ -66,22 +66,6 @@ const NewsCard = ({ item, activeChannel, onChannelClick }: NewsCardProps) => {
       </h3>
 
       {item.description ? <p className={styles.description}>{item.description}</p> : null}
-
-      {item.sourceUrl ? (
-        <span className={styles.footer} aria-hidden="true">
-          阅读原文
-          <svg className={styles.arrow} viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-            <path
-              d="M4 12L12 4M12 4H6M12 4v6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </span>
-      ) : null}
     </article>
   );
 };

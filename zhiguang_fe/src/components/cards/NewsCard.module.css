@@ -37,8 +37,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
-  color: var(--color-text-strong);
+  font-weight: 500;
+  color: var(--color-text-muted);
 }
 
 .channelButton {
@@ -53,20 +53,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
-  color: var(--color-text-strong);
+  font-weight: 500;
+  color: var(--color-text-muted);
   cursor: pointer;
   transition: color 0.16s ease, background 0.16s ease;
 }
 
 .channelButton:hover {
   color: var(--color-primary-strong);
-  background: rgba(195, 95, 47, 0.1);
-}
-
-.channelButtonActive {
-  color: var(--color-primary-strong);
-  background: rgba(195, 95, 47, 0.14);
+  background: rgba(195, 95, 47, 0.08);
 }
 
 .time {
@@ -116,18 +111,4 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-}
-
-.footer {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: auto;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-primary-strong);
-}
-
-.arrow {
-  flex: none;
 }
