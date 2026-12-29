@@ -70,7 +70,7 @@ curl -fsS http://127.0.0.1:4444/health
 
 ## 部署后的真实客户端验收
 
-[SDK canary](sdk-canary.py) 复用固定网关镜像内的官方 MCP SDK，不依赖手写 JSON-RPC 客户端。它从同一个 HTTPS 客户端域名检查匿名握手被拒（一键现场验收要求 `401` 到达认证层，来源层 `403` 不算通过，并停止后续带凭据请求）、全局 `/mcp` 和管理路径返回 404，核对**完整分页工具集合与批准清单完全一致**，然后只调用指定的只读工具，不打印返回正文或凭据。提供了 [运行包装脚本](canary.example.sh)：在本目录设置 `MCP_CANARY_URL`、`MCP_CANARY_TOOL`，必要时设置 `MCP_CANARY_ARGUMENTS` 为 JSON 对象；将现有非管理员凭据从密钥管理器直接经 stdin 注入，参数逐个传入工具的实际发布名（可能带上游前缀）。
+[SDK canary](sdk-canary.py) 复用固定网关镜像内的官方 MCP SDK，不依赖手写 JSON-RPC 客户端。它从同一个 HTTPS 客户端域名检查匿名握手被拒（一键现场验收要求 `401` 到达认证层，来源层 `403` 不算通过，并停止后续带凭据请求）、全局 `/mcp` 和管理路径返回 404，核对**完整分页工具集合与批准清单完全一致**，然后只调用指定的只读工具，不打印返回正文或凭据。提供了 [运行包装脚本](canary.example.sh)：在本目录设置 `MCP_CANARY_URL`、`MCP_CANARY_TOOL` 和受信证书的绝对路径 `MCP_CANARY_CA_FILE`（只读挂载）；必要时设置 `MCP_CANARY_ARGUMENTS` 为 JSON 对象；将现有非管理员凭据从密钥管理器直接经 stdin 注入，参数逐个传入工具的实际发布名（可能带上游前缀）。
 
 ```sh
 # secret-provider 为示意，替换成已授权的凭据读取命令。
