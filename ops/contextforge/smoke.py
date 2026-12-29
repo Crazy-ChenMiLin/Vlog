@@ -397,11 +397,26 @@ def main():
         rotation = verify_reader_rotation(reader, team_id, path, allowed['name'], headers) if args.rotate_reader else None
         removal_path = f'/teams/{team_id}/members/{quote(email, safe="")}'
         before_removal = (rotation[0] if rotation else dump_database()) if args.restore else None
+        # Measure both operation deltas separately; an aggregate denial count
+        # is not evidence that team removal or the following call was audited.
+        def db_query(sql):
+            return subprocess.check_output([*compose, 'exec', '-T', 'smoke-db', 'psql', '-U', 'contextforge',
+                                            '-d', 'contextforge', '-Atc', sql], cwd=root, env=env, text=True,
+                                           timeout=15).strip()
+
+        denial_sql = "SELECT COUNT(*) FROM permission_audit_log WHERE user_email = 'readonly-smoke@example.com' AND NOT granted"
+        before_removal_denials = int(db_query(denial_sql))
+        removal_trace = secrets.token_hex(16)
         removed, _, _ = request(removal_path, token=admin, http_method='DELETE')
         if not 200 <= removed < 300:
             raise RuntimeError(f'Team removal failed (HTTP {removed})')
-        code, data, _ = rpc(path, 'tools/call', {'name': allowed['name'], 'arguments': {}}, reader, headers, base=ingress)
+        after_removal_denials = int(db_query(denial_sql))
+        revoked_headers = {**headers, 'traceparent': f'00-{removal_trace}-{secrets.token_hex(8)}-01'}
+        code, data, _ = rpc(path, 'tools/call', {'name': allowed['name'], 'arguments': {}}, reader, revoked_headers, base=ingress)
         if code in (401, 403, 404) or (code == 200 and data and 'error' in data):
+            after_denied_call = int(db_query(denial_sql))
+            print(f'Revocation audit counts: removal delta={after_removal_denials - before_removal_denials}, '
+                  f'blocked call delta={after_denied_call - after_removal_denials}.')
             print('PASS: team removal blocks the existing reader session on its next call.')
         elif code == 200 and data and data.get('result', {}).get('content') and not data['result'].get('isError'):
             print('GAP: an existing reader session still invokes the tool after team removal.')
@@ -410,10 +425,6 @@ def main():
         else:
             raise RuntimeError(f'Could not verify access after team removal (HTTP {code})')
         # Query the disposable DB only; report counts, never audit payloads.
-        def db_query(sql):
-            return subprocess.check_output([*compose, 'exec', '-T', 'smoke-db', 'psql', '-U', 'contextforge',
-                                            '-d', 'contextforge', '-Atc', sql], cwd=root, env=env, text=True).strip()
-
         counts = db_query("SELECT COUNT(*) FILTER (WHERE user_email = 'readonly-smoke@example.com' "
                           "AND granted), COUNT(*) FILTER (WHERE user_email = 'readonly-smoke@example.com' "
                           "AND NOT granted) FROM permission_audit_log")
