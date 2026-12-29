@@ -680,6 +680,7 @@ def main():
             payload = (result or {}).get('result', {})
             if code != 200 or payload.get('isError') or not payload.get('content'):
                 raise RuntimeError('Restored authorized tool did not return content')
+            return token
 
         start_from('contextforge_restore')
         gateway_ready_at = time.monotonic()
@@ -754,10 +755,19 @@ def main():
         if not all(denies_invoke(token) for token in after_replay):
             raise RuntimeError('Older archive still grants removed reader access after revocation replay')
         print('PASS: replaying team removal on the pre-removal snapshot blocks both old and freshly issued Reader credentials.')
-        verify_authorized_member(restored_admin)
+        verifier_token = verify_authorized_member(restored_admin)
         print('PASS: a newly authorized member can list exactly the restored allowlist and call its read-only tool.')
         print(f'Fixture older-snapshot recovery through replay and successful read-only call: '
               f'{time.monotonic() - replay_started:.2f}s (not a production RTO).')
+        # Recreate only the isolated gateway to discard in-memory auth state.
+        start_from('contextforge_before_removal')
+        if rotation and rpc(path, 'initialize', init, revoked_token, base=ingress)[0] not in (401, 403):
+            raise RuntimeError('Replayed token revocation did not survive gateway recreation')
+        if not all(denies_invoke(token) for token in after_replay):
+            raise RuntimeError('Replayed team removal did not survive gateway recreation')
+        if not can_invoke(verifier_token):
+            raise RuntimeError('Authorized verifier could not call after gateway recreation')
+        print('PASS: replayed revocations and authorized access survived isolated gateway recreation.')
 
     docker('config', '-q')
     try:
