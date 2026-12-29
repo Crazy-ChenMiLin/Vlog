@@ -8,6 +8,8 @@ import com.tongji.cache.config.CacheProperties;
 import com.tongji.counter.service.CounterReadService;
 import com.tongji.counter.service.CounterWriteService;
 import com.tongji.counter.service.UserCounterService;
+import com.tongji.common.exception.BusinessException;
+import com.tongji.knowpost.pojo.entity.KnowPost;
 import com.tongji.knowpost.pojo.response.FeedPageResponse;
 import com.tongji.knowpost.pojo.response.KnowPostDetailResponse;
 import com.tongji.knowpost.id.SnowflakeIdGenerator;
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.SetOperations;
@@ -29,6 +32,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -128,7 +132,7 @@ class KnowPostServiceImplTest {
                 new com.tongji.market.MarketReadPolicy.Access(true, true, true, false, null, null));
 
         assertThat(service.getDetail(postId, owner).contentUrl()).isEqualTo("https://example.test/signed");
-        assertThat(knowPostDetailCache.getIfPresent("knowpost:detail:123:v4").contentUrl()).isNull();
+        assertThat(knowPostDetailCache.getIfPresent("knowpost:detail:123:v5").contentUrl()).isNull();
         var preview = service.getDetail(postId, null);
         assertThat(preview.canRead()).isFalse();
         assertThat(preview.contentUrl()).isNull();
@@ -158,7 +162,7 @@ class KnowPostServiceImplTest {
         assertThat(feedPublicCache.getIfPresent(currentPageKey)).isNull();
         assertThat(feedPublicCache.getIfPresent(previousPageKey)).isNull();
         verify(setOperations, never()).remove(eq(currentIndexKey), eq(""));
-        verify(redis, times(2)).delete("knowpost:detail:" + postId + ":v4");
+        verify(redis, times(2)).delete("knowpost:detail:" + postId + ":v5");
     }
 
     @Test
@@ -175,6 +179,37 @@ class KnowPostServiceImplTest {
         service.updateMetadata(1L, postId, "title", null, List.of(), List.of(), null, "public", false, "desc");
 
         verify(setOperations, times(2)).remove(currentIndexKey, stalePageKey);
+    }
+
+    @Test
+    void updateMetadataHandlesCoverUrlPatchAndExplicitClearSemantics() {
+        when(mapper.updateMetadata(any())).thenReturn(1);
+        ArgumentCaptor<KnowPost> captor = ArgumentCaptor.forClass(KnowPost.class);
+
+        service.updateMetadata(
+                1L, 100L, "title", null, List.of(), List.of("https://cdn.example.com/img1.png"),
+                "  https://cdn.example.com/cover.png  ", null, "public", false, "desc"
+        );
+        service.updateMetadata(
+                1L, 101L, "title", null, List.of(), List.of("https://cdn.example.com/img1.png"),
+                "", null, "public", false, "desc"
+        );
+        service.updateMetadata(
+                1L, 102L, "title", null, List.of(), List.of("https://cdn.example.com/img1.png"),
+                null, null, "public", false, "desc"
+        );
+
+        assertThatThrownBy(() -> service.updateMetadata(
+                1L, 103L, "title", null, List.of(), List.of("https://cdn.example.com/img1.png"),
+                "   ", null, "public", false, "desc"
+        )).isInstanceOf(BusinessException.class);
+        verify(redis, never()).delete("knowpost:detail:103:v5");
+
+        verify(mapper, times(3)).updateMetadata(captor.capture());
+        List<KnowPost> captured = captor.getAllValues();
+        assertThat(captured.get(0).getCoverUrl()).isEqualTo("https://cdn.example.com/cover.png");
+        assertThat(captured.get(1).getCoverUrl()).isEmpty();
+        assertThat(captured.get(2).getCoverUrl()).isNull();
     }
 
     @Test

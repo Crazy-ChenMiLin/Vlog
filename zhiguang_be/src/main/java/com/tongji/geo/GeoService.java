@@ -199,9 +199,11 @@ public class GeoService {
         String mdUrl = siteUrl + "/api/v1/geo/posts/" + id + ".md";
         String author = StringUtils.hasText(detail.authorNickname()) ? detail.authorNickname().trim() : "知光作者";
         List<String> tags = detail.tags() != null ? detail.tags() : Collections.emptyList();
-        String coverImage = (detail.images() != null && !detail.images().isEmpty() && StringUtils.hasText(detail.images().get(0)))
-                ? detail.images().get(0).trim()
-                : (siteUrl + "/favicon-192x192.png");
+        String coverImage = StringUtils.hasText(detail.coverUrl())
+                ? detail.coverUrl().trim()
+                : ((detail.images() != null && !detail.images().isEmpty() && StringUtils.hasText(detail.images().get(0)))
+                        ? detail.images().get(0).trim()
+                        : (siteUrl + "/favicon-192x192.png"));
 
         String description = buildExcerpt(detail.description(), 160);
         if (!StringUtils.hasText(description)) {

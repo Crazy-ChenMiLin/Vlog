@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -147,10 +147,15 @@ describe("PostsSectionedFeed 原创文章板块化视图", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByRole("heading", { name: "编辑焦点" })).toBeInTheDocument();
-    expect(screen.getByText("焦点 01")).toBeInTheDocument();
-    expect(screen.getByText("焦点 02")).toBeInTheDocument();
-    expect(screen.getByText("焦点 03")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "精选推荐" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "编辑焦点" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("RAG 最佳实践")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "RAG 最佳实践" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "RAG 概念解析" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "MCP Server 指南" })).toBeInTheDocument();
+    expect(screen.queryByText("焦点 01")).not.toBeInTheDocument();
+    expect(screen.queryByText("焦点 02")).not.toBeInTheDocument();
+    expect(screen.queryByText("焦点 03")).not.toBeInTheDocument();
     expect(screen.getByText("付费 · ¥19")).toBeInTheDocument();
     expect(screen.getByText("已购")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "精选速读" })).not.toBeInTheDocument();
@@ -192,10 +197,54 @@ describe("PostsSectionedFeed 原创文章板块化视图", () => {
       expect(screen.getAllByRole("heading", { name: item.title })).toHaveLength(1);
     }
 
+    expect(screen.getByRole("region", { name: "精选推荐" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "编辑焦点" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "焦点一" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "精选速读" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "付费专栏" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "更多知文" })).toBeInTheDocument();
+    expect(screen.getByLabelText("推荐第 1 篇")).toHaveTextContent("01");
+    expect(screen.getByText("02")).toBeInTheDocument();
+    expect(screen.getByText("03")).toBeInTheDocument();
+    expect(screen.getByText("付费 · ¥29")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "瀑布流长文一" })).toBeInTheDocument();
+
     await user.click(screen.getByRole("button", { name: "购买《付费小册一》" }));
     expect(screen.getByRole("dialog", { name: "收银台-付费小册一" })).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "模拟支付完成" }));
     expect(onPurchased).toHaveBeenCalledWith("8");
+  });
+
+  it("封面加载失败时回退到纯文本主题舞台并保持标题唯一", () => {
+    const items = [
+      makeItem("1", "首屏焦点文章", { coverImage: "https://cdn.example.com/broken-hero.jpg" }),
+      makeItem("2", "次焦点二"),
+      makeItem("3", "次焦点三")
+    ];
+
+    const { container } = render(
+      <MemoryRouter>
+        <PostsSectionedFeed
+          items={items}
+          estimateHeight={() => 320}
+          onPurchased={vi.fn()}
+          renderCard={(item) => (
+            <article key={item.id}>
+              <h3>{item.title}</h3>
+            </article>
+          )}
+        />
+      </MemoryRouter>
+    );
+
+    const heroImg = container.querySelector('img[src="https://cdn.example.com/broken-hero.jpg"]');
+    expect(heroImg).not.toBeNull();
+    expect(heroImg).toHaveAttribute("loading", "eager");
+    fireEvent.error(heroImg!);
+
+    expect(container.querySelector('img[src="https://cdn.example.com/broken-hero.jpg"]')).toBeNull();
+    expect(screen.getAllByText("首屏焦点文章")).toHaveLength(1);
   });
 
   it("未登录点击未购付费卡片时跳转登录页", async () => {
@@ -243,7 +292,7 @@ describe("PostsSectionedFeed 原创文章板块化视图", () => {
         />
       </MemoryRouter>
     );
-    expect(screen.queryByRole("heading", { name: "编辑焦点" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "精选推荐" })).not.toBeInTheDocument();
 
     rerender(
       <MemoryRouter>
@@ -260,7 +309,7 @@ describe("PostsSectionedFeed 原创文章板块化视图", () => {
       </MemoryRouter>
     );
 
-    expect(screen.queryByRole("heading", { name: "编辑焦点" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "精选推荐" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "短列表文章" })).toBeInTheDocument();
   });
 });

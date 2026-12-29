@@ -585,7 +585,9 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
         for (KnowPostFeedRow r : rows) {
             List<String> tags = parseStringArray(r.getTags());
             List<String> imgs = parseStringArray(r.getImgUrls());
-            String cover = imgs.isEmpty() ? null : imgs.getFirst();
+            String cover = (r.getCoverUrl() != null && !r.getCoverUrl().isBlank())
+                    ? r.getCoverUrl().trim()
+                    : (imgs.isEmpty() ? null : imgs.getFirst());
 
             Map<String, Long> counts = getCounts.apply(r.getId().toString());
             Long likeCount = counts.getOrDefault("like", 0L);

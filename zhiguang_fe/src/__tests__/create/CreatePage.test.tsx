@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { knowpostService, uploadToPresigned } from "@/services/knowpostService";
 
 const authState = {
   user: { id: "1001", nickname: "测试用户" },
@@ -22,6 +23,21 @@ vi.mock("@/services/marketService", () => ({
   }
 }));
 
+vi.mock("@/services/knowpostService", () => ({
+  knowpostService: {
+    createDraft: vi.fn(),
+    presign: vi.fn(),
+    confirmContent: vi.fn(),
+    update: vi.fn(),
+    publish: vi.fn()
+  },
+  uploadToPresigned: vi.fn(),
+  computeSha256: vi.fn()
+}));
+
+const mockedKnowpost = vi.mocked(knowpostService);
+const mockedUpload = vi.mocked(uploadToPresigned);
+
 const { default: CreatePage } = await import("@/pages/CreatePage");
 
 const renderPage = () =>
@@ -32,6 +48,23 @@ const renderPage = () =>
   );
 
 describe("CreatePage 发布图文笔记", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authState.refresh.mockResolvedValue(undefined);
+    mockedKnowpost.createDraft.mockResolvedValue({ id: "9001" });
+    mockedKnowpost.presign.mockImplementation(async (req) => ({
+      objectKey: `${req.scene}/key`,
+      putUrl: `https://upload.example.com/${req.scene}`,
+      publicUrl: `https://cdn.example.com/${req.scene}.png`,
+      headers: {},
+      expiresIn: 600
+    }));
+    mockedKnowpost.confirmContent.mockResolvedValue(undefined);
+    mockedKnowpost.update.mockResolvedValue(undefined);
+    mockedKnowpost.publish.mockResolvedValue(undefined);
+    mockedUpload.mockResolvedValue({ etag: "etag-1" });
+  });
+
   it("标题与正文带必填红星并可通过标签访问", () => {
     renderPage();
 
@@ -46,6 +79,8 @@ describe("CreatePage 发布图文笔记", () => {
     expect(contentLabel).toHaveTextContent("正文*");
     expect(titleLabel?.querySelector('[aria-hidden="true"]')).toHaveTextContent("*");
     expect(contentLabel?.querySelector('[aria-hidden="true"]')).toHaveTextContent("*");
+    expect(screen.getByText("封面（选填）")).toBeInTheDocument();
+    expect(screen.getByText("图片编辑（选填）")).toBeInTheDocument();
   });
 
   it("空表单发布时在顶部弹出可关闭的错误提示，并聚焦缺失字段", async () => {
@@ -83,5 +118,72 @@ describe("CreatePage 发布图文笔记", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("上传封面后移除再发布时显式传空串以清空后端 coverUrl", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const coverInput = screen.getByLabelText("上传笔记封面") as HTMLInputElement;
+    const coverFile = new File(["cover"], "cover.png", { type: "image/png" });
+    await user.upload(coverInput, coverFile);
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "移除封面" })).toBeInTheDocument());
+    expect(mockedKnowpost.presign).toHaveBeenCalledWith(
+      expect.objectContaining({ scene: "knowpost_cover", postId: "9001" })
+    );
+
+    await user.click(screen.getByRole("button", { name: "移除封面" }));
+    await user.type(screen.getByLabelText(/标题/), "测试标题");
+    await user.type(screen.getByLabelText(/正文/), "测试正文内容");
+    await user.click(screen.getByRole("button", { name: "发布" }));
+
+    await waitFor(() => expect(mockedKnowpost.update).toHaveBeenCalled());
+    expect(mockedKnowpost.update).toHaveBeenCalledWith(
+      "9001",
+      expect.objectContaining({ coverUrl: "" })
+    );
+  });
+
+  it("封面上传失败时自动清理失败预览并弹出提示，重新上传后可正常随封面发布", async () => {
+    const user = userEvent.setup();
+    mockedUpload.mockRejectedValueOnce(new Error("网络异常"));
+    renderPage();
+
+    const coverInput = screen.getByLabelText("上传笔记封面") as HTMLInputElement;
+    const failedFile = new File(["bad"], "bad-cover.png", { type: "image/png" });
+    await user.upload(coverInput, failedFile);
+
+    await waitFor(() => {
+      const alerts = screen.getAllByRole("alert");
+      expect(alerts.some(el => el.textContent?.includes("上传失败：网络异常"))).toBe(true);
+    });
+    expect(screen.queryByRole("button", { name: "移除封面" })).not.toBeInTheDocument();
+
+    const validFile = new File(["ok"], "good-cover.png", { type: "image/png" });
+    await user.upload(screen.getByLabelText("上传笔记封面"), validFile);
+    await waitFor(() => expect(screen.getByRole("button", { name: "移除封面" })).toBeInTheDocument());
+
+    await user.type(screen.getByLabelText(/标题/), "测试标题");
+    await user.type(screen.getByLabelText(/正文/), "测试正文内容");
+    await user.click(screen.getByRole("button", { name: "发布" }));
+
+    await waitFor(() => expect(mockedKnowpost.update).toHaveBeenCalledWith(
+      "9001",
+      expect.objectContaining({ coverUrl: "https://cdn.example.com/knowpost_cover.png" })
+    ));
+  });
+
+  it("未触碰封面直接发布时不传 coverUrl，避免覆盖既有封面", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.type(screen.getByLabelText(/标题/), "纯文本笔记");
+    await user.type(screen.getByLabelText(/正文/), "不传封面的正文内容");
+    await user.click(screen.getByRole("button", { name: "发布" }));
+
+    await waitFor(() => expect(mockedKnowpost.update).toHaveBeenCalledTimes(1));
+    const updatePayload = mockedKnowpost.update.mock.calls[0]?.[1];
+    expect(updatePayload?.coverUrl).toBeUndefined();
   });
 });

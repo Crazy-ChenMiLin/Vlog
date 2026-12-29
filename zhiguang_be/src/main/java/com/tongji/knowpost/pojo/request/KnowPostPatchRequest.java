@@ -15,5 +15,6 @@ public record KnowPostPatchRequest(
         @Size(max = 1024) String videoUrl,
         String visible,
         Boolean isTop,
-        String description
+        String description,
+        @Size(max = 1024) String coverUrl
 ) {}

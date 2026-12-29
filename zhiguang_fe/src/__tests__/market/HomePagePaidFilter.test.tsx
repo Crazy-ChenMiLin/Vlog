@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { knowpostService } from "@/services/knowpostService";
+import { botpostService } from "@/services/botpostService";
 import { ApiError } from "@/services/apiClient";
 import { searchService } from "@/services/searchService";
 import type { RecommendedFeedResponse } from "@/types/knowpost";
@@ -56,6 +57,7 @@ vi.mock("@/services/searchService", () => ({
 }));
 
 const mockedKnowpost = vi.mocked(knowpostService);
+const mockedBotpost = vi.mocked(botpostService);
 const mockedSearch = vi.mocked(searchService);
 
 class MockObserver {
@@ -250,5 +252,44 @@ describe("HomePage 原创文章筛选与付费标价", () => {
     await user.click(reload);
     await waitFor(() => expect(mockedKnowpost.recommendedFeed)
       .toHaveBeenLastCalledWith(20, "all", undefined, expect.any(AbortSignal)));
+  });
+
+  it("科技资讯支持进入全部频道，取消频道筛选时保留在资讯流，点击原创文章才切回知文", async () => {
+    const user = userEvent.setup();
+    mockedBotpost.channels.mockResolvedValue({
+      channels: [
+        { channel: "TestFlightCN", count: 12 },
+        { channel: "sspai", count: 8 }
+      ]
+    });
+    mockedBotpost.feed.mockResolvedValue({
+      items: [
+        {
+          id: "n-1",
+          channel: "TestFlightCN",
+          title: "资讯标题一",
+          description: "资讯摘要",
+          sourceUrl: "https://t.me/TestFlightCN/1",
+          publishedAt: "2026-12-29T07:40:00Z"
+        }
+      ],
+      page: 1,
+      size: 20,
+      hasMore: false
+    });
+
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
+
+    await user.click(await screen.findByRole("button", { name: "TestFlightCN" }));
+    await waitFor(() => expect(mockedBotpost.feed).toHaveBeenCalledWith(1, 20, "TestFlightCN"));
+    expect(screen.getByRole("button", { name: "科技资讯", pressed: true })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "TestFlightCN", pressed: true }));
+    await waitFor(() => expect(mockedBotpost.feed).toHaveBeenLastCalledWith(1, 20, undefined));
+    expect(screen.getByRole("button", { name: "科技资讯", pressed: true })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "原创文章" }));
+    expect(screen.getByRole("button", { name: "原创文章", pressed: true })).toBeInTheDocument();
+    await waitFor(() => expect(mockedKnowpost.recommendedFeed).toHaveBeenCalled());
   });
 });

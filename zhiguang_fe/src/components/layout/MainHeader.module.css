@@ -2,8 +2,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 2px 0 20px;
+  gap: 14px;
+  padding: 2px 0 14px;
   background: transparent;
   border-bottom: 0;
   box-shadow: none;
@@ -16,20 +16,28 @@
   right: 18%;
   bottom: 0;
   height: 1px;
-  background: linear-gradient(90deg, rgba(83, 75, 64, 0.18), rgba(83, 75, 64, 0.08), transparent);
+  background: linear-gradient(90deg, rgba(83, 75, 64, 0.14), rgba(83, 75, 64, 0.06), transparent);
 }
 
 .topRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: 20px;
 }
 
 .titles {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.centerSlot {
+  flex: 1 1 320px;
+  max-width: 540px;
+  min-width: 0;
+  margin: 0 auto;
 }
 
 .headline {
@@ -109,6 +117,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .githubLink {
@@ -140,13 +149,14 @@
   }
 
   .topRow {
-    flex-direction: column;
-    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px 16px;
   }
 
-  .extras {
-    width: 100%;
-    justify-content: space-between;
+  .centerSlot {
+    order: 3;
+    flex: 1 0 100%;
+    max-width: none;
   }
 }
 
@@ -163,6 +173,13 @@
     justify-content: flex-start;
     gap: 10px;
     width: 100%;
+  }
+
+  .centerSlot {
+    order: 3;
+    flex: none;
+    width: 100%;
+    max-width: none;
   }
 
   .titles {

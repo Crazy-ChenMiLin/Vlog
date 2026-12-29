@@ -59,6 +59,8 @@ const CreatePage = () => {
   const [showMoreSettings, setShowMoreSettings] = useState(true);
   const [visiblePublic, setVisiblePublic] = useState(true);
 
+  const [coverItems, setCoverItems] = useState<UploadFileItem[]>([]);
+  const [coverCleared, setCoverCleared] = useState(false);
   const [imageItems, setImageItems] = useState<UploadFileItem[]>([]);
   const [videoItems, setVideoItems] = useState<UploadFileItem[]>([]);
   const [previewTab, setPreviewTab] = useState<"feed" | "detail">("feed");
@@ -76,8 +78,16 @@ const CreatePage = () => {
     return () => clearTimeout(timer);
   }, [error]);
 
+  const coverPreviewUrl = coverItems[0]?.url ?? null;
+  const uploadedCoverUrl =
+    coverItems[0]?.status === "done" && coverItems[0]?.url && !coverItems[0].url.startsWith("blob:")
+      ? coverItems[0].url
+      : null;
+  const coverUploading = coverItems.some(it => it.status === "uploading" || it.status === "ready");
+  const coverFailed = coverItems.some(it => it.status === "error");
   const uploadedImgUrls = imageItems.map(it => it.url).filter((u): u is string => Boolean(u));
   const imageUploading = imageItems.some(it => it.status === "uploading" || it.status === "ready");
+  const effectiveCoverPreviewUrl = coverPreviewUrl ?? uploadedImgUrls[0] ?? null;
   const videoPreviewUrl = videoItems[0]?.url ?? null;
   const uploadedVideoUrl =
     videoItems[0]?.status === "done" && videoItems[0]?.url && !videoItems[0].url.startsWith("blob:")
@@ -101,6 +111,39 @@ const CreatePage = () => {
     const idStr = String(resp.id);
     setPostId(idStr);
     return idStr;
+  };
+
+  const uploadCoverFile = async (
+    file: File,
+    helpers: { onProgress: (percent: number) => void }
+  ) => {
+    setError(null);
+    setMessage(null);
+    setCoverCleared(false);
+    const id = await ensureDraft();
+    const match = file.name.match(/\.[^.]+$/);
+    const ext = match ? match[0] : ".jpg";
+    const contentType = file.type || "image/jpeg";
+    const presign = await knowpostService.presign({
+      scene: "knowpost_cover",
+      postId: id,
+      contentType,
+      ext
+    });
+    await uploadToPresigned(presign.putUrl, presign.headers, file, helpers.onProgress);
+    return { url: presign.publicUrl ?? presign.putUrl.split("?")[0] };
+  };
+
+  const handleCoverChange = (items: UploadFileItem[]) => {
+    setCoverItems(items);
+    if (items.length > 0) {
+      setCoverCleared(false);
+    }
+  };
+
+  const handleDeleteCover = () => {
+    setCoverItems([]);
+    setCoverCleared(true);
   };
 
   const uploadImageFile = async (
@@ -184,6 +227,22 @@ const CreatePage = () => {
       contentRef.current?.focus();
       return;
     }
+    if (coverUploading || (coverPreviewUrl && !uploadedCoverUrl)) {
+      setError("封面上传中，请稍候");
+      return;
+    }
+    if (coverFailed) {
+      setError("封面上传失败，请移除后重试");
+      return;
+    }
+    if (imageUploading) {
+      setError("图片上传中，请稍候");
+      return;
+    }
+    if (videoUploading) {
+      setError("视频上传中，请稍候");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -211,6 +270,7 @@ const CreatePage = () => {
       await knowpostService.update(id, {
         title: title.trim(),
         tags: selectedTags.length ? selectedTags : undefined,
+        coverUrl: uploadedCoverUrl ?? (coverCleared ? "" : undefined),
         imgUrls: uploadedImgUrls.filter(u => !u.startsWith("blob:")),
         videoUrl: uploadedVideoUrl ?? undefined,
         visible: visiblePublic ? "public" : "private",
@@ -276,56 +336,101 @@ const CreatePage = () => {
       <div className={styles.pageLayout}>
         <div className={styles.leftCol}>
           <div className={styles.card}>
-            <div className={styles.imageCardHeader}>
-              <div className={styles.imageTitleWrap}>
-                <span>图片编辑</span>
-                <span className={styles.imageCount}>{uploadedImgUrls.length}/{MAX_IMAGES}</span>
-                <span className={styles.videoHint}>JPG / PNG / WebP / GIF / BMP</span>
-              </div>
-              {uploadedImgUrls.length > 0 && (
-                <button
-                  type="button"
-                  className={styles.trashBtn}
-                  title="清空所有图片"
-                  onClick={handleClearImages}
-                >
-                  🗑️
-                </button>
-              )}
-            </div>
-
-            <div className={styles.imageGrid}>
-              <DocumentFileUpload
-                value={imageItems}
-                onChange={setImageItems}
-                uploadRequest={uploadImageFile}
-                accept={IMAGE_ACCEPT}
-                limit={MAX_IMAGES}
-                multiple
-                showFileList={false}
-                ariaLabel="上传知文图片"
-                onError={msg => setError(msg)}
-              >
-                <div className={styles.uploadBox} role="button" tabIndex={0}>
-                  <span>+</span>
-                  <span className={styles.uploadBoxHint}>点击 / 拖拽<br />Ctrl+V 粘贴</span>
+            <div className={styles.coverSection}>
+              <div className={styles.imageCardHeader}>
+                <div className={styles.imageTitleWrap}>
+                  <span>封面（选填）</span>
+                  <span className={styles.videoHint}>建议 16:9 横图 · JPG / PNG / WebP / GIF / BMP</span>
                 </div>
-              </DocumentFileUpload>
-
-              {uploadedImgUrls.map((url, index) => (
-                <div key={imageItems[index]?.uid ?? index} className={styles.imageThumbWrap}>
-                  <img src={url} alt={`已上传 ${index + 1}`} className={styles.thumbImg} />
-                  <span className={styles.indexBadge}>{index + 1}</span>
-                  {index === 0 && <span className={styles.coverBadge}>封面</span>}
+              </div>
+              {coverItems.length > 0 ? (
+                <div className={styles.coverThumbWrap}>
+                  {coverPreviewUrl ? (
+                    <img src={coverPreviewUrl} alt="笔记封面" className={styles.thumbImg} />
+                  ) : (
+                    <div className={styles.coverFallbackText}>
+                      {coverFailed ? "封面上传失败" : "封面上传中…"}
+                    </div>
+                  )}
                   <button
                     type="button"
                     className={styles.deleteBtn}
-                    onClick={() => handleDeleteImage(index)}
+                    onClick={handleDeleteCover}
+                    aria-label="移除封面"
                   >
                     ✕
                   </button>
                 </div>
-              ))}
+              ) : (
+                <DocumentFileUpload
+                  value={coverItems}
+                  onChange={handleCoverChange}
+                  uploadRequest={uploadCoverFile}
+                  accept={IMAGE_ACCEPT}
+                  limit={1}
+                  showFileList={false}
+                  ariaLabel="上传笔记封面"
+                  onError={msg => setError(msg)}
+                >
+                  <div className={styles.coverUploadBox} role="button" tabIndex={0}>
+                    <span>+</span>
+                    <span className={styles.uploadBoxHint}>点击 / 拖拽<br />Ctrl+V 粘贴</span>
+                  </div>
+                </DocumentFileUpload>
+              )}
+            </div>
+
+            <div className={styles.mediaSectionDivider}>
+              <div className={styles.imageCardHeader}>
+                <div className={styles.imageTitleWrap}>
+                  <span>图片编辑（选填）</span>
+                  <span className={styles.imageCount}>{uploadedImgUrls.length}/{MAX_IMAGES}</span>
+                  <span className={styles.videoHint}>JPG / PNG / WebP / GIF / BMP</span>
+                </div>
+                {uploadedImgUrls.length > 0 && (
+                  <button
+                    type="button"
+                    className={styles.trashBtn}
+                    title="清空所有图片"
+                    onClick={handleClearImages}
+                  >
+                    🗑️
+                  </button>
+                )}
+              </div>
+
+              <div className={styles.imageGrid}>
+                <DocumentFileUpload
+                  value={imageItems}
+                  onChange={setImageItems}
+                  uploadRequest={uploadImageFile}
+                  accept={IMAGE_ACCEPT}
+                  limit={MAX_IMAGES}
+                  multiple
+                  showFileList={false}
+                  ariaLabel="上传知文图片"
+                  onError={msg => setError(msg)}
+                >
+                  <div className={styles.uploadBox} role="button" tabIndex={0}>
+                    <span>+</span>
+                    <span className={styles.uploadBoxHint}>点击 / 拖拽<br />Ctrl+V 粘贴</span>
+                  </div>
+                </DocumentFileUpload>
+
+                {uploadedImgUrls.map((url, index) => (
+                  <div key={imageItems[index]?.uid ?? index} className={styles.imageThumbWrap}>
+                    <img src={url} alt={`已上传 ${index + 1}`} className={styles.thumbImg} />
+                    <span className={styles.indexBadge}>{index + 1}</span>
+                    <button
+                      type="button"
+                      className={styles.deleteBtn}
+                      onClick={() => handleDeleteImage(index)}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
 
             <div className={styles.videoSection}>
@@ -520,7 +625,7 @@ const CreatePage = () => {
               type="button"
               className={styles.publishBtn}
               onClick={handlePublish}
-              disabled={submitting || imageUploading || videoUploading}
+              disabled={submitting || coverUploading || imageUploading || videoUploading}
             >
               {submitting ? "发布中…" : "发布"}
             </button>
@@ -584,9 +689,9 @@ const CreatePage = () => {
                               playsInline
                               className={styles.feedCardImage}
                             />
-                          ) : uploadedImgUrls[0] ? (
+                          ) : effectiveCoverPreviewUrl ? (
                             <img
-                              src={uploadedImgUrls[0]}
+                              src={effectiveCoverPreviewUrl}
                               alt="封面"
                               className={styles.feedCardImage}
                             />
@@ -695,9 +800,9 @@ const CreatePage = () => {
                             controls
                             className={styles.detailImage}
                           />
-                        ) : uploadedImgUrls[0] ? (
+                        ) : effectiveCoverPreviewUrl ? (
                           <img
-                            src={uploadedImgUrls[0]}
+                            src={effectiveCoverPreviewUrl}
                             alt="主图"
                             className={styles.detailImage}
                           />

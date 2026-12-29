@@ -171,7 +171,10 @@ public class SearchServiceImpl implements SearchService {
             String description = (snippet != null && !snippet.isBlank()) ? snippet : descriptionFromDoc;
             List<String> tagList = asStringList(source.get("tags"));
             List<String> imgs = asStringList(source.get("img_urls"));
-            String cover = imgs.isEmpty() ? null : imgs.getFirst();
+            String coverUrl = asString(source.get("cover_url"));
+            String cover = (coverUrl != null && !coverUrl.isBlank())
+                    ? coverUrl.trim()
+                    : (imgs.isEmpty() ? null : imgs.getFirst());
             String authorAvatar = asString(source.get("author_avatar"));
             String authorNickname = asString(source.get("author_nickname"));
             String tagJson = asString(source.get("author_tag_json"));

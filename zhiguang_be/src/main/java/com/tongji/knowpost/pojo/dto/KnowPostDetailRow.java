@@ -15,6 +15,7 @@ public class KnowPostDetailRow {
     private String description;
     private String tags;        // JSON 字符串
     private String imgUrls;     // JSON 字符串
+    private String coverUrl;
     private String videoUrl;
     private String contentObjectKey;
     private String contentUrl;

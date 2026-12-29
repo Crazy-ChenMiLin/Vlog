@@ -33,5 +33,6 @@ public record KnowPostDetailResponse(
         Boolean canApply,
         Boolean needsPrivateContent,
         MarketReadPolicy.ListingView listing,
-        MarketReadPolicy.ApplicationView applyLine
+        MarketReadPolicy.ApplicationView applyLine,
+        String coverUrl
 ) {}

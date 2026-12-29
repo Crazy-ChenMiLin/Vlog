@@ -25,6 +25,70 @@
   padding: 20px 24px;
 }
 
+.coverSection {
+  margin-bottom: 18px;
+}
+
+.mediaSectionDivider {
+  padding-top: 18px;
+  border-top: 1px dashed rgba(83, 75, 64, 0.12);
+}
+
+.coverUploadBox {
+  width: 192px;
+  height: 108px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  border: 1.5px dashed #dcd7ce;
+  background: #faf8f5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  color: #8c857b;
+  font-size: 24px;
+  font-weight: 300;
+  line-height: 1;
+  text-align: center;
+  transition: all 0.16s ease;
+}
+
+.coverUploadBox:hover,
+.coverUploadBox:focus-visible {
+  border-color: #ff2442;
+  color: #ff2442;
+  background: #fff8f8;
+  outline: none;
+}
+
+.coverUploadBox:hover .uploadBoxHint,
+.coverUploadBox:focus-visible .uploadBoxHint {
+  color: #ff2442;
+}
+
+.coverThumbWrap {
+  position: relative;
+  width: 192px;
+  height: 108px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(83, 75, 64, 0.12);
+  background: #f0ece3;
+}
+
+.coverFallbackText {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  font-size: 12px;
+  color: #8c857b;
+  text-align: center;
+}
+
 .imageCardHeader {
   display: flex;
   align-items: center;

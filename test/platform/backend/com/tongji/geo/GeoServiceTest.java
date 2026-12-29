@@ -186,7 +186,8 @@ class GeoServiceTest {
                 false,
                 false,
                 listing,
-                null
+                null,
+                "https://oss.example.com/cover.png"
         );
     }
 }

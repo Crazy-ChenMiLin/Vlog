@@ -23,6 +23,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -37,6 +38,15 @@ public class StorageController {
     /** 视频直传允许的 Content-Type 白名单（对应独立视频桶）。 */
     private static final Set<String> VIDEO_CONTENT_TYPES = Set.of(
             "video/mp4", "video/webm", "video/quicktime", "video/x-matroska");
+
+    /** 封面直传允许的图片 Content-Type 与扩展名映射白名单（禁止 SVG/HTML 等可执行类型）。 */
+    private static final Map<String, Set<String>> IMAGE_TYPE_EXTENSIONS = Map.of(
+            "image/jpeg", Set.of(".jpg", ".jpeg"),
+            "image/png", Set.of(".png"),
+            "image/webp", Set.of(".webp"),
+            "image/gif", Set.of(".gif"),
+            "image/bmp", Set.of(".bmp")
+    );
 
     private final OssStorageService ossStorageService;
     private final JwtService jwtService;
@@ -69,8 +79,8 @@ public class StorageController {
 
         String scene = request.scene();
         String objectKey;
-        String contentType = request.contentType();
-        String ext = normalizeExt(request.ext(), contentType, scene);
+        String contentType = request.contentType().trim().toLowerCase(Locale.ROOT);
+        String ext = normalizeExt(request.ext(), contentType, scene).trim().toLowerCase(Locale.ROOT);
 
         if ("knowpost_content".equals(scene)) {
             if (!ext.matches("\\.[A-Za-z0-9]{1,12}")) {
@@ -83,6 +93,14 @@ public class StorageController {
             String date = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneId.of("UTC")).format(Instant.now());
             String rand = UUID.randomUUID().toString().replaceAll("-", "").substring(0, 8);
             objectKey = "posts/" + postId + "/images/" + date + "/" + rand + ext;
+        } else if ("knowpost_cover".equals(scene)) {
+            Set<String> allowedExts = IMAGE_TYPE_EXTENSIONS.get(contentType);
+            if (allowedExts == null || !allowedExts.contains(ext)) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "不支持的封面图片类型或扩展名不匹配");
+            }
+            String date = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneId.of("UTC")).format(Instant.now());
+            String rand = UUID.randomUUID().toString().replaceAll("-", "").substring(0, 8);
+            objectKey = "posts/" + postId + "/covers/" + date + "/" + rand + ext;
         } else if ("knowpost_video".equals(scene)) {
             if (!VIDEO_CONTENT_TYPES.contains(contentType)) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "不支持的视频类型");
@@ -117,7 +135,8 @@ public class StorageController {
 
     private String normalizeExt(String ext, String contentType, String scene) {
         if (ext != null && !ext.isBlank()) {
-            return ext.startsWith(".") ? ext : "." + ext;
+            String trimmed = ext.trim();
+            return trimmed.startsWith(".") ? trimmed : "." + trimmed;
         }
         if ("knowpost_content".equals(scene)) {
             return switch (contentType) {
@@ -141,6 +160,8 @@ public class StorageController {
             case "image/jpeg" -> ".jpg";
             case "image/png" -> ".png";
             case "image/webp" -> ".webp";
+            case "image/gif" -> ".gif";
+            case "image/bmp" -> ".bmp";
             default -> ".img";
         };
     }
