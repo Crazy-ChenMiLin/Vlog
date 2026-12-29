@@ -638,7 +638,25 @@ def main():
                     raise RuntimeError('Restored schema creation rights or relation ownership differ from the pilot policy')
             return result.returncode
 
+        def check_archive_catalog(archive):
+            # Listing requires no target database and does not inspect row contents.
+            # A readable table of contents is not proof that the payload restores.
+            result = subprocess.run([*db, 'pg_restore', '--list'], cwd=root, env=env,
+                                    input=archive, capture_output=True, timeout=15)
+            entries = {tuple(line.split()[3:7]) for line in result.stdout.decode('utf-8', errors='replace').splitlines()
+                       if line and not line.startswith(';')}
+            required = {'alembic_version', 'email_users', 'servers', 'tools', 'server_tool_association',
+                        'permission_audit_log', 'email_api_tokens'}
+            return result.returncode == 0 and all(('TABLE', 'DATA', 'public', name) in entries for name in required)
+
         archive = dump_database()
+        if not check_archive_catalog(archive):
+            raise RuntimeError('Archive catalog is missing required gateway data entries')
+        unrelated = subprocess.check_output([*db, 'pg_dump', '-Fc', '-U', 'contextforge', '-d', 'postgres'],
+                                            cwd=root, env=env, timeout=45)
+        if check_archive_catalog(unrelated):
+            raise RuntimeError('An unrelated valid database archive passed the catalog check')
+        print('PASS: offline archive catalog includes required recovery data and rejects an unrelated valid archive.')
         if restore('contextforge_damaged', archive[:len(archive) // 2], expect_failure=True) == 0:
             raise RuntimeError('pg_restore accepted a truncated archive')
         if sql('contextforge_damaged', "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'") != '0':
