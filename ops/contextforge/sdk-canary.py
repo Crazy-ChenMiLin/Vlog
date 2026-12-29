@@ -154,6 +154,13 @@ async def check(args, token):
                       f'a successful read-only call and {len(args.expect_denied)} explicit tool denials.')
 
 
+def bearer_token(value):
+    token = value.removesuffix('\r\n') if value.endswith('\r\n') else value.removesuffix('\n')
+    if not token or len(token) > 8192 or any(not ('!' <= ch <= '~') for ch in token):
+        raise ValueError('Invalid bearer token input')
+    return token
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('url')
@@ -184,9 +191,10 @@ def main():
         parser.error('Provide unique approved names and call only an approved tool with object arguments')
     if set(args.expect_denied) & set(args.expect) or len(set(args.expect_denied)) != len(args.expect_denied):
         parser.error('Excluded diagnostic names must be unique and outside the approved set')
-    token = (sys.stdin.readline() if args.token_stdin else getpass.getpass('Non-admin gateway token: ')).strip()
-    if not token or any(char.isspace() for char in token):
-        parser.error('A non-empty bearer token is required')
+    try:
+        token = bearer_token(sys.stdin.read(8195) if args.token_stdin else getpass.getpass('Non-admin gateway token: '))
+    except (OSError, ValueError):
+        parser.error('A single bounded printable ASCII bearer token is required')
     try:
         asyncio.run(asyncio.wait_for(check(args, token), timeout=args.call_timeout + 30))
     except Exception as exc:

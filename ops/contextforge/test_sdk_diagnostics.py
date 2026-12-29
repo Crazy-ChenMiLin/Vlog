@@ -13,7 +13,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 def reporting_helpers():
     tree = ast.parse(Path(__file__).with_name('sdk-canary.py').read_text(encoding='utf-8'))
-    names = {'CanaryError', 'classify_tool_failure', 'failure_label', 'is_visibility_denial', 'approved_call', 'trace_hook', 'check_routes'}
+    names = {'CanaryError', 'classify_tool_failure', 'failure_label', 'is_visibility_denial', 'approved_call', 'trace_hook', 'check_routes', 'bearer_token'}
     module = ast.Module(body=[node for node in tree.body if getattr(node, 'name', None) in names], type_ignores=[])
     scope = {'re': re, 'asyncio': asyncio, 'json': json, 'secrets': secrets, 'urlsplit': urlsplit,
              'urlunsplit': urlunsplit, 'INIT': {}, 'MCP_HEADERS': {}, 'BLOCKED_PATHS': ('/mcp',)}
@@ -25,6 +25,13 @@ def reporting_helpers():
 class SdkDiagnosticsTests(unittest.TestCase):
     def setUp(self):
         self.helpers = reporting_helpers()
+
+    def test_token_input_is_single_bounded_printable_ascii_line(self):
+        parse = self.helpers['bearer_token']
+        self.assertEqual(parse('dummy-token\r\n'), 'dummy-token')
+        for raw in ('', 'test\nsecond', 'test\n\n', '\ttest', 'test\x00', 'é', 'x' * 8193):
+            with self.subTest(raw=raw[:15]), self.assertRaises(ValueError):
+                parse(raw)
 
     def test_source_level_denial_does_not_pass_auth_challenge_gate(self):
         seen = []
