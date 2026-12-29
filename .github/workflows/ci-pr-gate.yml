@@ -34,6 +34,13 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: 独立 MCP 网关运维脚本单测
+        shell: bash
+        run: |
+          if [[ -d ops/contextforge ]]; then
+            python -B -m unittest discover -s ops/contextforge -p 'test_*.py' -v
+          fi
+
       - name: 契约巡检路由、复现和发布回归测试
         run: |
           node --test .github/scripts/ai/fuzz-regression.test.mjs

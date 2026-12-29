@@ -1,0 +1,14 @@
+# Deterministic delay fixture; local smoke only (no host port).
+services:
+  gateway:
+    environment:
+      TOOL_TIMEOUT: '2'
+      SSRF_ALLOWED_NETWORKS: '["172.31.247.10/32","172.31.247.11/32"]'
+  smoke-slow:
+    image: ghcr.io/ibm/cfex-mcp-slow-time-server@sha256:1a58b1dd8a63060cf0b76c649262878894d2ab0184953ee94989e5258f40abe5
+    environment:
+      DEFAULT_LATENCY: 8s
+      FAILURE_RATE: '0'
+    networks:
+      default:
+        ipv4_address: 172.31.247.11

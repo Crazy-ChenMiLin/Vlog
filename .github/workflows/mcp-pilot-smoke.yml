@@ -1,0 +1,117 @@
+name: MCP · 隔离试点回归
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'ops/contextforge/**'
+      - '.github/workflows/mcp-pilot-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-pilot-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-ingress:
+    name: MCP · 入口与审计网络隔离
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ops/contextforge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify base Compose policy before starting containers
+        env:
+          DATABASE_URL: postgresql+psycopg://fixture:fixture@invalid/contextforge
+          JWT_SECRET_KEY: fixture-only
+          AUTH_ENCRYPTION_SECRET: fixture-only
+          PLATFORM_ADMIN_EMAIL: fixture@example.invalid
+          PLATFORM_ADMIN_PASSWORD: fixture-only
+          DEFAULT_USER_PASSWORD: fixture-only
+        run: docker compose --env-file .env.example -f compose.yaml config --format json | python -B check-deployment-policy.py --compose
+      - name: Pull pinned fixture images
+        run: |
+          docker pull nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
+          docker pull otel/opentelemetry-collector:0.120.0@sha256:1daa4312b48312dbae2d543e67b77e897dd5d9c48e7651d1416cdb417026ad06
+          docker pull ghcr.io/ibm/mcp-context-forge:v1.1.4@sha256:de1528cf35a072bb32366a696b9ce125f8f7770aa4edf32613bd3317fd41494f
+      - name: Run disposable ingress, DNS and isolation fixtures
+        run: |
+          python -B smoke-ingress.py
+          python -B smoke-docker-dns.py
+          python -B otel-network-smoke.py
+      - name: Exercise private CA rollover on loopback
+        run: python -B tls-rotation-smoke.py
+
+  offline-recovery:
+    name: MCP · PostgreSQL ${{ matrix.postgres }} 恢复与撤权
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - postgres: '16'
+            flags: ''
+          - postgres: '19'
+            flags: '--pg19'
+    defaults:
+      run:
+        working-directory: ops/contextforge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Exercise disposable backup, restored authorization and token rotation
+        run: python -B smoke.py --policy --restore --rotate-reader --require-revocation ${{ matrix.flags }}
+      - name: Verify PostgreSQL TLS with correct and incorrect trust or hostname
+        if: matrix.postgres == '19'
+        run: python -B postgres-tls-smoke.py
+
+  offline-resilience:
+    name: MCP · 上游超时与成功调用归属
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ops/contextforge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test a slow fixture, healthy-call recovery and OTLP attribution
+        run: python -B smoke.py --pg19 --policy --otel --resilience --require-attribution --require-revocation
+      - name: Verify independent handshake, tool and teardown timing
+        run: python -B smoke.py --pg19 --policy --lifecycle --require-revocation
+
+  offline-audit-retention:
+    name: MCP · 审计字段脱敏与留存
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ops/contextforge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate retained fields and rotation with synthetic OTLP only
+        run: |
+          python -B otel-audit-smoke.py
+          python -B otel-audit-smoke.py --minimal
+      - name: Verify the strict deployment overlay isolates new audit storage
+        run: |
+          docker pull ghcr.io/ibm/mcp-context-forge:v1.1.4@sha256:de1528cf35a072bb32366a696b9ce125f8f7770aa4edf32613bd3317fd41494f
+          python -B otel-network-smoke.py --minimal
+      - name: Verify strict storage with real gateway traces from disposable tools
+        run: python -B smoke.py --pg19 --policy --otel-strict --require-attribution --require-revocation

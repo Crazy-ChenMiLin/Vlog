@@ -1,0 +1,61 @@
+# Local disposable smoke only. Never combine with the production .env.
+services:
+  gateway:
+    depends_on:
+      smoke-db:
+        condition: service_healthy
+    environment:
+      # Permit only the disposable fixture IP, not the whole Docker network.
+      SSRF_ALLOWED_NETWORKS: '["172.31.247.10/32"]'
+      OBSERVABILITY_ENABLED: "true"
+      OBSERVABILITY_TRACE_HTTP_REQUESTS: "true"
+      OBSERVABILITY_INCLUDE_PATHS: '["^/servers/[^/]+/mcp/?$"]'
+      OBSERVABILITY_EVENTS_ENABLED: "false"
+      LOG_REQUESTS: "false"
+  smoke-ingress:
+    image: nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
+    depends_on:
+      gateway:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:14445:8080"
+    volumes:
+      - ./nginx-mcp-client.locations.conf:/tmp/client.locations.conf:ro
+      - ./nginx-docker-resolver.conf:/tmp/docker-resolver.conf:ro
+      - ./nginx-mcp-client.http.conf:/etc/nginx/conf.d/00-mcp-limits.conf:ro
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        {
+          echo 'server { listen 8080;'
+          cat /tmp/docker-resolver.conf
+          sed 's/127\.0\.0\.1:4444/gateway:4444/g' /tmp/client.locations.conf
+          echo '}'
+        } > /etc/nginx/conf.d/default.conf
+        exec nginx -g 'daemon off;'
+  smoke-upstream:
+    image: ghcr.io/ibm/cfex-mcp-fast-time-server@sha256:30a1a177aaedec68f3bc1e26807e4dea59afd508366f852aea87f0a703c72b01
+    environment:
+      BIND_ADDRESS: "0.0.0.0:9080"
+    networks:
+      default:
+        ipv4_address: 172.31.247.10
+  smoke-db:
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    environment:
+      POSTGRES_DB: contextforge
+      POSTGRES_USER: contextforge
+      POSTGRES_PASSWORD: local-smoke-only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "contextforge", "-d", "contextforge"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.31.247.0/24

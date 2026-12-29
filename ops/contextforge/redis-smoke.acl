@@ -1,0 +1,3 @@
+user default off
+user smoke-operator on >smoke-operator-only ~* &* +@all
+user smoke-gateway on >smoke-gateway-only ~cf:smoke:* ~gateway_service_leader ~plugin:global:enabled &mcpgw:auth:* +eval +ping +hello +select +client|setinfo +client|setname +get +mget +set +setex +del +unlink +exists +expire +ttl +pttl +scan +publish +subscribe +unsubscribe +psubscribe +punsubscribe +multi +exec +discard

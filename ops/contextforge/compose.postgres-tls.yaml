@@ -1,0 +1,11 @@
+# Optional verified-TLS client overlay. Does not configure the PostgreSQL server.
+# DATABASE_URL must explicitly use sslmode=verify-full and the trust path below.
+services:
+  gateway:
+    volumes:
+      - type: bind
+        source: ${CONTEXTFORGE_POSTGRES_CA_FILE:?Provide an existing PostgreSQL CA PEM on the host}
+        target: /run/contextforge/postgres-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false

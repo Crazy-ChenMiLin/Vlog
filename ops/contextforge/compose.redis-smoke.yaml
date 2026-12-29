@@ -1,0 +1,21 @@
+# Synthetic shared-cache isolation experiment. Do not deploy this override.
+services:
+  gateway:
+    environment:
+      CACHE_TYPE: redis
+      CACHE_PREFIX: 'cf:smoke:'
+      AUTH_CACHE_ENABLED: 'true'
+      REDIS_URL: redis://smoke-gateway:smoke-gateway-only@smoke-redis:6379/0
+    depends_on:
+      smoke-redis:
+        condition: service_healthy
+  smoke-redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    command: ['redis-server','--aclfile','/usr/local/etc/redis/smoke.acl','--save','','--appendonly','no']
+    volumes:
+      - ./redis-smoke.acl:/usr/local/etc/redis/smoke.acl:ro
+    healthcheck:
+      test: ['CMD-SHELL','REDISCLI_AUTH=smoke-operator-only redis-cli --user smoke-operator ping | grep -qx PONG']
+      interval: 3s
+      timeout: 3s
+      retries: 15

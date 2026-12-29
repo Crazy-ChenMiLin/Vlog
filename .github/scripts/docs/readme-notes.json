@@ -5,6 +5,7 @@
     ".github": "CI/CD、AI 开发链路、运维与数据同步流水线",
     ".githooks": "本地 git 钩子（pre-push 门禁）",
     "news_collect": "资讯采集：Cloudflare Worker + D1 拉取脚本",
+    "ops": "私有 MCP 网关的部署配置、恢复手册和隔离验收工具",
     "test": "E2E / 契约 / 集成测试，按业务域分子目录",
     "zhiguang_be": "Spring Boot 后端",
     "zhiguang_dsh_gateway": "原版 DSH Web 的账号授权与实例路由验收原型；不用于生产隔离",

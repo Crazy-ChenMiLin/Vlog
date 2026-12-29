@@ -1,0 +1,33 @@
+# Optional overlay for the private pilot; configure the host directory first.
+services:
+  gateway:
+    networks: [default, audit_only]
+    environment:
+      OTEL_ENABLE_OBSERVABILITY: 'true'
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://contextforge-audit:4318/v1/traces
+      OTEL_CAPTURE_IDENTITY_ATTRIBUTES: 'true'
+      OTEL_CAPTURE_INPUT_SPANS: ''
+      OTEL_CAPTURE_OUTPUT_SPANS: ''
+      OTEL_SYSTEM_TRACES_ENABLED: 'false'
+      LOG_REQUESTS: 'false'
+  contextforge-audit:
+    image: otel/opentelemetry-collector:0.120.0@sha256:1daa4312b48312dbae2d543e67b77e897dd5d9c48e7651d1416cdb417026ad06
+    restart: unless-stopped
+    networks: [audit_only]
+    user: '0:0'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: ['--config=/etc/otelcol/audit.yaml']
+    volumes:
+      - ./otel-audit.yaml:/etc/otelcol/audit.yaml:ro
+      - type: bind
+        source: ${CONTEXTFORGE_AUDIT_DATA:?Create a dedicated owner-only audit directory}
+        target: /var/audit
+        bind:
+          create_host_path: false
+networks:
+  audit_only:
+    internal: true

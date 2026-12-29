@@ -1,0 +1,53 @@
+name: zhiguang-contextforge
+
+services:
+  gateway:
+    image: ghcr.io/ibm/mcp-context-forge:v1.1.4@sha256:de1528cf35a072bb32366a696b9ce125f8f7770aa4edf32613bd3317fd41494f
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${CONTEXTFORGE_PORT:-4444}:4444"
+    environment:
+      HOST: "0.0.0.0"
+      ENVIRONMENT: production
+      APP_DOMAIN: "${APP_DOMAIN:-https://localhost:4444}"
+      DATABASE_URL: "${DATABASE_URL:?Configure the dedicated ContextForge PostgreSQL database}"
+      CACHE_TYPE: "${CACHE_TYPE:-memory}"
+      CACHE_PREFIX: "${CACHE_PREFIX:-zhiguang:contextforge:}"
+      REDIS_URL: "${REDIS_URL:-redis://127.0.0.1:6379/0}"
+      GUNICORN_WORKERS: "1"
+      DB_POOL_SIZE: "5"
+      DB_MAX_OVERFLOW: "2"
+      MCPGATEWAY_SKIP_MIGRATIONS: "false"
+      USE_STATEFUL_SESSIONS: "false"
+      MCPGATEWAY_SESSION_AFFINITY_ENABLED: "false"
+      TRANSPORT_TYPE: streamablehttp
+      TOOL_TIMEOUT: "${TOOL_TIMEOUT:-40}"
+      JWT_SECRET_KEY: "${JWT_SECRET_KEY:?Set a dedicated gateway secret}"
+      AUTH_ENCRYPTION_SECRET: "${AUTH_ENCRYPTION_SECRET:?Set a separate encryption secret}"
+      PLATFORM_ADMIN_EMAIL: "${PLATFORM_ADMIN_EMAIL:?Set the gateway admin email}"
+      PLATFORM_ADMIN_PASSWORD: "${PLATFORM_ADMIN_PASSWORD:?Set a strong bootstrap admin password}"
+      DEFAULT_USER_PASSWORD: "${DEFAULT_USER_PASSWORD:?Set a distinct strong default password}"
+      EMAIL_AUTH_ENABLED: "true"
+      MCPGATEWAY_ADMIN_API_ENABLED: "true"
+      MCPGATEWAY_UI_ENABLED: "true"
+      AUTH_REQUIRED: "true"
+      MCP_REQUIRE_AUTH: "true"
+      MCP_CLIENT_AUTH_ENABLED: "true"
+      TRUST_PROXY_AUTH: "false"
+      SECURE_COOKIES: "true"
+      PUBLIC_REGISTRATION_ENABLED: "false"
+      ALLOW_PUBLIC_VISIBILITY: "false"
+      ENABLE_HEADER_PASSTHROUGH: "false"
+      SSRF_PROTECTION_ENABLED: "true"
+      SSRF_ALLOW_LOCALHOST: "false"
+      SSRF_ALLOW_PRIVATE_NETWORKS: "false"
+      SSRF_DNS_FAIL_CLOSED: "true"
+      AUDIT_TRAIL_ENABLED: "true"
+      PERMISSION_AUDIT_ENABLED: "true"
+      LOG_LEVEL: INFO
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import json, urllib.request; r=urllib.request.urlopen('http://127.0.0.1:4444/health', timeout=3); assert json.load(r)['status'] == 'healthy'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
