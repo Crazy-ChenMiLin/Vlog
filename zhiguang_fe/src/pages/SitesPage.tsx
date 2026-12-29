@@ -169,11 +169,8 @@ const SitesPage = () => {
                     className={active ? `${styles.categoryCard} ${styles.categoryCardActive}` : styles.categoryCard}
                     onClick={() => setSelectedCategory(key)}
                   >
-                    <span className={styles.categoryTop}>
-                      <span className={styles.categoryIcon} aria-hidden="true">{cat.icon}</span>
-                      <span className={styles.categoryCount}>{cat.count ?? 0}</span>
-                    </span>
                     <span className={styles.categoryLabel}>{cat.label}</span>
+                    <span className={styles.categoryCount}>{cat.count ?? 0}</span>
                   </button>
                 );
               })}
@@ -207,12 +204,9 @@ const SitesPage = () => {
                   <div key={site.id} className={styles.card}>
                     <div>
                       <div className={styles.cardHeader}>
-                        <div className={styles.cardTitleWrap}>
-                          <div className={styles.cardIcon}>{site.icon}</div>
-                          <div className={styles.cardNameBlock}>
-                            <h3 className={styles.cardTitle}>{site.name}</h3>
-                            <span className={styles.cardDomain}>{site.domain}</span>
-                          </div>
+                        <div className={styles.cardNameBlock}>
+                          <h3 className={styles.cardTitle}>{site.name}</h3>
+                          <span className={styles.cardDomain}>{site.domain}</span>
                         </div>
                         {renderStatusBadge(site)}
                       </div>
