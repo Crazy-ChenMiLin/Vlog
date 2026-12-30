@@ -24,6 +24,10 @@ https://github.com/Crazy-ChenMiLin/Vlog/releases/download/zhiguang-ui-v0.1.0/zhi
 - **升级或回退**：在 **插件 → 已安装** 找到「知光 · 用户版界面」，删除当前插件后粘贴目标版本地址安装；保留旧版本 Release 即可回退。GitHub tarball 不走 DSH 的 npm 版本更新列表。
 - **恢复原界面**：在 **插件 → 已安装** 停用或卸载本插件；不需要删除 DSH 的会话。
 
+## 仅品牌模式（站点独立租户）
+
+知光站点仍采用完整原版 DSH 功能时，由部署侧在独立租户 Web profile 使用 `branding-only.patch.yml` **替代**默认整包 patch，并让该 profile 可解析 `@local/zhiguang-user-ui`。两种 patch 不要叠加。仅替换品牌标识和名称，不额外禁用轨迹、自动化、文件或模型选择入口。先检查目标版本的组合配置和浏览器呈现，不用于现有管理员实例。
+
 ## 权限边界
 
 本包只改界面。隐藏入口不会关闭服务端工具或 API，也不会创建登录、会话隔离或管理员审计。面向知光普通用户开放之前，仍须在独立用户服务端落实这些权限。

@@ -1,0 +1,6 @@
+# Use instead of cordis.patch.yml for the Zhiguang tenant Web profile.
+- id: ui-brand-official
+  disabled: true
+- insert:
+    - id: zhiguang-user-ui
+      name: '@local/zhiguang-user-ui'

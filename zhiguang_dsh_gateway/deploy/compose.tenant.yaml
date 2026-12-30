@@ -30,6 +30,7 @@ services:
       ZG_DSH_MODEL_URL: ${ZG_DSH_MODEL_URL:?approved HTTPS model endpoint required}
       ZG_DSH_MODEL_ID: ${ZG_DSH_MODEL_ID:?approved tenant model ID required}
       ZG_DSH_MODEL_KEY_FILE: /run/secrets/model-key
+      ZG_DSH_TENANT_BRANDING: ${ZG_DSH_TENANT_BRANDING:-false}
     volumes:
       - type: bind
         source: ${ZG_DSH_CODE_DIR:?absolute gateway source directory required}
