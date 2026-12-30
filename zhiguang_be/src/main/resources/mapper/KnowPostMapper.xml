@@ -67,7 +67,7 @@
             <if test="tagId != null">tag_id = #{tagId},</if>
             <if test="tags != null">tags = #{tags},</if>
             <if test="imgUrls != null">img_urls = #{imgUrls},</if>
-            <if test="coverUrl != null">
+            <if test="coverUrl != null and @com.tongji.knowpost.config.KnowPostSchemaConfig@isCoverUrlAvailable()">
                 <choose>
                     <when test="coverUrl == ''">cover_url = NULL,</when>
                     <otherwise>cover_url = #{coverUrl},</otherwise>
@@ -116,7 +116,10 @@
             p.description,
             p.tags,
             p.img_urls AS imgUrls,
-            p.cover_url AS coverUrl,
+            <choose>
+                <when test="@com.tongji.knowpost.config.KnowPostSchemaConfig@isCoverUrlAvailable()">p.cover_url AS coverUrl,</when>
+                <otherwise>NULL AS coverUrl,</otherwise>
+            </choose>
             u.avatar AS authorAvatar,
             u.nickname AS authorNickname,
             u.tags_json AS authorTagJson,
@@ -184,7 +187,10 @@
             p.description,
             p.tags,
             p.img_urls AS imgUrls,
-            p.cover_url AS coverUrl,
+            <choose>
+                <when test="@com.tongji.knowpost.config.KnowPostSchemaConfig@isCoverUrlAvailable()">p.cover_url AS coverUrl,</when>
+                <otherwise>NULL AS coverUrl,</otherwise>
+            </choose>
             u.avatar AS authorAvatar,
             u.nickname AS authorNickname,
             u.tags_json AS authorTagJson,
@@ -209,7 +215,10 @@
             p.description,
             p.tags,
             p.img_urls AS imgUrls,
-            p.cover_url AS coverUrl,
+            <choose>
+                <when test="@com.tongji.knowpost.config.KnowPostSchemaConfig@isCoverUrlAvailable()">p.cover_url AS coverUrl,</when>
+                <otherwise>NULL AS coverUrl,</otherwise>
+            </choose>
             p.video_url AS videoUrl,
             p.content_object_key AS contentObjectKey,
             p.content_url AS contentUrl,
