@@ -145,7 +145,7 @@ describe("CreatePage 发布图文笔记", () => {
     );
   });
 
-  it("封面上传失败时自动清理失败预览并弹出提示，重新上传后可正常随封面发布", async () => {
+  it("封面上传失败时由上传组件自动清理失败项并提示，重新上传后可正常随封面发布", async () => {
     const user = userEvent.setup();
     mockedUpload.mockRejectedValueOnce(new Error("网络异常"));
     renderPage();

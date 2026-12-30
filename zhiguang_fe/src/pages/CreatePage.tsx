@@ -227,12 +227,12 @@ const CreatePage = () => {
       contentRef.current?.focus();
       return;
     }
-    if (coverUploading || (coverPreviewUrl && !uploadedCoverUrl)) {
-      setError("封面上传中，请稍候");
-      return;
-    }
     if (coverFailed) {
       setError("封面上传失败，请移除后重试");
+      return;
+    }
+    if (coverUploading || (coverPreviewUrl && !uploadedCoverUrl)) {
+      setError("封面上传中，请稍候");
       return;
     }
     if (imageUploading) {

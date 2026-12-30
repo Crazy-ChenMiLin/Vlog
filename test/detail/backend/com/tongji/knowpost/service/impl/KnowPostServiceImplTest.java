@@ -213,6 +213,20 @@ class KnowPostServiceImplTest {
     }
 
     @Test
+    void legacyTenArgUpdateMetadataPreservesExistingCoverUrlAsNull() {
+        when(mapper.updateMetadata(any())).thenReturn(1);
+        ArgumentCaptor<KnowPost> captor = ArgumentCaptor.forClass(KnowPost.class);
+
+        service.updateMetadata(
+                1L, 105L, "title", null, List.of("tag"), List.of("https://cdn.example.com/img1.png"),
+                null, "public", false, "desc"
+        );
+
+        verify(mapper).updateMetadata(captor.capture());
+        assertThat(captor.getValue().getCoverUrl()).isNull();
+    }
+
+    @Test
     void deleteAlsoInvalidatesLocalPublicFeedBecauseItUsesDoubleDelete() {
         long postId = 789L;
         long hourSlot = System.currentTimeMillis() / 3600000L;
