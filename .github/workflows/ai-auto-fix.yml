@@ -39,6 +39,7 @@ jobs:
           MIRROR_FETCH_TIMEOUT="${GIT_MIRROR_FETCH_TIMEOUT:-15}"
           DIRECT_FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-45}"
           : "${GITHUB_WORKSPACE:?missing GITHUB_WORKSPACE}"
+          # 隔离 ~/.gitconfig（与 ai-pr-gate.yml / cd-deploy.yml 一致），避免并发 runner 共享 HOME 下 url.insteadOf 污染
           export GIT_CONFIG_GLOBAL=/dev/null
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0=safe.directory
@@ -110,7 +111,6 @@ jobs:
           probe_and_fetch() {
             local tmp i pids m ok
             tmp="$(mktemp -d)"
-            trap 'rm -rf "$tmp"' RETURN
             i=0
             pids=()
             for m in "${CANDIDATES[@]}"; do
@@ -148,6 +148,7 @@ jobs:
                 ok=true
               fi
             fi
+            rm -rf "$tmp"
             [ "$ok" = "true" ]
           }
 
@@ -175,7 +176,7 @@ jobs:
 
           ensure_no_git_lock
           git checkout --force --detach "$MAIN_SHA"
-          git clean -fdx
+          git clean -fd
           if [ "$(git rev-parse HEAD)" != "$MAIN_SHA" ]; then
             echo "::error::checkout SHA 不符（期望 $MAIN_SHA，实际 $(git rev-parse HEAD)）"
             exit 1
