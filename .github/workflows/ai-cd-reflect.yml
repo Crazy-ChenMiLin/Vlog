@@ -27,14 +27,55 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - name: Pick git mirror
+      - name: Resolve trusted SHA & pick git mirror
+        id: mirror
+        env:
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           set -euo pipefail
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::无效的目标 SHA: $EXPECTED_SHA"; exit 1; }
+          echo "target_sha=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
+
           REPO="${GIT_MIRROR_REPO:-${GITHUB_REPOSITORY}}"
-          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-10}"
+          PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-8}"
           EMPTY_CFG="${RUNNER_TEMP:-/tmp}/git-global-config-$$"
           : > "$EMPTY_CFG"
           echo "GIT_CONFIG_GLOBAL=$EMPTY_CFG" >> "$GITHUB_ENV"
+
+          # 清理本工作区内无进程持有且超过 15s 的陈旧 git 锁文件
+          if [ -d "${GITHUB_WORKSPACE}/.git" ]; then
+            for attempt in 1 2 3; do
+              locks="$(find "${GITHUB_WORKSPACE}/.git" -name '*.lock' -type f 2>/dev/null || true)"
+              [ -z "$locks" ] && break
+              now="$(date +%s)"
+              busy=""
+              while IFS= read -r lock; do
+                [ -n "$lock" ] || continue
+                mtime="$(stat -c '%Y' "$lock" 2>/dev/null || echo "$now")"
+                in_use=false
+                if [ -d /proc ]; then
+                  for fd in /proc/[0-9]*/fd/*; do
+                    [ -L "$fd" ] || continue
+                    if [ "$(readlink "$fd" 2>/dev/null || true)" = "$lock" ]; then
+                      in_use=true
+                      break
+                    fi
+                  done
+                fi
+                if [ "$in_use" = true ] || [ $((now - mtime)) -lt 15 ]; then
+                  busy="${busy}${lock}"$'\n'
+                else
+                  rm -f "$lock"
+                fi
+              done <<< "$locks"
+              [ -z "$busy" ] && break
+              if [ "$attempt" -eq 3 ]; then
+                echo "::error::git 锁文件仍被占用，中止检出：$busy"
+                exit 1
+              fi
+              sleep 4
+            done
+          fi
 
           CANDIDATES=(
             "https://ghfast.top/https://github.com/"
@@ -43,48 +84,96 @@ jobs:
             ""
           )
 
+          tmp="$(mktemp -d)"
+          pids=()
+          i=0
+          for m in "${CANDIDATES[@]}"; do
+            i=$((i + 1))
+            (
+              target="https://github.com/${REPO}.git"
+              [ -n "$m" ] && target="${m}${REPO}.git"
+              if GIT_CONFIG_GLOBAL="$EMPTY_CFG" timeout "$PROBE_TIMEOUT" git -c http.version=HTTP/1.1 ls-remote "$target" HEAD >/dev/null 2>&1; then
+                printf '%s' "$m" > "$tmp/$i"
+              fi
+            ) &
+            pids+=("$!")
+          done
+          for pid in "${pids[@]}"; do wait "$pid" || true; done
+
           chosen=""
           found=false
-          for m in "${CANDIDATES[@]}"; do
-            target="https://github.com/${REPO}.git"
-            [ -n "$m" ] && target="${m}${REPO}.git"
-            if GIT_CONFIG_GLOBAL="$EMPTY_CFG" timeout "$PROBE_TIMEOUT" git -c http.version=HTTP/1.1 ls-remote "$target" HEAD >/dev/null 2>&1; then
-              chosen="$m"
+          for i in $(seq 1 ${#CANDIDATES[@]}); do
+            if [ -f "$tmp/$i" ]; then
+              chosen="$(cat "$tmp/$i")"
               found=true
               break
             fi
-            echo "不可用：${m:-直连 github.com}（ls-remote ${PROBE_TIMEOUT}s 内未成功）"
           done
+          rm -rf "$tmp"
 
           if [ "$found" = true ] && [ -n "$chosen" ]; then
             {
-              echo "GIT_CONFIG_COUNT=2"
+              echo "GIT_CONFIG_COUNT=3"
               echo "GIT_CONFIG_KEY_0=http.version"
               echo "GIT_CONFIG_VALUE_0=HTTP/1.1"
-              echo "GIT_CONFIG_KEY_1=url.${chosen}.insteadOf"
-              echo "GIT_CONFIG_VALUE_1=https://github.com/"
+              echo "GIT_CONFIG_KEY_1=fetch.fsckObjects"
+              echo "GIT_CONFIG_VALUE_1=true"
+              echo "GIT_CONFIG_KEY_2=url.${chosen}.insteadOf"
+              echo "GIT_CONFIG_VALUE_2=https://github.com/"
             } >> "$GITHUB_ENV"
             echo "使用镜像：$chosen"
           else
             {
-              echo "GIT_CONFIG_COUNT=1"
+              echo "GIT_CONFIG_COUNT=2"
               echo "GIT_CONFIG_KEY_0=http.version"
               echo "GIT_CONFIG_VALUE_0=HTTP/1.1"
+              echo "GIT_CONFIG_KEY_1=fetch.fsckObjects"
+              echo "GIT_CONFIG_VALUE_1=true"
             } >> "$GITHUB_ENV"
             echo "使用直连 github.com"
           fi
 
       - name: Checkout
+        id: checkout_primary
+        timeout-minutes: 2
+        continue-on-error: true
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ steps.mirror.outputs.target_sha }}
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Verify checkout SHA
+      - name: Checkout fallback (direct)
+        if: steps.checkout_primary.outcome != 'success'
+        timeout-minutes: 2
+        uses: actions/checkout@v7
         env:
-          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          GIT_CONFIG_COUNT: "2"
+          GIT_CONFIG_KEY_0: http.version
+          GIT_CONFIG_VALUE_0: HTTP/1.1
+          GIT_CONFIG_KEY_1: fetch.fsckObjects
+          GIT_CONFIG_VALUE_1: "true"
+        with:
+          ref: ${{ steps.mirror.outputs.target_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify checkout integrity & SHA
+        env:
+          EXPECTED_SHA: ${{ steps.mirror.outputs.target_sha }}
+          PRIMARY_OUTCOME: ${{ steps.checkout_primary.outcome }}
         run: |
+          set -euo pipefail
+          if [ "$PRIMARY_OUTCOME" != "success" ]; then
+            {
+              echo "GIT_CONFIG_COUNT=2"
+              echo "GIT_CONFIG_KEY_0=http.version"
+              echo "GIT_CONFIG_VALUE_0=HTTP/1.1"
+              echo "GIT_CONFIG_KEY_1=fetch.fsckObjects"
+              echo "GIT_CONFIG_VALUE_1=true"
+            } >> "$GITHUB_ENV"
+          fi
+          git cat-file -e "${EXPECTED_SHA}^{commit}"
           actual="$(git rev-parse HEAD)"
           if [ "$actual" != "$EXPECTED_SHA" ]; then
             echo "::error::checkout SHA 不符（期望 $EXPECTED_SHA，实际 $actual）"
