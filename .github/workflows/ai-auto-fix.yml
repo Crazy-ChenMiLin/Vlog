@@ -28,142 +28,156 @@ jobs:
     timeout-minutes: 40
 
     steps:
-      - name: Resolve official main SHA & pick git mirror
-        id: mirror
+      - name: Checkout main（自托管直连/镜像，不依赖 actions/checkout）
+        timeout-minutes: 5
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           REPO="${GIT_MIRROR_REPO:-${GITHUB_REPOSITORY}}"
           PROBE_TIMEOUT="${GIT_MIRROR_TIMEOUT:-8}"
-          EMPTY_CFG="${RUNNER_TEMP:-/tmp}/git-global-config-$$"
-          : > "$EMPTY_CFG"
-          echo "GIT_CONFIG_GLOBAL=$EMPTY_CFG" >> "$GITHUB_ENV"
-
-          # 先从官方 api.github.com（失败时直连 ls-remote）解析 main 真实 SHA 作为信任根
-          MAIN_SHA="$(curl -fsSL -m 15 -H "Authorization: Bearer ${GITHUB_TOKEN}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${REPO}/git/ref/heads/main" 2>/dev/null \
-            | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["object"]["sha"])' 2>/dev/null || true)"
-          if ! [[ "$MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            MAIN_SHA="$(GIT_CONFIG_GLOBAL="$EMPTY_CFG" timeout 15 git -c http.version=HTTP/1.1 ls-remote "https://github.com/${REPO}.git" refs/heads/main 2>/dev/null | awk 'NR==1{print $1}' || true)"
-          fi
-          [[ "$MAIN_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::无法解析官方 main SHA"; exit 1; }
-          echo "target_sha=$MAIN_SHA" >> "$GITHUB_OUTPUT"
-
-          # 仅等待活跃 git 锁文件释放，不按时间阈值删除锁文件以免误伤并发 git 操作
-          if [ -d "${GITHUB_WORKSPACE}/.git" ]; then
-            for attempt in 1 2 3; do
-              locks="$(find "${GITHUB_WORKSPACE}/.git" -name '*.lock' -type f 2>/dev/null || true)"
-              [ -z "$locks" ] && break
-              if [ "$attempt" -eq 3 ]; then
-                echo "::error::git 锁文件仍被占用，中止检出：$locks"
-                exit 1
-              fi
-              sleep 3
-            done
-          fi
-
+          MIRROR_FETCH_TIMEOUT="${GIT_MIRROR_FETCH_TIMEOUT:-15}"
+          DIRECT_FETCH_TIMEOUT="${GIT_FETCH_TIMEOUT:-45}"
+          : "${GITHUB_WORKSPACE:?missing GITHUB_WORKSPACE}"
+          export GIT_CONFIG_GLOBAL=/dev/null
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
           CANDIDATES=(
             "https://ghfast.top/https://github.com/"
             "https://gh-proxy.com/https://github.com/"
             "https://github.moeyy.xyz/https://github.com/"
             ""
           )
+          cd "$GITHUB_WORKSPACE"
+          if [ ! -d .git ]; then
+            git init -q
+            git remote add origin "https://github.com/${REPO}.git"
+          fi
+          git remote set-url origin "https://github.com/${REPO}.git"
 
-          tmp="$(mktemp -d)"
-          trap 'rm -rf "$tmp"' EXIT
-          pids=()
-          i=0
-          for m in "${CANDIDATES[@]}"; do
-            i=$((i + 1))
-            (
-              target="https://github.com/${REPO}.git"
-              [ -n "$m" ] && target="${m}${REPO}.git"
-              if GIT_CONFIG_GLOBAL="$EMPTY_CFG" timeout "$PROBE_TIMEOUT" git -c http.version=HTTP/1.1 ls-remote "$target" HEAD >/dev/null 2>&1; then
-                printf '%s' "$m" > "$tmp/$i"
-              fi
-            ) &
-            pids+=("$!")
-          done
-          for pid in "${pids[@]}"; do wait "$pid" || true; done
+          ensure_no_git_lock() {
+            local gd locks attempt
+            for attempt in 1 2 3 4 5 6 7 8 9 10; do
+              gd="$(git rev-parse --absolute-git-dir 2>/dev/null || echo .git)"
+              locks="$(find "$gd" -name '*.lock' -type f 2>/dev/null || true)"
+              [ -z "$locks" ] && return 0
+              sleep 1
+            done
+            echo "::error::检测到未释放的 git 锁文件（已等待 10s，不主动删除），中止 checkout：" >&2
+            printf '%s\n' "$locks" >&2
+            return 1
+          }
 
-          chosen=""
-          found=false
-          for i in $(seq 1 ${#CANDIDATES[@]}); do
-            if [ -f "$tmp/$i" ]; then
-              chosen="$(cat "$tmp/$i")"
-              found=true
-              break
+          have_commit() {
+            git cat-file -e "${1}^{commit}" 2>/dev/null &&
+              git cat-file -e "${1}^{tree}" 2>/dev/null &&
+              git rev-parse --verify --quiet "${1}^{commit}" >/dev/null
+          }
+
+          resolve_official_main_sha() {
+            local sha
+            sha="$(curl -fsSL -m 15 -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${REPO}/git/ref/heads/main" 2>/dev/null \
+              | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ref")=="refs/heads/main"; print(d["object"]["sha"])' 2>/dev/null || true)"
+            if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              sha="$(timeout 15 git -c http.version=HTTP/1.1 ls-remote "https://github.com/${REPO}.git" refs/heads/main 2>/dev/null \
+                | awk '$2 == "refs/heads/main" && $1 ~ /^[0-9a-f]{40}$/ {print $1; exit}' || true)"
             fi
-          done
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
+            printf '%s' "$sha"
+          }
 
-          # ai-auto-fix.mjs 仅执行 git fetch（需要镜像加速），提交与建 PR 走 GitHub REST API（pushBranchAndOpenPr），不走 git push。
-          if [ "$found" = true ] && [ -n "$chosen" ]; then
-            {
-              echo "GIT_CONFIG_COUNT=3"
-              echo "GIT_CONFIG_KEY_0=http.version"
-              echo "GIT_CONFIG_VALUE_0=HTTP/1.1"
-              echo "GIT_CONFIG_KEY_1=fetch.fsckObjects"
-              echo "GIT_CONFIG_VALUE_1=true"
-              echo "GIT_CONFIG_KEY_2=url.${chosen}.insteadOf"
-              echo "GIT_CONFIG_VALUE_2=https://github.com/"
-            } >> "$GITHUB_ENV"
-            echo "使用镜像：$chosen"
+          MAIN_SHA="$(resolve_official_main_sha || true)"
+          if ! [[ "$MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::无法从官方 GitHub 解析 main 分支 SHA（拒绝使用未校验镜像结果）"
+            exit 1
+          fi
+          echo "Official main SHA: $MAIN_SHA"
+
+          fetch_with() {
+            local mirror="$1" limit="$2"
+            local -a extra=()
+            if [ -n "$mirror" ]; then
+              extra+=(-c "url.${mirror}.insteadOf=https://github.com/")
+            fi
+            ensure_no_git_lock || return 1
+            timeout --kill-after=5 "$limit" git -c fetch.fsckObjects=true -c http.version=HTTP/1.1 "${extra[@]}" fetch \
+              --no-tags --prune --no-recurse-submodules --depth=1 --update-shallow origin "+${MAIN_SHA}:refs/remotes/origin/main"
+          }
+
+          probe_and_fetch() {
+            local tmp i pids m ok
+            tmp="$(mktemp -d)"
+            trap 'rm -rf "$tmp"' RETURN
+            i=0
+            pids=()
+            for m in "${CANDIDATES[@]}"; do
+              i=$((i + 1))
+              (
+                target="https://github.com/${REPO}.git"
+                [ -n "$m" ] && target="${m}${REPO}.git"
+                if timeout "$PROBE_TIMEOUT" git -c http.version=HTTP/1.1 ls-remote "$target" HEAD >/dev/null 2>&1; then
+                  printf '%s' "$m" > "$tmp/$i"
+                else
+                  echo "不可用：${m:-直连 github.com}（ls-remote ${PROBE_TIMEOUT}s 内未成功）" > "$tmp/$i.err"
+                fi
+              ) &
+              pids+=("$!")
+            done
+            for pid in "${pids[@]}"; do wait "$pid" || true; done
+            for i in $(seq 1 ${#CANDIDATES[@]}); do
+              [ -f "$tmp/$i.err" ] && cat "$tmp/$i.err"
+            done
+
+            ok=false
+            for i in $(seq 1 ${#CANDIDATES[@]}); do
+              [ -f "$tmp/$i" ] || continue
+              m="$(cat "$tmp/$i")"
+              echo "尝试 ${m:-直连 github.com}..."
+              if fetch_with "$m" "$([[ -n "$m" ]] && echo "$MIRROR_FETCH_TIMEOUT" || echo "$DIRECT_FETCH_TIMEOUT")" && have_commit "$MAIN_SHA"; then
+                ok=true
+                break
+              fi
+              echo "::warning::${m:-直连 github.com} fetch 或 SHA 校验失败，尝试下一条路径"
+            done
+            if [ "$ok" != "true" ]; then
+              echo "探测未命中或探测路径均失败，直连重试..."
+              if fetch_with "" "$DIRECT_FETCH_TIMEOUT" && have_commit "$MAIN_SHA"; then
+                ok=true
+              fi
+            fi
+            [ "$ok" = "true" ]
+          }
+
+          if have_commit "$MAIN_SHA"; then
+            echo "AI Auto-Fix checkout cache hit: $MAIN_SHA present"
+            git update-ref refs/remotes/origin/main "$MAIN_SHA"
           else
-            {
-              echo "GIT_CONFIG_COUNT=2"
-              echo "GIT_CONFIG_KEY_0=http.version"
-              echo "GIT_CONFIG_VALUE_0=HTTP/1.1"
-              echo "GIT_CONFIG_KEY_1=fetch.fsckObjects"
-              echo "GIT_CONFIG_VALUE_1=true"
-            } >> "$GITHUB_ENV"
-            echo "使用直连 github.com"
+            fetched=false
+            for round in 1 2 3; do
+              echo "checkout 第 ${round}/3 轮..."
+              if probe_and_fetch; then
+                fetched=true
+                break
+              fi
+              if [ "$round" -lt 3 ]; then
+                echo "::warning::第 ${round} 轮 checkout 失败，5s 后重试"
+                sleep 5
+              fi
+            done
+            if [ "$fetched" != "true" ]; then
+              echo "::error::git fetch 失败：直连与所有镜像均不可用或未通过 SHA 完整性校验（已重试 3 轮）"
+              exit 1
+            fi
           fi
 
-      - name: Checkout main
-        id: checkout_primary
-        timeout-minutes: 2
-        continue-on-error: true
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ steps.mirror.outputs.target_sha }}
-          token: ${{ secrets.AUTO_DEV_TOKEN || github.token }}
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Reset mirror config on fallback
-        if: steps.checkout_primary.outcome != 'success'
-        run: |
-          {
-            echo "GIT_CONFIG_COUNT=2"
-            echo "GIT_CONFIG_KEY_0=http.version"
-            echo "GIT_CONFIG_VALUE_0=HTTP/1.1"
-            echo "GIT_CONFIG_KEY_1=fetch.fsckObjects"
-            echo "GIT_CONFIG_VALUE_1=true"
-            echo "GIT_CONFIG_KEY_2="
-            echo "GIT_CONFIG_VALUE_2="
-          } >> "$GITHUB_ENV"
-
-      - name: Checkout fallback (direct)
-        if: steps.checkout_primary.outcome != 'success'
-        timeout-minutes: 2
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ steps.mirror.outputs.target_sha }}
-          token: ${{ secrets.AUTO_DEV_TOKEN || github.token }}
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Verify checkout integrity & SHA
-        env:
-          EXPECTED_SHA: ${{ steps.mirror.outputs.target_sha }}
-        run: |
-          set -euo pipefail
-          git cat-file -e "${EXPECTED_SHA}^{commit}"
-          actual="$(git rev-parse HEAD)"
-          if [ "$actual" != "$EXPECTED_SHA" ]; then
-            echo "::error::checkout SHA 不符（期望 $EXPECTED_SHA，实际 $actual）"
+          ensure_no_git_lock
+          git checkout --force --detach "$MAIN_SHA"
+          git clean -fdx
+          if [ "$(git rev-parse HEAD)" != "$MAIN_SHA" ]; then
+            echo "::error::checkout SHA 不符（期望 $MAIN_SHA，实际 $(git rev-parse HEAD)）"
             exit 1
           fi
 
@@ -174,6 +188,10 @@ jobs:
 
       - name: Fix failed pipeline
         env:
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: ${{ github.workspace }}
           GITHUB_TOKEN: ${{ github.token }}
           PUSH_TOKEN: ${{ secrets.AUTO_DEV_TOKEN || github.token }}
           SUDO_PASSWORD: ${{ secrets.INTERNAL_SUDO_PASSWORD }}
