@@ -14,6 +14,7 @@ import com.tongji.counter.service.CounterReadService;
 import com.tongji.counter.service.CounterWriteService;
 import com.tongji.counter.service.UserCounterService;
 import com.tongji.knowpost.api.KnowPostController;
+import com.tongji.knowpost.config.KnowPostSchemaConfig;
 import com.tongji.knowpost.id.SnowflakeIdGenerator;
 import com.tongji.knowpost.mapper.KnowPostMapper;
 import com.tongji.knowpost.service.impl.KnowPostFeedServiceImpl;
@@ -129,6 +130,7 @@ class TradeFullPipelineTest {
             CacheProperties.class,
             OssProperties.class,
             KnowPostController.class,
+            KnowPostSchemaConfig.class,
             KnowPostServiceImpl.class,
             KnowPostFeedServiceImpl.class,
             StorageController.class,
