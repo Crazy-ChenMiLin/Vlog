@@ -41,37 +41,16 @@ jobs:
           : > "$EMPTY_CFG"
           echo "GIT_CONFIG_GLOBAL=$EMPTY_CFG" >> "$GITHUB_ENV"
 
+          # 仅等待活跃 git 锁文件释放，不按时间阈值删除锁文件以免误伤并发 git 操作
           if [ -d "${GITHUB_WORKSPACE}/.git" ]; then
             for attempt in 1 2 3; do
               locks="$(find "${GITHUB_WORKSPACE}/.git" -name '*.lock' -type f 2>/dev/null || true)"
               [ -z "$locks" ] && break
-              now="$(date +%s)"
-              busy=""
-              while IFS= read -r lock; do
-                [ -n "$lock" ] || continue
-                mtime="$(stat -c '%Y' "$lock" 2>/dev/null || echo "$now")"
-                in_use=false
-                if [ -d /proc ]; then
-                  for fd in /proc/[0-9]*/fd/*; do
-                    [ -L "$fd" ] || continue
-                    if [ "$(readlink "$fd" 2>/dev/null || true)" = "$lock" ]; then
-                      in_use=true
-                      break
-                    fi
-                  done
-                fi
-                if [ "$in_use" = true ] || [ $((now - mtime)) -lt 15 ]; then
-                  busy="${busy}${lock}"$'\n'
-                else
-                  rm -f "$lock"
-                fi
-              done <<< "$locks"
-              [ -z "$busy" ] && break
               if [ "$attempt" -eq 3 ]; then
-                echo "::error::git 锁文件仍被占用，中止检出：$busy"
+                echo "::error::git 锁文件仍被占用，中止检出：$locks"
                 exit 1
               fi
-              sleep 4
+              sleep 3
             done
           fi
 
@@ -83,6 +62,7 @@ jobs:
           )
 
           tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
           pids=()
           i=0
           for m in "${CANDIDATES[@]}"; do
@@ -107,7 +87,6 @@ jobs:
               break
             fi
           done
-          rm -rf "$tmp"
 
           if [ "$found" = true ] && [ -n "$chosen" ]; then
             {
@@ -141,16 +120,23 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: Reset mirror config on fallback
+        if: steps.checkout_primary.outcome != 'success'
+        run: |
+          {
+            echo "GIT_CONFIG_COUNT=2"
+            echo "GIT_CONFIG_KEY_0=http.version"
+            echo "GIT_CONFIG_VALUE_0=HTTP/1.1"
+            echo "GIT_CONFIG_KEY_1=fetch.fsckObjects"
+            echo "GIT_CONFIG_VALUE_1=true"
+            echo "GIT_CONFIG_KEY_2="
+            echo "GIT_CONFIG_VALUE_2="
+          } >> "$GITHUB_ENV"
+
       - name: Checkout fallback (direct)
         if: steps.checkout_primary.outcome != 'success'
         timeout-minutes: 2
         uses: actions/checkout@v7
-        env:
-          GIT_CONFIG_COUNT: "2"
-          GIT_CONFIG_KEY_0: http.version
-          GIT_CONFIG_VALUE_0: HTTP/1.1
-          GIT_CONFIG_KEY_1: fetch.fsckObjects
-          GIT_CONFIG_VALUE_1: "true"
         with:
           ref: ${{ steps.mirror.outputs.target_sha }}
           fetch-depth: 1
@@ -159,18 +145,8 @@ jobs:
       - name: Verify checkout integrity & SHA
         env:
           EXPECTED_SHA: ${{ steps.mirror.outputs.target_sha }}
-          PRIMARY_OUTCOME: ${{ steps.checkout_primary.outcome }}
         run: |
           set -euo pipefail
-          if [ "$PRIMARY_OUTCOME" != "success" ]; then
-            {
-              echo "GIT_CONFIG_COUNT=2"
-              echo "GIT_CONFIG_KEY_0=http.version"
-              echo "GIT_CONFIG_VALUE_0=HTTP/1.1"
-              echo "GIT_CONFIG_KEY_1=fetch.fsckObjects"
-              echo "GIT_CONFIG_VALUE_1=true"
-            } >> "$GITHUB_ENV"
-          fi
           git cat-file -e "${EXPECTED_SHA}^{commit}"
           actual="$(git rev-parse HEAD)"
           if [ "$actual" != "$EXPECTED_SHA" ]; then
