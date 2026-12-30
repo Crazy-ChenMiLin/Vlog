@@ -209,7 +209,7 @@ jobs:
 
       - name: Cache contract node_modules
         id: cache-contract-npm
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: test/contract/node_modules
           key: contract-npm-${{ hashFiles('test/contract/package-lock.json') }}
@@ -221,7 +221,7 @@ jobs:
 
       - name: Cache oasdiff binary
         id: cache-oasdiff
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.local/bin/oasdiff
           key: oasdiff-1.43.0-linux-amd64
