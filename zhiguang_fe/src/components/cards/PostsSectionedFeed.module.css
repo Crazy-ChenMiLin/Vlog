@@ -39,15 +39,9 @@
 
 .spotlightGrid {
   display: grid;
-  grid-template-columns: minmax(0, 1.54fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: stretch;
-}
-
-.secondaryStack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px 18px;
+  align-items: start;
 }
 
 .spotlightCard {
@@ -97,42 +91,28 @@
 }
 
 /* ---------- 左侧主卡 / 右侧副卡封面舞台（零遮挡全幅） ---------- */
-.heroCard {
-  justify-content: space-between;
-}
-
+.heroCard,
 .sideCard {
-  flex: 1;
-  justify-content: space-between;
+  justify-content: flex-start;
 }
 
-.heroStage {
-  position: relative;
-  flex: 1;
-  min-height: 368px;
-  border-radius: 12px;
-  overflow: hidden;
-  background: #1f1c19;
-  box-shadow: 0 4px 16px rgba(44, 39, 33, 0.08);
-}
-
-.sideStage {
-  position: relative;
-  flex: 1;
-  min-height: 158px;
-  border-radius: 12px;
-  overflow: hidden;
-  background: #1f1c19;
-  box-shadow: 0 2px 10px rgba(44, 39, 33, 0.06);
-}
-
+.heroStage,
+.sideStage,
 .featureStage {
   position: relative;
-  min-height: 204px;
+  width: 100%;
+  aspect-ratio: 16 / 9;
   border-radius: 12px;
   overflow: hidden;
   background: #1f1c19;
   box-shadow: 0 2px 10px rgba(44, 39, 33, 0.06);
+  transition: border-radius 0.2s ease, box-shadow 0.2s ease;
+}
+
+.mediaCard:hover .heroStage,
+.mediaCard:hover .sideStage,
+.mediaCard:hover .featureStage {
+  box-shadow: 0 8px 22px rgba(44, 39, 33, 0.11);
 }
 
 .stageTextOnly {
@@ -231,8 +211,8 @@
   z-index: 2;
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 8px 2px 0;
+  gap: 12px;
+  padding: 11px 2px 0;
 }
 
 .metaMain {
@@ -240,35 +220,21 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
-.heroTitle {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 17px;
-  line-height: 1.32;
-  font-weight: 700;
-  color: var(--color-text-strong, #191817);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  overflow: hidden;
-  word-break: break-word;
-  transition: color 0.16s ease;
-}
-
+.heroTitle,
 .sideTitle,
 .featureTitle {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 14.5px;
-  line-height: 1.34;
-  font-weight: 600;
+  font-size: 15.5px;
+  line-height: 1.38;
+  font-weight: 700;
   color: var(--color-text-strong, #191817);
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
+  -webkit-line-clamp: 2;
   overflow: hidden;
   word-break: break-word;
   transition: color 0.16s ease;
@@ -315,16 +281,31 @@
 .digestList {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 2px;
   justify-content: space-between;
 }
 
 .digestRow {
   flex: 1;
   flex-direction: row;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px 14px;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--section-card-border);
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.digestRow:last-child {
+  border-bottom-color: transparent;
+}
+
+.digestRow:hover {
+  transform: none;
+  background: rgba(83, 75, 64, 0.045);
+  box-shadow: none;
 }
 
 .digestIndex {
@@ -464,15 +445,15 @@
 }
 
 .avatarLg {
-  width: 30px;
-  height: 30px;
-  font-size: 12px;
+  width: 36px;
+  height: 36px;
+  font-size: 13px;
 }
 
 .avatarMd {
-  width: 26px;
-  height: 26px;
-  font-size: 11px;
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
 }
 
 .avatarSm {
@@ -562,31 +543,18 @@
 }
 
 @media (max-width: 1024px) {
-  .spotlightGrid,
+  .spotlightGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .digestGrid {
     grid-template-columns: 1fr;
-  }
-
-  .heroStage {
-    min-height: 240px;
-  }
-
-  .sideStage {
-    min-height: 180px;
   }
 }
 
 @media (max-width: 640px) {
-  .featureStage {
-    min-height: 164px;
-  }
-
-  .heroStage {
-    min-height: 196px;
-  }
-
-  .sideStage {
-    min-height: 148px;
+  .spotlightGrid {
+    grid-template-columns: 1fr;
   }
 
   .paidShowcaseCard {
@@ -594,7 +562,7 @@
   }
 
   .digestRow {
-    padding: 11px 12px;
+    padding: 10px 8px;
   }
 }
 

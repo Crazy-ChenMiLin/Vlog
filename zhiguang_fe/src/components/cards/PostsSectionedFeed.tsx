@@ -243,13 +243,12 @@ const SpotlightCard = ({
         </div>
 
         <div className={styles.metaLockup}>
-          <AuthorAvatar item={item} size={isHero ? "lg" : "md"} />
+          <AuthorAvatar item={item} size="lg" />
           <div className={styles.metaMain}>
             <h3 className={isHero ? styles.heroTitle : styles.sideTitle}>{item.title}</h3>
             <div className={styles.metaSubRow}>
               <span className={styles.metaAuthor} title={item.authorNickname}>
                 {item.authorNickname}
-                {isHero && item.description?.trim() ? ` · ${item.description.trim()}` : ""}
               </span>
               <InteractiveLikeFav item={item} />
             </div>
@@ -310,13 +309,12 @@ const EditorialFeatureCard = ({ item, onPurchased }: { item: FeedItem; onPurchas
         </div>
 
         <div className={styles.metaLockup}>
-          <AuthorAvatar item={item} size="md" />
+          <AuthorAvatar item={item} size="lg" />
           <div className={styles.metaMain}>
             <h3 className={styles.featureTitle}>{item.title}</h3>
             <div className={styles.metaSubRow}>
               <span className={styles.metaAuthor} title={item.authorNickname}>
                 {item.authorNickname}
-                {item.description?.trim() ? ` · ${item.description.trim()}` : ""}
               </span>
               <InteractiveLikeFav item={item} />
             </div>
@@ -361,7 +359,6 @@ const NumberedDigestRow = ({
             <h3 className={styles.digestTitle}>{item.title}</h3>
             <PaidChip item={item} paidContent={pay.paidContent} entitled={pay.entitled} onPayClick={pay.openPay} />
           </div>
-          {item.description?.trim() ? <p className={styles.digestExcerpt}>{item.description}</p> : null}
           <div className={styles.digestMetaRow}>
             <AuthorRow item={item} />
             <InteractiveLikeFav item={item} />
@@ -416,7 +413,7 @@ const PaidShowcaseCard = ({ item, onPurchased }: { item: FeedItem; onPurchased: 
 
 /**
  * 知识广场「原创文章」板块化视图：
- * 1+2 编辑焦点（左主卡突出、右副卡铺满封面与底部紧凑元信息）→ 精选速读 → 付费专栏 → 更多知文（瀑布流）。
+ * 等比 16:9 三列首屏焦点 → 精选速读 → 付费专栏 → 更多知文（媒体网格瀑布流）。
  */
 const PostsSectionedFeed = ({ items, estimateHeight, renderCard, onPurchased }: PostsSectionedFeedProps) => {
   if (items.length < 3) {
@@ -452,11 +449,9 @@ const PostsSectionedFeed = ({ items, estimateHeight, renderCard, onPurchased }: 
       <section className={styles.spotlightSection} aria-label="精选推荐">
         <div className={styles.spotlightGrid}>
           <SpotlightCard key={hero.id} item={hero} isHero onPurchased={onPurchased} />
-          <div className={styles.secondaryStack}>
-            {secondary.map((item) => (
-              <SpotlightCard key={item.id} item={item} isHero={false} onPurchased={onPurchased} />
-            ))}
-          </div>
+          {secondary.map((item) => (
+            <SpotlightCard key={item.id} item={item} isHero={false} onPurchased={onPurchased} />
+          ))}
         </div>
       </section>
 

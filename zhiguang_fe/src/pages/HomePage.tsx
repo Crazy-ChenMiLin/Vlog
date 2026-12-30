@@ -40,19 +40,10 @@ const ARTICLE_PRICE_FILTERS = [
 ] as const;
 
 export const estimateFeedItemHeight = (item: FeedItem): number => {
-  let h = item.coverImage ? 210 : 160;
+  let h = 190;
   const titleLen = item.title ? item.title.length : 0;
-  h += titleLen > 15 ? 48 : 24;
-  const descLen = item.description ? item.description.trim().length : 0;
-  if (descLen > 0) {
-    h += descLen > 22 ? 40 : 20;
-  }
-  const tagCount = item.tags ? item.tags.length : 0;
-  if (tagCount > 0) {
-    h += tagCount > 3 ? 50 : 26;
-  }
-  h += 38; // footer
-  h += 48; // padding and gaps
+  h += titleLen > 16 ? 44 : 24;
+  h += 36;
   return h;
 };
 
@@ -546,6 +537,7 @@ const HomePage = () => {
       authorTags={parseAuthorTags(item)}
       teacher={{ name: item.authorNickname, avatarUrl: item.authorAvatar ?? item.authorAvator }}
       coverImage={item.coverImage}
+      variant={searching ? "default" : "media"}
       onPurchased={markPurchased}
       to={`/post/${item.id}`}
       footerExtra={

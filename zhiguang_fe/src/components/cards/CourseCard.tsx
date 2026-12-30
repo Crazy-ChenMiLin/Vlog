@@ -75,6 +75,7 @@ export type CourseCardProps = {
   };
   coverImage?: string;
   layout?: "vertical" | "horizontal";
+  variant?: "default" | "media";
   showPlayBadge?: boolean;
   footerExtra?: ReactNode;
   to?: string;
@@ -99,6 +100,7 @@ const CourseCard = ({
   stats,
   coverImage,
   layout = "vertical",
+  variant = "default",
   showPlayBadge,
   footerExtra,
   to,
@@ -244,6 +246,31 @@ const CourseCard = ({
     }
   };
 
+  const isMedia = variant === "media";
+
+  const avatarEl = teacher.avatarUrl && !avatarLoadFailed ? (
+    <img
+      className={styles.teacherAvatarImg}
+      src={teacher.avatarUrl}
+      alt={teacher.name}
+      onError={() => setAvatarLoadFailed(true)}
+    />
+  ) : (
+    <div className={styles.teacherAvatar}>{teacher.avatarText ?? (teacher.name?.charAt(0) || "?")}</div>
+  );
+
+  const statsEl = footerExtra ? (
+    footerExtra
+  ) : stats ? (
+    <div className={styles.stats}>
+      <span className={styles.statItem}>
+        <HeartIcon width={14} height={14} strokeWidth={1.6} />
+        {stats.likes}
+      </span>
+      <span className={styles.statItem}>👁️ {stats.views}</span>
+    </div>
+  ) : null;
+
   const content = (
     <>
       <div className={styles.coverWrap}>
@@ -292,60 +319,54 @@ const CourseCard = ({
         ) : null}
       </div>
 
-      <div className={styles.content}>
-        <h3 className={styles.title}>{title}</h3>
-        {summary.trim() ? (
-          <p className={styles.description}>{renderEmHighlightedText(summary)}</p>
-        ) : null}
-        {tags?.length ? (
-          <div className={styles.tagGroups}>
-            {tags.map(tag => (
-              <Tag key={tag}>#{tag}</Tag>
-            ))}
+      {isMedia ? (
+        <div className={styles.mediaLockup}>
+          {avatarEl}
+          <div className={styles.mediaMain}>
+            <h3 className={styles.title}>{title}</h3>
+            <div className={styles.mediaSubRow}>
+              <span className={styles.teacherName} title={teacher.name}>{teacher.name}</span>
+              <div className={styles.footerActions}>{statsEl}</div>
+            </div>
           </div>
-        ) : null}
-      </div>
-
-      <div className={styles.footer}>
-        <div className={styles.teacher}>
-          {teacher.avatarUrl && !avatarLoadFailed ? (
-            <img
-              className={styles.teacherAvatarImg}
-              src={teacher.avatarUrl}
-              alt={teacher.name}
-              onError={() => setAvatarLoadFailed(true)}
-            />
-          ) : (
-            <div className={styles.teacherAvatar}>{teacher.avatarText ?? (teacher.name?.charAt(0) || "?")}</div>
-          )}
-          <div className={styles.teacherInfo}>
-            <span className={styles.teacherName} title={teacher.name}>{teacher.name}</span>
-            {authorTags?.length ? (
-              <span className={styles.authorTag}>#{authorTags[0]}</span>
+        </div>
+      ) : (
+        <>
+          <div className={styles.content}>
+            <h3 className={styles.title}>{title}</h3>
+            {summary.trim() ? (
+              <p className={styles.description}>{renderEmHighlightedText(summary)}</p>
+            ) : null}
+            {tags?.length ? (
+              <div className={styles.tagGroups}>
+                {tags.map(tag => (
+                  <Tag key={tag}>#{tag}</Tag>
+                ))}
+              </div>
             ) : null}
           </div>
-        </div>
 
-        <div className={styles.footerActions}>
-          {footerExtra ? (
-            footerExtra
-          ) : stats ? (
-            <div className={styles.stats}>
-              <span className={styles.statItem}>
-                <HeartIcon width={14} height={14} strokeWidth={1.6} />
-                {stats.likes}
-              </span>
-              <span className={styles.statItem}>👁️ {stats.views}</span>
+          <div className={styles.footer}>
+            <div className={styles.teacher}>
+              {avatarEl}
+              <div className={styles.teacherInfo}>
+                <span className={styles.teacherName} title={teacher.name}>{teacher.name}</span>
+                {authorTags?.length ? (
+                  <span className={styles.authorTag}>#{authorTags[0]}</span>
+                ) : null}
+              </div>
             </div>
-          ) : null}
-        </div>
-      </div>
+
+            <div className={styles.footerActions}>{statsEl}</div>
+          </div>
+        </>
+      )}
     </>
   );
 
   return (
     <>
-      <article className={clsx(styles.card, className)}>
+      <article className={clsx(styles.card, isMedia && styles.mediaCard, className)}>
         {(detail?.isTop ?? isTop) ? (
           <div className={styles.topBadge}><span>置顶</span></div>
         ) : null}

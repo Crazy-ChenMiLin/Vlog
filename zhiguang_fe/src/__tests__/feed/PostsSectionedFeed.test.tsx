@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  formatCompactCount,
   formatPaidBadgeText,
   formatPriceLabel,
   resolveCoverTopic,
@@ -101,6 +102,15 @@ describe("cardHelpers & WaterfallLayout 列数计算", () => {
       kicker: "知光",
       remainingTags: []
     });
+  });
+
+  it("formatCompactCount 将万级以上数字缩写为简洁读数", () => {
+    expect(formatCompactCount(0)).toBe("0");
+    expect(formatCompactCount(9999)).toBe("9999");
+    expect(formatCompactCount(10000)).toBe("1万");
+    expect(formatCompactCount(108708)).toBe("10.9万");
+    expect(formatCompactCount(25002)).toBe("2.5万");
+    expect(formatCompactCount(1000000)).toBe("100万");
   });
 
   it("WaterfallLayout 在宽屏断点下使用单处列数阈值（offsetWidth=1400 返回 4 列）", () => {
