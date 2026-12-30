@@ -78,4 +78,24 @@ describe("LikeFavBar 乐观更新", () => {
     await user.click(favButton);
     expect(favButton).toHaveAttribute("aria-pressed", "true");
   });
+
+  it("compact 模式下大数字展示为万级缩写并保留精确 title，非 compact 模式保持完整计数", () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <LikeFavBar entityId="1" compact initialCounts={{ like: 108708, fav: 25002 }} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("10.9万")).toHaveAttribute("title", "108708");
+    expect(screen.getByText("2.5万")).toHaveAttribute("title", "25002");
+
+    rerender(
+      <MemoryRouter>
+        <LikeFavBar entityId="1" initialCounts={{ like: 108708, fav: 25002 }} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("108708")).toBeInTheDocument();
+    expect(screen.getByText("25002")).toBeInTheDocument();
+  });
 });

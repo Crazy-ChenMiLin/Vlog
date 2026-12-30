@@ -21,6 +21,92 @@
   box-shadow: 0 14px 30px rgba(44, 39, 33, 0.09);
 }
 
+.mediaCard {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.mediaCard:hover {
+  transform: translateY(-2px);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.mediaLockup {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 2px 2px 0;
+}
+
+.mediaCard .teacherAvatar,
+.mediaCard .teacherAvatarImg {
+  width: 34px;
+  height: 34px;
+  font-size: 12px;
+}
+
+.mediaMain {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mediaSubRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mediaCard .teacherName {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mediaCard .title {
+  font-size: 15px;
+  line-height: 1.38;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.mediaCard .cover,
+.mediaCard .generatedCover {
+  aspect-ratio: 16 / 9;
+  height: auto;
+  max-height: none;
+  min-height: 0;
+}
+
+.mediaCard .paidBadge {
+  background: rgba(16, 15, 14, 0.78);
+  border: 1px solid rgba(255, 253, 247, 0.14);
+  border-radius: 6px;
+  padding: 2px 8px;
+  box-shadow: none;
+}
+
+.mediaCard .paidBadgeOwned {
+  background: rgba(53, 111, 80, 0.88);
+}
+
 .cardBody {
   display: flex;
   flex-direction: column;

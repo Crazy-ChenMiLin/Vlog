@@ -27,3 +27,12 @@ export const splitHeroKickerTags = (tags: string[]): { kicker: string; remaining
 
 /** 从标签列表提取封面主题词（复用同一 Kicker 规则） */
 export const resolveCoverTopic = (tags: string[]): string => splitHeroKickerTags(tags).kicker;
+
+/** 计数缩写：1 万及以上显示为「x.x万」，避免 6 位数在卡片脚注中过于拥挤 */
+export const formatCompactCount = (count?: number | null): string => {
+  const safe = typeof count === "number" && Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+  if (safe < 10000) return String(safe);
+  if (safe >= 1000000) return `${Math.round(safe / 10000)}万`;
+  const wan = (safe / 10000).toFixed(1).replace(/\.0$/, "");
+  return `${wan}万`;
+};

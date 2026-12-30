@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { knowpostService } from "@/services/knowpostService";
 import { HeartIcon, BookmarkIcon } from "@/components/icons/Icon";
+import { formatCompactCount } from "@/components/cards/cardHelpers";
 import styles from "./LikeFavBar.module.css";
 
 type LikeFavBarProps = {
@@ -197,6 +198,7 @@ const LikeFavBar = ({
           onClick={onLikeClick}
           aria-pressed={liked}
           aria-label={liked ? "取消点赞" : "点赞"}
+          title={`${liked ? "取消点赞" : "点赞"}（${likeCount}）`}
         >
           <HeartIcon
             width={iconSize}
@@ -204,7 +206,9 @@ const LikeFavBar = ({
             fill={liked ? "currentColor" : "none"}
             strokeWidth={liked ? 0 : 1.6}
           />
-          <span className={`${styles.count} ${countBump ? styles.bump : ""}`}>{likeCount}</span>
+          <span className={`${styles.count} ${countBump ? styles.bump : ""}`} title={String(likeCount)}>
+            {compact ? formatCompactCount(likeCount) : likeCount}
+          </span>
         </button>
 
         {bigHeart !== null ? (
@@ -246,6 +250,7 @@ const LikeFavBar = ({
         onClick={onFavClick}
         aria-pressed={faved}
         aria-label={faved ? "取消收藏" : "收藏"}
+        title={`${faved ? "取消收藏" : "收藏"}（${favCount}）`}
       >
         <BookmarkIcon
           width={iconSize}
@@ -253,7 +258,9 @@ const LikeFavBar = ({
           fill={faved ? "currentColor" : "none"}
           strokeWidth={faved ? 0 : 1.6}
         />
-        <span className={`${styles.count} ${favBump ? styles.bump : ""}`}>{favCount}</span>
+        <span className={`${styles.count} ${favBump ? styles.bump : ""}`} title={String(favCount)}>
+          {compact ? formatCompactCount(favCount) : favCount}
+        </span>
       </button>
     </div>
   );
