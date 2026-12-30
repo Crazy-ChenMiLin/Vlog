@@ -48,6 +48,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   min-width: 24px;
   padding: 2px 8px;
   border-radius: 999px;
@@ -63,6 +64,7 @@
 }
 
 .categoryLabel {
+  min-width: 0;
   font-size: 13px;
   font-weight: 600;
   color: var(--color-text-strong);

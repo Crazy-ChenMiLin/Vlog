@@ -158,6 +158,7 @@ const SitesPage = () => {
         ) : (
           <>
             <div className={styles.categoryGrid} role="group" aria-label="站点分类">
+              {/* 接口保留 icon 字段兼容契约，站点页不渲染 emoji */}
               {categories.map((cat) => {
                 const key = cat.key ?? "all";
                 const active = selectedCategory === key;
