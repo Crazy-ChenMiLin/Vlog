@@ -54,20 +54,6 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
     private static final List<String> FEED_METRICS = List.of("like", "fav");
     private final ConcurrentHashMap<String, Object> singleFlight = new ConcurrentHashMap<>();
 
-    public KnowPostFeedServiceImpl(
-            KnowPostMapper mapper,
-            StringRedisTemplate redis,
-            ObjectMapper objectMapper,
-            CounterReadService counterReadService,
-            MarketRepository marketRepository,
-            @Qualifier("feedPublicCache") Cache<String, FeedPageResponse> feedPublicCache,
-            @Qualifier("feedMineCache") Cache<String, FeedPageResponse> feedMineCache,
-            HotKeyDetector hotKey
-    ) {
-        this(mapper, redis, objectMapper, counterReadService, marketRepository,
-                feedPublicCache, feedMineCache, hotKey, (KnowPostSchemaConfig) null);
-    }
-
     @Autowired
     public KnowPostFeedServiceImpl(
             KnowPostMapper mapper,
@@ -80,22 +66,6 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
             HotKeyDetector hotKey,
             ObjectProvider<KnowPostSchemaConfig> schemaConfigProvider
     ) {
-        this(mapper, redis, objectMapper, counterReadService, marketRepository,
-                feedPublicCache, feedMineCache, hotKey,
-                schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null);
-    }
-
-    KnowPostFeedServiceImpl(
-            KnowPostMapper mapper,
-            StringRedisTemplate redis,
-            ObjectMapper objectMapper,
-            CounterReadService counterReadService,
-            MarketRepository marketRepository,
-            Cache<String, FeedPageResponse> feedPublicCache,
-            Cache<String, FeedPageResponse> feedMineCache,
-            HotKeyDetector hotKey,
-            KnowPostSchemaConfig schemaConfig
-    ) {
         this.mapper = mapper;
         this.redis = redis;
         this.objectMapper = objectMapper;
@@ -104,7 +74,7 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
         this.feedPublicCache = feedPublicCache;
         this.feedMineCache = feedMineCache;
         this.hotKey = hotKey;
-        this.schemaConfig = schemaConfig;
+        this.schemaConfig = schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null;
     }
 
     private record PublicFeedFragmentDTO(List<String> ids, boolean hasMore) {}

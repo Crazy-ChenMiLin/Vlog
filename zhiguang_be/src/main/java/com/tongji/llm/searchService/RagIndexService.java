@@ -48,16 +48,6 @@ public class RagIndexService {
     private final OssStorageService storage;
     private final KnowPostSchemaConfig schemaConfig;
 
-    public RagIndexService(
-            VectorStore vectorStore,
-            KnowPostMapper knowPostMapper,
-            ElasticsearchClient es,
-            EsProperties esProps,
-            OssStorageService storage
-    ) {
-        this(vectorStore, knowPostMapper, es, esProps, storage, (KnowPostSchemaConfig) null);
-    }
-
     @Autowired
     public RagIndexService(
             VectorStore vectorStore,
@@ -67,24 +57,12 @@ public class RagIndexService {
             OssStorageService storage,
             ObjectProvider<KnowPostSchemaConfig> schemaConfigProvider
     ) {
-        this(vectorStore, knowPostMapper, es, esProps, storage,
-                schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null);
-    }
-
-    RagIndexService(
-            VectorStore vectorStore,
-            KnowPostMapper knowPostMapper,
-            ElasticsearchClient es,
-            EsProperties esProps,
-            OssStorageService storage,
-            KnowPostSchemaConfig schemaConfig
-    ) {
         this.vectorStore = vectorStore;
         this.knowPostMapper = knowPostMapper;
         this.es = es;
         this.esProps = esProps;
         this.storage = storage;
-        this.schemaConfig = schemaConfig;
+        this.schemaConfig = schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null;
     }
 
     public void ensureIndexed(long postId) {

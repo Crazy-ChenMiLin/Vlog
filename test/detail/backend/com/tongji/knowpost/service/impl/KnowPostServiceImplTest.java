@@ -9,6 +9,7 @@ import com.tongji.counter.service.CounterReadService;
 import com.tongji.counter.service.CounterWriteService;
 import com.tongji.counter.service.UserCounterService;
 import com.tongji.common.exception.BusinessException;
+import com.tongji.common.exception.ErrorCode;
 import com.tongji.knowpost.config.KnowPostSchemaConfig;
 import com.tongji.knowpost.pojo.dto.KnowPostDetailRow;
 import com.tongji.knowpost.pojo.entity.KnowPost;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
@@ -71,6 +73,10 @@ class KnowPostServiceImplTest {
     private com.tongji.market.MarketReadPolicy marketReadPolicy;
     @Mock
     private com.tongji.storage.OssStorageService storage;
+    @Mock
+    private KnowPostSchemaConfig schemaConfig;
+    @Mock
+    private ObjectProvider<KnowPostSchemaConfig> schemaConfigProvider;
 
     private Cache<String, FeedPageResponse> feedPublicCache;
     private Cache<String, KnowPostDetailResponse> knowPostDetailCache;
@@ -82,6 +88,8 @@ class KnowPostServiceImplTest {
         knowPostDetailCache = Caffeine.newBuilder().build();
 
         lenient().when(redis.opsForSet()).thenReturn(setOperations);
+        lenient().when(schemaConfigProvider.getIfAvailable()).thenReturn(schemaConfig);
+        lenient().when(schemaConfig.isCoverUrlAvailable()).thenReturn(true);
 
         CacheProperties cacheProperties = new CacheProperties();
         HotKeyDetector hotKeyDetector = new HotKeyDetector(cacheProperties);
@@ -102,7 +110,8 @@ class KnowPostServiceImplTest {
                 ragIndexService,
                 outboxMapper,
                 marketReadPolicy,
-                storage
+                storage,
+                schemaConfigProvider
         );
 
     }
@@ -230,8 +239,9 @@ class KnowPostServiceImplTest {
 
     @Test
     void rejectsExplicitCoverUpdateAndFallsBackDetailQueryWhenCoverColumnUnavailable() {
-        KnowPostSchemaConfig unavailableSchema = org.mockito.Mockito.mock(KnowPostSchemaConfig.class);
-        when(unavailableSchema.isCoverUrlAvailable()).thenReturn(false);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<KnowPostSchemaConfig> nullProvider = org.mockito.Mockito.mock(ObjectProvider.class);
+        when(nullProvider.getIfAvailable()).thenReturn(null);
         KnowPostServiceImpl fallbackService = new KnowPostServiceImpl(
                 mapper,
                 new SnowflakeIdGenerator(),
@@ -248,21 +258,40 @@ class KnowPostServiceImplTest {
                 outboxMapper,
                 marketReadPolicy,
                 storage,
-                unavailableSchema
+                nullProvider
         );
 
         assertThatThrownBy(() -> fallbackService.updateMetadata(
                 1L, 106L, "title", null, List.of(), List.of(),
                 "https://cdn.example.com/cover.png", null, "public", false, "desc"
-        )).isInstanceOf(BusinessException.class);
+        )).isInstanceOfSatisfying(BusinessException.class, ex -> {
+            assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
+            assertThat(ex.getMessage()).contains("暂不支持单独设置封面");
+        });
+        verify(mapper, never()).updateMetadata(any());
+        verify(redis, never()).delete("knowpost:detail:106:v5");
+
+        assertThatThrownBy(() -> fallbackService.updateMetadata(
+                1L, 108L, "title", null, List.of(), List.of(),
+                "   ", null, "public", false, "desc"
+        )).isInstanceOfSatisfying(BusinessException.class, ex -> {
+            assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
+            assertThat(ex.getMessage()).contains("封面地址不能为空白");
+        });
         verify(mapper, never()).updateMetadata(any());
 
         when(mapper.updateMetadata(any())).thenReturn(1);
+        ArgumentCaptor<KnowPost> patchCaptor = ArgumentCaptor.forClass(KnowPost.class);
         fallbackService.updateMetadata(
                 1L, 106L, "title", null, List.of(), List.of(),
+                "", null, "public", false, "desc"
+        );
+        fallbackService.updateMetadata(
+                1L, 109L, "title", null, List.of(), List.of(),
                 null, null, "public", false, "desc"
         );
-        verify(mapper).updateMetadata(any());
+        verify(mapper, times(2)).updateMetadata(patchCaptor.capture());
+        assertThat(patchCaptor.getAllValues()).extracting(KnowPost::getCoverUrl).containsOnlyNulls();
 
         long postId = 107L;
         var post = KnowPost.builder().id(postId).creatorId(1L).status("published").visible("public").build();

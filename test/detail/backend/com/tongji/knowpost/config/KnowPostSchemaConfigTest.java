@@ -68,13 +68,13 @@ class KnowPostSchemaConfigTest {
     }
 
     @Test
-    void disablesCoverUrlWhenJdbcTemplateMissingAndDefaultsTrueWhenConfigNull() {
+    void disablesCoverUrlWhenJdbcTemplateMissingAndDefaultsFalseWhenConfigNull() {
         when(provider.getIfAvailable()).thenReturn(null);
 
         KnowPostSchemaConfig config = new KnowPostSchemaConfig(provider);
         config.detectCoverUrlColumn();
 
         assertThat(config.isCoverUrlAvailable()).isFalse();
-        assertThat(KnowPostSchemaConfig.isCoverUrlAvailable(null)).isTrue();
+        assertThat(KnowPostSchemaConfig.isCoverUrlAvailable(null)).isFalse();
     }
 }

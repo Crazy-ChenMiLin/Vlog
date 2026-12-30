@@ -64,6 +64,6 @@ public class KnowPostSchemaConfig {
     }
 
     public static boolean isCoverUrlAvailable(KnowPostSchemaConfig config) {
-        return config == null || config.isCoverUrlAvailable();
+        return config != null && config.isCoverUrlAvailable();
     }
 }

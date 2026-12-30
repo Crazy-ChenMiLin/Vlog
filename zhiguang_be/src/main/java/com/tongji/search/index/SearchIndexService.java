@@ -52,16 +52,6 @@ public class SearchIndexService {
     private final RestTemplate http = new RestTemplate();
     private final AtomicBoolean backfillRunning = new AtomicBoolean(false);
 
-    public SearchIndexService(
-            ElasticsearchClient es,
-            KnowPostMapper knowPostMapper,
-            CounterReadService counterReadService,
-            ObjectMapper objectMapper,
-            OssStorageService storage
-    ) {
-        this(es, knowPostMapper, counterReadService, objectMapper, storage, (KnowPostSchemaConfig) null);
-    }
-
     @Autowired
     public SearchIndexService(
             ElasticsearchClient es,
@@ -71,24 +61,12 @@ public class SearchIndexService {
             OssStorageService storage,
             ObjectProvider<KnowPostSchemaConfig> schemaConfigProvider
     ) {
-        this(es, knowPostMapper, counterReadService, objectMapper, storage,
-                schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null);
-    }
-
-    SearchIndexService(
-            ElasticsearchClient es,
-            KnowPostMapper knowPostMapper,
-            CounterReadService counterReadService,
-            ObjectMapper objectMapper,
-            OssStorageService storage,
-            KnowPostSchemaConfig schemaConfig
-    ) {
         this.es = es;
         this.knowPostMapper = knowPostMapper;
         this.counterReadService = counterReadService;
         this.objectMapper = objectMapper;
         this.storage = storage;
-        this.schemaConfig = schemaConfig;
+        this.schemaConfig = schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null;
     }
 
     /**

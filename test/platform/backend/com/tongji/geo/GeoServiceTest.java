@@ -3,6 +3,7 @@ package com.tongji.geo;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tongji.common.exception.BusinessException;
 import com.tongji.common.exception.ErrorCode;
+import com.tongji.knowpost.config.KnowPostSchemaConfig;
 import com.tongji.knowpost.mapper.KnowPostMapper;
 import com.tongji.knowpost.pojo.dto.KnowPostDetailRow;
 import com.tongji.knowpost.pojo.dto.KnowPostFeedRow;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -25,6 +27,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -39,17 +42,24 @@ class GeoServiceTest {
     private KnowPostService knowPostService;
     @Mock
     private OssStorageService ossStorageService;
+    @Mock
+    private KnowPostSchemaConfig schemaConfig;
+    @Mock
+    private ObjectProvider<KnowPostSchemaConfig> schemaConfigProvider;
 
     private GeoService geoService;
 
     @BeforeEach
     void setUp() {
+        lenient().when(schemaConfigProvider.getIfAvailable()).thenReturn(schemaConfig);
+        lenient().when(schemaConfig.isCoverUrlAvailable()).thenReturn(true);
         geoService = new GeoService(
                 knowPostMapper,
                 knowPostService,
                 ossStorageService,
                 new ObjectMapper(),
-                "https://web.chenmilin.xyz/"
+                "https://web.chenmilin.xyz/",
+                schemaConfigProvider
         );
     }
 

@@ -27,14 +27,6 @@ public class AgentPostLookupService {
     private final MarketReadPolicy marketReadPolicy;
     private final KnowPostSchemaConfig schemaConfig;
 
-    public AgentPostLookupService(
-            KnowPostMapper knowPostMapper,
-            OssStorageService ossStorageService,
-            MarketReadPolicy marketReadPolicy
-    ) {
-        this(knowPostMapper, ossStorageService, marketReadPolicy, (KnowPostSchemaConfig) null);
-    }
-
     @Autowired
     public AgentPostLookupService(
             KnowPostMapper knowPostMapper,
@@ -42,20 +34,10 @@ public class AgentPostLookupService {
             MarketReadPolicy marketReadPolicy,
             ObjectProvider<KnowPostSchemaConfig> schemaConfigProvider
     ) {
-        this(knowPostMapper, ossStorageService, marketReadPolicy,
-                schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null);
-    }
-
-    AgentPostLookupService(
-            KnowPostMapper knowPostMapper,
-            OssStorageService ossStorageService,
-            MarketReadPolicy marketReadPolicy,
-            KnowPostSchemaConfig schemaConfig
-    ) {
         this.knowPostMapper = knowPostMapper;
         this.ossStorageService = ossStorageService;
         this.marketReadPolicy = marketReadPolicy;
-        this.schemaConfig = schemaConfig;
+        this.schemaConfig = schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null;
     }
 
     public AgentPostView getForAgent(long id) {
