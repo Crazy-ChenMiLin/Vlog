@@ -538,6 +538,8 @@ const HomePage = () => {
       teacher={{ name: item.authorNickname, avatarUrl: item.authorAvatar ?? item.authorAvator }}
       coverImage={item.coverImage}
       variant={searching ? "default" : "media"}
+      showSummary={searching}
+      showTags={searching}
       onPurchased={markPurchased}
       to={`/post/${item.id}`}
       footerExtra={

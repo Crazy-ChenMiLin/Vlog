@@ -8,7 +8,7 @@ import QuickPayModal from "@/features/market/QuickPayModal";
 import { useAuth } from "@/context/AuthContext";
 import { knowpostService } from "@/services/knowpostService";
 import type { KnowpostDetailResponse, VisibleScope } from "@/types/knowpost";
-import { formatPaidBadgeText, resolveCoverTopic } from "./cardHelpers";
+import { formatCompactCount, formatPaidBadgeText, resolveCoverTopic } from "./cardHelpers";
 import styles from "./CourseCard.module.css";
 
 const renderEmHighlightedText = (text: string): ReactNode => {
@@ -76,6 +76,8 @@ export type CourseCardProps = {
   coverImage?: string;
   layout?: "vertical" | "horizontal";
   variant?: "default" | "media";
+  showSummary?: boolean;
+  showTags?: boolean;
   showPlayBadge?: boolean;
   footerExtra?: ReactNode;
   to?: string;
@@ -101,6 +103,8 @@ const CourseCard = ({
   coverImage,
   layout = "vertical",
   variant = "default",
+  showSummary = true,
+  showTags = true,
   showPlayBadge,
   footerExtra,
   to,
@@ -247,6 +251,9 @@ const CourseCard = ({
   };
 
   const isMedia = variant === "media";
+  const effectiveLayout = isMedia ? "vertical" : layout;
+  const shouldShowSummary = showSummary && Boolean(summary.trim());
+  const shouldShowTags = showTags && Boolean(tags?.length);
 
   const avatarEl = teacher.avatarUrl && !avatarLoadFailed ? (
     <img
@@ -263,11 +270,13 @@ const CourseCard = ({
     footerExtra
   ) : stats ? (
     <div className={styles.stats}>
-      <span className={styles.statItem}>
+      <span className={styles.statItem} title={String(stats.likes)}>
         <HeartIcon width={14} height={14} strokeWidth={1.6} />
-        {stats.likes}
+        {isMedia ? formatCompactCount(stats.likes) : stats.likes}
       </span>
-      <span className={styles.statItem}>👁️ {stats.views}</span>
+      <span className={styles.statItem} title={String(stats.views)}>
+        👁️ {isMedia ? formatCompactCount(stats.views) : stats.views}
+      </span>
     </div>
   ) : null;
 
@@ -324,6 +333,16 @@ const CourseCard = ({
           {avatarEl}
           <div className={styles.mediaMain}>
             <h3 className={styles.title}>{title}</h3>
+            {shouldShowSummary ? (
+              <p className={styles.description}>{renderEmHighlightedText(summary)}</p>
+            ) : null}
+            {shouldShowTags ? (
+              <div className={styles.tagGroups}>
+                {tags.map(tag => (
+                  <Tag key={tag}>#{tag}</Tag>
+                ))}
+              </div>
+            ) : null}
             <div className={styles.mediaSubRow}>
               <span className={styles.teacherName} title={teacher.name}>{teacher.name}</span>
               <div className={styles.footerActions}>{statsEl}</div>
@@ -334,10 +353,10 @@ const CourseCard = ({
         <>
           <div className={styles.content}>
             <h3 className={styles.title}>{title}</h3>
-            {summary.trim() ? (
+            {shouldShowSummary ? (
               <p className={styles.description}>{renderEmHighlightedText(summary)}</p>
             ) : null}
-            {tags?.length ? (
+            {shouldShowTags ? (
               <div className={styles.tagGroups}>
                 {tags.map(tag => (
                   <Tag key={tag}>#{tag}</Tag>
@@ -366,7 +385,7 @@ const CourseCard = ({
 
   return (
     <>
-      <article className={clsx(styles.card, isMedia && styles.mediaCard, className)}>
+      <article className={clsx(styles.card, isMedia && styles.mediaCard, effectiveLayout === "horizontal" && styles.variantHorizontal, className)}>
         {(detail?.isTop ?? isTop) ? (
           <div className={styles.topBadge}><span>置顶</span></div>
         ) : null}

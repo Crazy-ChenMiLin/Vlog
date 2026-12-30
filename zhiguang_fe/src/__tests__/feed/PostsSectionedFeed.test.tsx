@@ -55,6 +55,7 @@ vi.mock("@/features/market/QuickPayModal", () => ({
   )
 }));
 
+const { default: CourseCard } = await import("@/components/cards/CourseCard");
 const { default: PostsSectionedFeed } = await import("@/components/cards/PostsSectionedFeed");
 
 const makeItem = (id: string, title: string, extra: Partial<FeedItem> = {}): FeedItem => ({
@@ -321,5 +322,57 @@ describe("PostsSectionedFeed 原创文章板块化视图", () => {
 
     expect(screen.queryByRole("region", { name: "精选推荐" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "短列表文章" })).toBeInTheDocument();
+  });
+});
+
+describe("CourseCard media 变体与显式字段控制", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("variant=media 配合 showSummary/showTags=false 隐藏摘要与标签并格式化统计，默认仍保留传入字段", () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <CourseCard
+          id="m1"
+          title="媒体网格测试标题"
+          summary="测试<em>摘要</em>内容"
+          tags={["架构", "前端"]}
+          variant="media"
+          showSummary={false}
+          showTags={false}
+          teacher={{ name: "林小满", avatarUrl: "https://cdn.example.com/broken-avatar.png" }}
+          stats={{ likes: 108708, views: 25002 }}
+          to="/post/m1"
+        />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("heading", { name: "媒体网格测试标题" })).toBeInTheDocument();
+    expect(screen.queryByText(/摘要/)).not.toBeInTheDocument();
+    expect(screen.queryByText("#架构")).not.toBeInTheDocument();
+    expect(screen.getByText("10.9万")).toHaveAttribute("title", "108708");
+    expect(screen.getByText(/2\.5万/)).toHaveAttribute("title", "25002");
+
+    const avatarImg = screen.getByRole("img", { name: "林小满" });
+    fireEvent.error(avatarImg);
+    expect(screen.getByText("林")).toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <CourseCard
+          id="m2"
+          title="默认变体测试标题"
+          summary="命中<em>关键词</em>说明"
+          tags={["架构"]}
+          variant="default"
+          teacher={{ name: "陈再强" }}
+          to="/post/m2"
+        />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("关键词").tagName.toLowerCase()).toBe("em");
+    expect(screen.getByText("#架构")).toBeInTheDocument();
   });
 });

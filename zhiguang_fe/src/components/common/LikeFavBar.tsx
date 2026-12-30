@@ -198,6 +198,7 @@ const LikeFavBar = ({
           onClick={onLikeClick}
           aria-pressed={liked}
           aria-label={liked ? "取消点赞" : "点赞"}
+          title={`${liked ? "取消点赞" : "点赞"}（${likeCount}）`}
         >
           <HeartIcon
             width={iconSize}
@@ -205,7 +206,7 @@ const LikeFavBar = ({
             fill={liked ? "currentColor" : "none"}
             strokeWidth={liked ? 0 : 1.6}
           />
-          <span className={`${styles.count} ${countBump ? styles.bump : ""}`}>
+          <span className={`${styles.count} ${countBump ? styles.bump : ""}`} title={String(likeCount)}>
             {compact ? formatCompactCount(likeCount) : likeCount}
           </span>
         </button>
@@ -249,6 +250,7 @@ const LikeFavBar = ({
         onClick={onFavClick}
         aria-pressed={faved}
         aria-label={faved ? "取消收藏" : "收藏"}
+        title={`${faved ? "取消收藏" : "收藏"}（${favCount}）`}
       >
         <BookmarkIcon
           width={iconSize}
@@ -256,7 +258,7 @@ const LikeFavBar = ({
           fill={faved ? "currentColor" : "none"}
           strokeWidth={faved ? 0 : 1.6}
         />
-        <span className={`${styles.count} ${favBump ? styles.bump : ""}`}>
+        <span className={`${styles.count} ${favBump ? styles.bump : ""}`} title={String(favCount)}>
           {compact ? formatCompactCount(favCount) : favCount}
         </span>
       </button>
