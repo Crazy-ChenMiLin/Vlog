@@ -49,6 +49,8 @@ try {
     assert.equal((await get(routes[1 - i], cookies[i])).status, 403)
     assert.equal((await get('/admin', cookies[i])).status, 403)
     const viewer = `/admin/view/u${expected[i]}`
+    assert.equal((await get(viewer + '/', cookies[i])).status, 403, 'ordinary account must not access viewer route')
+    assert.equal((await get(routes[i], cookies[2])).status, 403, 'administrator must not access owner route')
     const page = await get(viewer + '/', cookies[2]); assert.equal(page.status, 200)
     const baseline = (await page.text()).match(/globalThis\["__DSH_REMOTE_ACCESS__"\]\s*=\s*(\{[^<]+\})\s*<\/script>/u)?.[1]
     let access
@@ -61,9 +63,13 @@ try {
       return (await response.json()).result
     }
     assert.equal((await rpc('session/list', { _request: {} })).ok, true)
-    // Use an existing read-only operator; never send a user prompt or change tenant data.
+    // Supply no workspace so this probe cannot create anything even if the authorization check regresses.
+    // An input-validation failure is not sufficient: the native server must explicitly deny this write.
+    const denied = await rpc('session/create', { request: {} })
+    assert.equal(denied?.ok, false, 'administrator write RPC must fail')
+    assert.equal(denied?.error?.code, 'remote-access/denied', 'native server must deny authorization before any write')
   }
-  console.log('Site admission passed: original DSH, both account boundaries, and non-owner administrator read access')
+  console.log('Site admission passed: original DSH, both account boundaries, administrator reads allowed and writes denied')
 } finally {
   await Promise.allSettled(cookies.map(cookie => request('/auth/end-site-session', { method: 'POST', headers: { Origin: origin, Cookie: cookie } })))
 }
