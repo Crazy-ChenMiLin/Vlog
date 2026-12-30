@@ -29,6 +29,7 @@ public class KnowPost {
     private String visible;
     /** JSON 字符串，示例：["https://...","https://..."] */
     private String imgUrls;
+    private String coverUrl;
     private String videoUrl;
     private String status;
     private Instant createTime;

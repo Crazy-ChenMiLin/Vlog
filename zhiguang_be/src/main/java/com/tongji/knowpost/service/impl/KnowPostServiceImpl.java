@@ -62,7 +62,7 @@ public class KnowPostServiceImpl implements KnowPostService {
     private final Cache<String, KnowPostDetailResponse> knowPostDetailCache;
     private final HotKeyDetector hotKey;
     private static final Logger log = LoggerFactory.getLogger(KnowPostServiceImpl.class);
-    private static final int DETAIL_LAYOUT_VER = 4; // v4: 详情响应新增 videoUrl 字段
+    private static final int DETAIL_LAYOUT_VER = 5; // v5: 详情响应新增独立 coverUrl 字段
     private final ConcurrentHashMap<String, Object> singleFlight = new ConcurrentHashMap<>();
     private final RagIndexService ragIndexService;
     private final OutboxMapper outboxMapper;
@@ -141,7 +141,16 @@ public class KnowPostServiceImpl implements KnowPostService {
      * 更新元数据：标题、标签、可见性、置顶、图片列表等。
      */
     @Transactional
-    public void updateMetadata(long creatorId, long id, String title, Long tagId, List<String> tags, List<String> imgUrls, String videoUrl, String visible, Boolean isTop, String description) {
+    public void updateMetadata(long creatorId, long id, String title, Long tagId, List<String> tags, List<String> imgUrls, String coverUrl, String videoUrl, String visible, Boolean isTop, String description) {
+        // null 表示 PATCH 未传该字段（不改已有 cover_url）；精确空串 "" 显式清空为 NULL；纯空白前置拒绝，避免无效清缓存
+        String resolvedCoverUrl = null;
+        if (coverUrl != null) {
+            String trimmed = coverUrl.trim();
+            if (!coverUrl.isEmpty() && trimmed.isEmpty()) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "封面地址不能为空白");
+            }
+            resolvedCoverUrl = trimmed;
+        }
         if (visible != null && !"public".equals(visible)) requireUnpaidPost(id);
         invalidateCache(id);
 
@@ -152,6 +161,7 @@ public class KnowPostServiceImpl implements KnowPostService {
                 .tagId(tagId)
                 .tags(toJsonOrNull(tags))
                 .imgUrls(toJsonOrNull(imgUrls))
+                .coverUrl(resolvedCoverUrl)
                 .videoUrl(videoUrl)
                 .visible(visible)
                 .isTop(isTop)
@@ -477,6 +487,9 @@ public class KnowPostServiceImpl implements KnowPostService {
             // 解析图片和标签 JSON
             List<String> images = parseStringArray(row.getImgUrls());
             List<String> tags = parseStringArray(row.getTags());
+            String coverUrl = (row.getCoverUrl() != null && !row.getCoverUrl().isBlank())
+                    ? row.getCoverUrl().trim()
+                    : (images.isEmpty() ? null : images.getFirst());
             
             // 此处查询的计数仅作为缓存的基础值，后续 enrich 会刷新
             Map<String, Long> counts = counterReadService.getCounts("knowpost", String.valueOf(row.getId()), List.of("like", "fav"));
@@ -503,7 +516,8 @@ public class KnowPostServiceImpl implements KnowPostService {
                     row.getVisible(),
                     row.getType(),
                     row.getPublishTime(),
-                    null, null, null, null, null, null
+                    null, null, null, null, null, null,
+                    coverUrl
             );
 
             // 9. 写入 Redis 缓存
@@ -627,7 +641,8 @@ public class KnowPostServiceImpl implements KnowPostService {
                 base.publishTime(),
                 access.canRead(), access.hasEntitlement(), access.canApply(),
                 access.canApply() && !OssStorageService.isPrivatePostContent(readState.getId(), readState.getContentObjectKey()),
-                access.listing(), access.applyLine()
+                access.listing(), access.applyLine(),
+                base.coverUrl()
         );
     }
 

@@ -18,6 +18,7 @@
         <result property="type" column="type" />
         <result property="visible" column="visible" />
         <result property="imgUrls" column="img_urls" />
+        <result property="coverUrl" column="cover_url" />
         <result property="videoUrl" column="video_url" />
         <result property="status" column="status" />
         <result property="createTime" column="create_time" />
@@ -66,6 +67,12 @@
             <if test="tagId != null">tag_id = #{tagId},</if>
             <if test="tags != null">tags = #{tags},</if>
             <if test="imgUrls != null">img_urls = #{imgUrls},</if>
+            <if test="coverUrl != null">
+                <choose>
+                    <when test="coverUrl == ''">cover_url = NULL,</when>
+                    <otherwise>cover_url = #{coverUrl},</otherwise>
+                </choose>
+            </if>
             <if test="videoUrl != null">video_url = #{videoUrl},</if>
             <if test="visible != null">visible = #{visible},</if>
             <if test="isTop != null">is_top = #{isTop},</if>
@@ -109,6 +116,7 @@
             p.description,
             p.tags,
             p.img_urls AS imgUrls,
+            p.cover_url AS coverUrl,
             u.avatar AS authorAvatar,
             u.nickname AS authorNickname,
             u.tags_json AS authorTagJson,
@@ -176,6 +184,7 @@
             p.description,
             p.tags,
             p.img_urls AS imgUrls,
+            p.cover_url AS coverUrl,
             u.avatar AS authorAvatar,
             u.nickname AS authorNickname,
             u.tags_json AS authorTagJson,
@@ -200,6 +209,7 @@
             p.description,
             p.tags,
             p.img_urls AS imgUrls,
+            p.cover_url AS coverUrl,
             p.video_url AS videoUrl,
             p.content_object_key AS contentObjectKey,
             p.content_url AS contentUrl,

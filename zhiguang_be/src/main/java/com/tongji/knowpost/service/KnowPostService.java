@@ -13,7 +13,11 @@ public interface KnowPostService {
 
     void confirmContent(long creatorId, long id, String objectKey, String etag, Long size, String sha256);
 
-    void updateMetadata(long creatorId, long id, String title, Long tagId, List<String> tags, List<String> imgUrls, String videoUrl, String visible, Boolean isTop, String description);
+    default void updateMetadata(long creatorId, long id, String title, Long tagId, List<String> tags, List<String> imgUrls, String videoUrl, String visible, Boolean isTop, String description) {
+        updateMetadata(creatorId, id, title, tagId, tags, imgUrls, null, videoUrl, visible, isTop, description);
+    }
+
+    void updateMetadata(long creatorId, long id, String title, Long tagId, List<String> tags, List<String> imgUrls, String coverUrl, String videoUrl, String visible, Boolean isTop, String description);
 
     void publish(long creatorId, long id);
 

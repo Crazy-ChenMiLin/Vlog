@@ -320,55 +320,59 @@ const HomePage = () => {
   }, []);
 
   useEffect(() => {
-    if (searching || tab !== "news") return;
+    if (searching) return;
     void loadNewsChannels();
+  }, [searching, loadNewsChannels]);
+
+  useEffect(() => {
+    if (searching || tab !== "news") return;
     if (loadedNewsChannelRef.current !== activeChannel) {
       void loadNewsPage(1, false, activeChannel);
     }
-  }, [searching, tab, activeChannel, loadNewsChannels, loadNewsPage]);
-
-  const switchTab = useCallback((nextTab: "posts" | "news") => {
-    if (nextTab === tab) return;
-    const next = new URLSearchParams(searchParams);
-    next.delete("q");
-    if (nextTab === "news") {
-      next.set("tab", "news");
-      next.delete("price");
-    } else {
-      next.delete("tab");
-      next.delete("channel");
-    }
-    setSearchParams(next);
-  }, [tab, searchParams, setSearchParams]);
+  }, [searching, tab, activeChannel, loadNewsPage]);
 
   const togglePriceType = useCallback((nextPriceType: Exclude<FeedPriceType, "all">) => {
     const next = new URLSearchParams(searchParams);
-    if (nextPriceType === priceType) {
+    const wasNews = tab === "news";
+    next.delete("tab");
+    next.delete("channel");
+    if (!wasNews && nextPriceType === priceType) {
       next.delete("price");
     } else {
       next.set("price", nextPriceType);
     }
     setSearchParams(next);
-  }, [priceType, searchParams, setSearchParams]);
+  }, [tab, priceType, searchParams, setSearchParams]);
 
   const selectArticleSort = (sort: ArticleSort) => {
-    if (sort === articleSort) return;
+    if (tab === "posts" && sort === articleSort) return;
     const next = new URLSearchParams(searchParams);
+    next.delete("tab");
+    next.delete("channel");
     if (sort === "latest") next.set("sort", sort);
     else next.delete("sort");
     setSearchParams(next);
   };
 
+  const selectPostsSource = useCallback(() => {
+    if (tab === "posts") return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("tab");
+    next.delete("channel");
+    setSearchParams(next);
+  }, [tab, searchParams, setSearchParams]);
+
+  // 顶部频道胶囊与「公开/付费」保持一致的再点取消交互：再点已选频道时保留在 tab=news（全部频道），不跳回原创文章
   const selectNewsChannel = useCallback((nextChannel: string) => {
     const normalized = nextChannel.trim();
-    if (tab === "news" && normalized === activeChannel) return;
     const next = new URLSearchParams(searchParams);
-    next.set("tab", "news");
     next.delete("q");
-    if (normalized) {
-      next.set("channel", normalized);
-    } else {
+    next.delete("price");
+    next.set("tab", "news");
+    if (!normalized || (tab === "news" && normalized === activeChannel)) {
       next.delete("channel");
+    } else {
+      next.set("channel", normalized);
     }
     setSearchParams(next);
   }, [tab, activeChannel, searchParams, setSearchParams]);
@@ -564,20 +568,24 @@ const HomePage = () => {
   return (
     <AppLayout
       header={
-        <MainHeader headline="知光" rightSlot={<AuthStatus />}>
-          <SearchBar
-            placeholder="搜索你想学习的知识..."
-            value={input}
-            suggestions={suggestions}
-            suggestLoading={suggestLoading}
-            onChange={handleInputChange}
-            onSuggestionClick={(s) => {
-              setInput(s);
-              submitSearch(s);
-            }}
-            onSubmit={() => submitSearch()}
-          />
-        </MainHeader>
+        <MainHeader
+          headline="知光"
+          centerSlot={
+            <SearchBar
+              placeholder="搜索你想学习的知识..."
+              value={input}
+              suggestions={suggestions}
+              suggestLoading={suggestLoading}
+              onChange={handleInputChange}
+              onSuggestionClick={(s) => {
+                setInput(s);
+                submitSearch(s);
+              }}
+              onSubmit={() => submitSearch()}
+            />
+          }
+          rightSlot={<AuthStatus />}
+        />
       }
       variant="canvas"
     >
@@ -586,103 +594,98 @@ const HomePage = () => {
       <section className={styles.feedSection} aria-labelledby="latest-knowposts-title">
         {!searching ? (
           <div className={styles.switcherArea}>
-            <div className={styles.tabBar} role="tablist" aria-label="知识广场内容来源">
-              <div className={styles.tabList}>
+            <div className={styles.postsFilterRow}>
+              <div className={styles.channelChips} role="group" aria-label="内容来源">
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={tab === "posts"}
-                  className={`${styles.tabButton} ${tab === "posts" ? styles.tabButtonActive : ""}`}
-                  onClick={() => switchTab("posts")}
+                  className={`${styles.channelChip} ${tab === "posts" ? styles.channelChipActive : ""}`}
+                  aria-pressed={tab === "posts"}
+                  onClick={selectPostsSource}
                 >
                   原创文章
                 </button>
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={tab === "news"}
-                  className={`${styles.tabButton} ${tab === "news" ? styles.tabButtonActive : ""}`}
-                  onClick={() => switchTab("news")}
+                  className={`${styles.channelChip} ${tab === "news" ? styles.channelChipActive : ""}`}
+                  aria-pressed={tab === "news"}
+                  onClick={() => selectNewsChannel("")}
                 >
-                  <span>科技资讯</span>
-                  <span className={styles.tabBadge}>实时</span>
+                  科技资讯
                 </button>
               </div>
-            </div>
-
-            {tab === "news" ? (
-              <div className={styles.newsFilterBar} aria-label="资讯频道筛选">
-                <div className={styles.channelChips}>
-                  <button
-                    type="button"
-                    className={`${styles.channelChip} ${!activeChannel ? styles.channelChipActive : ""}`}
-                    onClick={() => selectNewsChannel("")}
-                  >
-                    全部频道
-                  </button>
-                  {visibleChipChannels.map(({ channel, count }) => (
-                    <button
-                      key={channel}
-                      type="button"
-                      className={`${styles.channelChip} ${activeChannel === channel ? styles.channelChipActive : ""}`}
-                      onClick={() => selectNewsChannel(channel)}
-                    >
-                      <span>{channel}</span>
-                      {count > 0 ? <span className={styles.channelCount}>{count}</span> : null}
-                    </button>
-                  ))}
-                  {useChannelDropdown ? (
-                    <label className={styles.channelSelectWrap}>
-                      <span className={styles.channelSelectLabel}>更多频道</span>
-                      <select
-                        className={styles.channelSelect}
-                        aria-label="选择资讯来源频道"
-                        value={activeChannel}
-                        onChange={(e) => selectNewsChannel(e.target.value)}
-                      >
-                        <option value="">全部频道</option>
-                        {effectiveChannels.map(({ channel, count }) => (
-                          <option key={channel} value={channel}>
-                            {count > 0 ? `${channel} (${count})` : channel}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : null}
-                </div>
-              </div>
-            ) : (
-              <div className={styles.newsFilterBar}>
-                {isLoggedIn && (
-                  <div className={styles.channelChips} role="group" aria-label="原创文章排序">
-                    {ARTICLE_SORT_OPTIONS.map(option => (
+              <span className={styles.filterDivider} aria-hidden="true" />
+              {isLoggedIn && (
+                <div className={styles.channelChips} role="group" aria-label="原创文章排序">
+                  {ARTICLE_SORT_OPTIONS.map(option => {
+                    const active = tab === "posts" && articleSort === option.value;
+                    return (
                       <button
                         key={option.value}
                         type="button"
-                        className={`${styles.channelChip} ${articleSort === option.value ? styles.channelChipActive : ""}`}
-                        aria-pressed={articleSort === option.value}
+                        className={`${styles.channelChip} ${active ? styles.channelChipActive : ""}`}
+                        aria-pressed={active}
                         onClick={() => selectArticleSort(option.value)}
                       >
                         {option.label}
                       </button>
-                    ))}
-                  </div>
-                )}
-                <div className={styles.channelChips} role="group" aria-label="原创文章类型筛选">
-                  {ARTICLE_PRICE_FILTERS.map(option => (
+                    );
+                  })}
+                </div>
+              )}
+              {isLoggedIn ? <span className={styles.filterDivider} aria-hidden="true" /> : null}
+              <div className={styles.channelChips} role="group" aria-label="原创文章类型筛选">
+                {ARTICLE_PRICE_FILTERS.map(option => {
+                  const active = tab === "posts" && priceType === option.value;
+                  return (
                     <button
                       key={option.value}
                       type="button"
-                      className={`${styles.channelChip} ${priceType === option.value ? styles.channelChipActive : ""}`}
-                      aria-pressed={priceType === option.value}
+                      className={`${styles.channelChip} ${active ? styles.channelChipActive : ""}`}
+                      aria-pressed={active}
                       onClick={() => togglePriceType(option.value)}
                     >
                       {option.label}
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
-            )}
+              {effectiveChannels.length > 0 ? (
+                <>
+                  <span className={styles.filterDivider} aria-hidden="true" />
+                  <div className={styles.channelChips} role="group" aria-label="站外资讯频道">
+                    {visibleChipChannels.map(({ channel }) => {
+                      const active = tab === "news" && activeChannel === channel;
+                      return (
+                        <button
+                          key={channel}
+                          type="button"
+                          className={`${styles.channelChip} ${active ? styles.channelChipActive : ""}`}
+                          aria-pressed={active}
+                          onClick={() => selectNewsChannel(channel)}
+                        >
+                          {channel}
+                        </button>
+                      );
+                    })}
+                    {useChannelDropdown ? (
+                      <select
+                        className={styles.channelSelect}
+                        aria-label="选择资讯来源频道"
+                        value={tab === "news" ? activeChannel : ""}
+                        onChange={(e) => selectNewsChannel(e.target.value)}
+                      >
+                        <option value="">更多频道</option>
+                        {effectiveChannels.map(({ channel }) => (
+                          <option key={channel} value={channel}>
+                            {channel}
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
+                  </div>
+                </>
+              ) : null}
+            </div>
           </div>
         ) : null}
         {searching ? (

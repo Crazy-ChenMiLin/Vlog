@@ -21,11 +21,11 @@ const SearchBar = ({ placeholder, value, onChange, onSubmit, buttonLabel = "æœç
 
   return (
     <div className={styles.wrapper}>
-      <SearchIcon width={20} height={20} strokeWidth={1.8} />
       <input
         className={styles.input}
         value={value}
         placeholder={placeholder}
+        aria-label={placeholder || buttonLabel}
         onChange={handleChange}
         onFocus={() => setFocused(true)}
         onBlur={() => setTimeout(() => setFocused(false), 120)}
@@ -35,8 +35,8 @@ const SearchBar = ({ placeholder, value, onChange, onSubmit, buttonLabel = "æœç
           }
         }}
       />
-      <button className={styles.button} type="button" onClick={onSubmit}>
-        {buttonLabel}
+      <button className={styles.button} type="button" onClick={onSubmit} aria-label={buttonLabel} title={buttonLabel}>
+        <SearchIcon width={16} height={16} strokeWidth={1.9} aria-hidden="true" />
       </button>
 
       {focused && (value?.trim()?.length ?? 0) > 0 && (

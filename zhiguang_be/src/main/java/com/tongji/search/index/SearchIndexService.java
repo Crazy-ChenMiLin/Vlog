@@ -115,6 +115,9 @@ public class SearchIndexService {
             doc.put("status", row.getStatus());
             doc.put("tags", parseStringArray(row.getTags()));
             doc.put("img_urls", parseStringArray(row.getImgUrls()));
+            if (row.getCoverUrl() != null && !row.getCoverUrl().isBlank()) {
+                doc.put("cover_url", row.getCoverUrl().trim());
+            }
             if (row.getIsTop() != null) {
                 doc.put("is_top", row.getIsTop());
             }

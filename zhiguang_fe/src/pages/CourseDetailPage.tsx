@@ -203,7 +203,7 @@ const CourseDetailPage = () => {
   const articleJsonLd = useMemo(() => {
     if (!detail || detail.visible !== "public") return null;
     const postUrl = `${SITE_ORIGIN}/post/${detail.id}`;
-    const coverImage = images[0] || DEFAULT_OG_IMAGE;
+    const coverImage = detail.coverUrl || images[0] || DEFAULT_OG_IMAGE;
     const isFree = detail.canRead !== false && !detail.listing;
     return {
       "@context": "https://schema.org",
@@ -266,7 +266,7 @@ const CourseDetailPage = () => {
     description: articleDescription,
     canonicalPath: id ? `/post/${id}` : "/post",
     ogType: "article",
-    ogImage: images[0] || DEFAULT_OG_IMAGE,
+    ogImage: detail?.coverUrl || images[0] || DEFAULT_OG_IMAGE,
     robots: isPublicPost
       ? "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"
       : "noindex, nofollow",

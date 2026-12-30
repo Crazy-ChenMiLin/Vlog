@@ -5,7 +5,7 @@ export type CreateDraftResponse = {
 };
 
 export type PresignRequest = {
-  scene: "knowpost_content" | "knowpost_image" | "knowpost_video" | "knowpost_sale_attachment";
+  scene: "knowpost_content" | "knowpost_image" | "knowpost_cover" | "knowpost_video" | "knowpost_sale_attachment";
   postId: string;
   contentType: string;
   ext: string; // with dot, e.g. ".md" 
@@ -33,6 +33,7 @@ export type UpdateKnowPostRequest = {
   tagId?: number;
   tags?: string[];
   imgUrls?: string[];
+  coverUrl?: string;
   videoUrl?: string;
   visible?: VisibleScope;
   isTop?: boolean;
@@ -88,6 +89,7 @@ export type KnowpostDetailResponse = {
   listing?: MarketListing | null;
   applyLine?: ApplicationLine | null;
   images: string[];
+  coverUrl?: string | null;
   videoUrl?: string | null;
   tags: string[];
   authorAvatar?: string;

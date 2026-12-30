@@ -15,6 +15,7 @@ export type MainHeaderProps = {
   subtitle?: string;
   tabs?: HeaderTab[];
   filters?: HeaderTab[];
+  centerSlot?: ReactNode;
   rightSlot?: ReactNode;
   children?: ReactNode;
   user?: {
@@ -24,7 +25,7 @@ export type MainHeaderProps = {
   };
 };
 
-const MainHeader = ({ headline, subtitle, tabs, filters, rightSlot, children, user }: MainHeaderProps) => {
+const MainHeader = ({ headline, subtitle, tabs, filters, centerSlot, rightSlot, children, user }: MainHeaderProps) => {
   const renderTab = (tab: HeaderTab, variant: "tab" | "filter" = "tab") => {
     const className =
       variant === "tab"
@@ -51,6 +52,7 @@ const MainHeader = ({ headline, subtitle, tabs, filters, rightSlot, children, us
           <h1 className={styles.headline}>{headline}</h1>
           {subtitle ? <p className={styles.subtitle}>{subtitle}</p> : null}
         </div>
+        {centerSlot ? <div className={styles.centerSlot}>{centerSlot}</div> : null}
         <HeaderActions className={styles.extras} rightSlot={rightSlot} user={user} />
       </div>
 

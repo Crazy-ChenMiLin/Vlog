@@ -3,12 +3,11 @@ import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import clsx from "clsx";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import LikeFavBar from "@/components/common/LikeFavBar";
-import Tag from "@/components/common/Tag";
 import WaterfallLayout from "@/components/common/WaterfallLayout";
 import QuickPayModal from "@/features/market/QuickPayModal";
 import { useAuth } from "@/context/AuthContext";
 import type { FeedItem } from "@/types/knowpost";
-import { formatPaidBadgeText, splitHeroKickerTags } from "./cardHelpers";
+import { formatPaidBadgeText, resolveCoverTopic } from "./cardHelpers";
 import styles from "./PostsSectionedFeed.module.css";
 
 export type PostsSectionedFeedProps = {
@@ -71,22 +70,33 @@ const PaidChip = ({
   item,
   paidContent,
   entitled,
-  onPayClick
+  onPayClick,
+  surface = "light"
 }: {
   item: FeedItem;
   paidContent: boolean;
   entitled: boolean;
   onPayClick: () => void;
+  surface?: "dark" | "light";
 }) => {
   if (!paidContent) return null;
   const label = formatPaidBadgeText(entitled, item.priceFen);
+  const toneClass =
+    surface === "dark"
+      ? entitled
+        ? styles.paidBadgeDarkOwned
+        : styles.paidBadgeDark
+      : entitled
+        ? styles.paidBadgeLightOwned
+        : styles.paidBadgeLight;
+
   if (entitled) {
-    return <span className={clsx(styles.paidBadge, styles.paidBadgeOwned)}>{label}</span>;
+    return <span className={clsx(styles.paidBadge, toneClass)}>{label}</span>;
   }
   return (
     <button
       type="button"
-      className={clsx(styles.paidBadge, styles.paidBadgeAction)}
+      className={clsx(styles.paidBadge, toneClass, styles.paidBadgeAction)}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -99,7 +109,7 @@ const PaidChip = ({
   );
 };
 
-const AuthorRow = ({ item }: { item: FeedItem }) => {
+const AuthorAvatar = ({ item, size = "md" }: { item: FeedItem; size?: "lg" | "md" | "sm" }) => {
   const avatarUrl = item.authorAvatar ?? item.authorAvator;
   const [avatarFailed, setAvatarFailed] = useState(false);
 
@@ -107,24 +117,31 @@ const AuthorRow = ({ item }: { item: FeedItem }) => {
     setAvatarFailed(false);
   }, [avatarUrl]);
 
-  return (
-    <div className={styles.authorWrap}>
-      {avatarUrl && !avatarFailed ? (
-        <img
-          className={styles.authorAvatarImg}
-          src={avatarUrl}
-          alt={item.authorNickname}
-          onError={() => setAvatarFailed(true)}
-        />
-      ) : (
-        <span className={styles.authorAvatarFallback}>{item.authorNickname?.charAt(0) || "知"}</span>
-      )}
-      <span className={styles.authorName} title={item.authorNickname}>
-        {item.authorNickname}
-      </span>
-    </div>
+  const sizeClass =
+    size === "lg" ? styles.avatarLg : size === "sm" ? styles.avatarSm : styles.avatarMd;
+
+  return avatarUrl && !avatarFailed ? (
+    <img
+      className={clsx(styles.authorAvatarImg, sizeClass)}
+      src={avatarUrl}
+      alt={item.authorNickname}
+      onError={() => setAvatarFailed(true)}
+    />
+  ) : (
+    <span className={clsx(styles.authorAvatarFallback, sizeClass)}>
+      {item.authorNickname?.charAt(0) || "知"}
+    </span>
   );
 };
+
+const AuthorRow = ({ item }: { item: FeedItem }) => (
+  <div className={styles.authorWrap}>
+    <AuthorAvatar item={item} size="sm" />
+    <span className={styles.authorName} title={item.authorNickname}>
+      {item.authorNickname}
+    </span>
+  </div>
+);
 
 const PostLinkOverlay = ({
   item,
@@ -152,138 +169,92 @@ const InteractiveLikeFav = ({ item }: { item: FeedItem }) => (
   </div>
 );
 
-const SpotlightIcon = ({ variant }: { variant: "blue" | "amber" }) => (
-  <div
-    className={clsx(styles.sideThumbIcon, variant === "blue" ? styles.sideThumbBlue : styles.sideThumbAmber)}
-    aria-hidden="true"
-  >
-    {variant === "blue" ? (
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-        <circle cx="6" cy="6" r="2.5" />
-        <circle cx="18" cy="7" r="2.5" />
-        <circle cx="12" cy="18" r="2.5" />
-        <path d="M8 7.5 16 7.5M7.2 8.2 10.8 15.8M16.8 9.2 13.2 15.8" />
-      </svg>
-    ) : (
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-        <rect x="4" y="4" width="6" height="6" rx="1.5" />
-        <rect x="14" y="4" width="6" height="6" rx="1.5" />
-        <rect x="9" y="14" width="6" height="6" rx="1.5" />
-        <path d="M10 7h4M7 10l3.5 4M17 10l-3.5 4" />
-      </svg>
-    )}
-  </div>
-);
+const useCoverImageState = (coverImage?: string) => {
+  const coverSrc = coverImage?.trim() || "";
+  const [coverFailed, setCoverFailed] = useState(false);
+
+  useEffect(() => {
+    setCoverFailed(false);
+  }, [coverSrc]);
+
+  return {
+    coverSrc,
+    hasCover: Boolean(coverSrc) && !coverFailed,
+    handleCoverError: () => setCoverFailed(true)
+  };
+};
 
 const SpotlightCard = ({
   item,
-  slotIndex,
+  isHero,
   onPurchased
 }: {
   item: FeedItem;
-  slotIndex: 0 | 1 | 2;
+  isHero: boolean;
   onPurchased: (postId: string) => void;
 }) => {
   const pay = usePostCardPay(item, onPurchased);
-  const isHero = slotIndex === 0;
-  const focusLabel = `焦点 0${slotIndex + 1}`;
-  const tags = item.tags ?? [];
-  const { kicker, remainingTags } = splitHeroKickerTags(tags);
+  const { coverSrc, hasCover, handleCoverError } = useCoverImageState(item.coverImage);
+  const coverTopic = resolveCoverTopic(item.tags ?? []);
 
   return (
     <>
-      <article
-        className={clsx(
-          styles.spotlightCard,
-          isHero ? styles.heroCard : slotIndex === 1 ? styles.sideCardBlue : styles.sideCardAmber
-        )}
-      >
-        {isHero ? (
-          <>
-            <div className={styles.heroStage}>
-              {item.coverImage ? (
-                <>
-                  <img className={styles.heroCoverImg} src={item.coverImage} alt="" aria-hidden="true" loading="lazy" />
-                  <div className={styles.heroScrim} aria-hidden="true" />
-                </>
-              ) : (
-                <svg className={styles.heroDecorSvg} viewBox="0 0 260 220" fill="none" aria-hidden="true">
-                  <circle cx="195" cy="70" r="56" stroke="#f0a67e" strokeWidth="1" strokeDasharray="4 4" />
-                  <circle cx="195" cy="70" r="92" stroke="#f0a67e" strokeWidth="0.8" opacity="0.6" />
-                  <path d="M90 175 L155 110 L195 70 L235 42" stroke="#f0a67e" strokeWidth="1.2" />
-                  <circle cx="155" cy="110" r="4" fill="#f0a67e" />
-                  <circle cx="195" cy="70" r="5" fill="#fffdf7" />
-                  <circle cx="90" cy="175" r="3.5" fill="#f0a67e" />
-                </svg>
-              )}
-
-              <div className={styles.heroStageTop}>
-                <div className={styles.badgeCluster}>
-                  <span className={styles.heroFocusBadge}>{focusLabel}</span>
-                  {item.isTop ? <span className={styles.heroTopBadge}>置顶</span> : null}
-                </div>
-                <PaidChip item={item} paidContent={pay.paidContent} entitled={pay.entitled} onPayClick={pay.openPay} />
-              </div>
-
-              <div className={styles.heroStageBody}>
-                <span className={styles.heroKicker}>{kicker}</span>
-                <h3 className={styles.heroTitle}>{item.title}</h3>
-                {item.description?.trim() ? <p className={styles.heroExcerpt}>{item.description}</p> : null}
-              </div>
+      <article className={clsx(styles.spotlightCard, styles.mediaCard, isHero ? styles.heroCard : styles.sideCard)}>
+        <div
+          className={clsx(
+            isHero ? styles.heroStage : styles.sideStage,
+            !hasCover && styles.stageTextOnly
+          )}
+        >
+          {hasCover ? (
+            <img
+              className={styles.stageCoverImg}
+              src={coverSrc}
+              alt=""
+              aria-hidden="true"
+              loading={isHero ? "eager" : "lazy"}
+              onError={handleCoverError}
+            />
+          ) : (
+            <div className={styles.textStageCenter} aria-hidden="true">
+              <span className={isHero ? styles.textStageHeroTitle : styles.textStageSideTitle}>
+                {coverTopic}
+              </span>
             </div>
+          )}
 
-            <div className={styles.heroFooter}>
-              <div className={styles.heroAuthorGroup}>
-                <AuthorRow item={item} />
-                {remainingTags.slice(0, 2).length > 0 ? (
-                  <div className={styles.tagList}>
-                    {remainingTags.slice(0, 2).map((tag) => (
-                      <Tag key={tag}>#{tag}</Tag>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
+          {item.isTop ? (
+            <span className={clsx(styles.stageTopCorner, hasCover ? styles.heroTopBadge : styles.sideTopBadge)}>
+              置顶
+            </span>
+          ) : null}
+
+          {pay.paidContent ? (
+            <div className={styles.stageBottomCorner}>
+              <PaidChip
+                item={item}
+                paidContent={pay.paidContent}
+                entitled={pay.entitled}
+                onPayClick={pay.openPay}
+                surface={hasCover ? "dark" : "light"}
+              />
+            </div>
+          ) : null}
+        </div>
+
+        <div className={styles.metaLockup}>
+          <AuthorAvatar item={item} size={isHero ? "lg" : "md"} />
+          <div className={styles.metaMain}>
+            <h3 className={isHero ? styles.heroTitle : styles.sideTitle}>{item.title}</h3>
+            <div className={styles.metaSubRow}>
+              <span className={styles.metaAuthor} title={item.authorNickname}>
+                {item.authorNickname}
+                {isHero && item.description?.trim() ? ` · ${item.description.trim()}` : ""}
+              </span>
               <InteractiveLikeFav item={item} />
             </div>
-          </>
-        ) : (
-          <>
-            <div className={styles.sideMain}>
-              <div className={styles.sideTextCol}>
-                <div className={styles.sideTopRow}>
-                  <div className={styles.badgeCluster}>
-                    <span
-                      className={clsx(
-                        styles.sideFocusBadge,
-                        slotIndex === 1 ? styles.sideBadgeBlue : styles.sideBadgeAmber
-                      )}
-                    >
-                      {focusLabel}
-                    </span>
-                    {item.isTop ? <span className={styles.sideTopBadge}>置顶</span> : null}
-                  </div>
-                  <PaidChip item={item} paidContent={pay.paidContent} entitled={pay.entitled} onPayClick={pay.openPay} />
-                </div>
-                <h3 className={styles.sideTitle}>{item.title}</h3>
-                {item.description?.trim() ? <p className={styles.sideExcerpt}>{item.description}</p> : null}
-              </div>
-
-              {item.coverImage ? (
-                <img className={styles.sideThumbImg} src={item.coverImage} alt="" aria-hidden="true" loading="lazy" />
-              ) : (
-                <SpotlightIcon variant={slotIndex === 1 ? "blue" : "amber"} />
-              )}
-            </div>
-
-            <div className={styles.sideFooter}>
-              <div className={styles.heroAuthorGroup}>
-                <AuthorRow item={item} />
-                {tags[0] ? <Tag>#{tags[0]}</Tag> : null}
-              </div>
-              <InteractiveLikeFav item={item} />
-            </div>
-          </>
-        )}
+          </div>
+        </div>
 
         <PostLinkOverlay item={item} onClick={pay.handleCardClick} />
       </article>
@@ -303,28 +274,53 @@ const SpotlightCard = ({
 
 const EditorialFeatureCard = ({ item, onPurchased }: { item: FeedItem; onPurchased: (postId: string) => void }) => {
   const pay = usePostCardPay(item, onPurchased);
-  const tags = item.tags ?? [];
-  const { kicker, remainingTags } = splitHeroKickerTags(tags);
+  const { coverSrc, hasCover, handleCoverError } = useCoverImageState(item.coverImage);
+  const coverTopic = resolveCoverTopic(item.tags ?? []);
 
   return (
     <>
-      <article className={clsx(styles.spotlightCard, styles.featureCard)}>
-        <div className={styles.featureStage}>
-          <div className={styles.featureStageTop}>
-            <span className={styles.featureTag}>{kicker}</span>
-            <PaidChip item={item} paidContent={pay.paidContent} entitled={pay.entitled} onPayClick={pay.openPay} />
-          </div>
-          <h3 className={styles.featureTitle}>{item.title}</h3>
+      <article className={clsx(styles.spotlightCard, styles.mediaCard, styles.featureCard)}>
+        <div className={clsx(styles.featureStage, !hasCover && styles.stageTextOnly)}>
+          {hasCover ? (
+            <img
+              className={styles.stageCoverImg}
+              src={coverSrc}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              onError={handleCoverError}
+            />
+          ) : (
+            <div className={styles.textStageCenter} aria-hidden="true">
+              <span className={styles.textStageSideTitle}>{coverTopic}</span>
+            </div>
+          )}
+
+          {pay.paidContent ? (
+            <div className={styles.stageBottomCorner}>
+              <PaidChip
+                item={item}
+                paidContent={pay.paidContent}
+                entitled={pay.entitled}
+                onPayClick={pay.openPay}
+                surface={hasCover ? "dark" : "light"}
+              />
+            </div>
+          ) : null}
         </div>
 
-        {item.description?.trim() ? <p className={styles.featureExcerpt}>{item.description}</p> : null}
-
-        <div className={styles.sideFooter}>
-          <div className={styles.heroAuthorGroup}>
-            <AuthorRow item={item} />
-            {remainingTags[0] ? <Tag>#{remainingTags[0]}</Tag> : null}
+        <div className={styles.metaLockup}>
+          <AuthorAvatar item={item} size="md" />
+          <div className={styles.metaMain}>
+            <h3 className={styles.featureTitle}>{item.title}</h3>
+            <div className={styles.metaSubRow}>
+              <span className={styles.metaAuthor} title={item.authorNickname}>
+                {item.authorNickname}
+                {item.description?.trim() ? ` · ${item.description.trim()}` : ""}
+              </span>
+              <InteractiveLikeFav item={item} />
+            </div>
           </div>
-          <InteractiveLikeFav item={item} />
         </div>
 
         <PostLinkOverlay item={item} onClick={pay.handleCardClick} />
@@ -353,12 +349,13 @@ const NumberedDigestRow = ({
   onPurchased: (postId: string) => void;
 }) => {
   const pay = usePostCardPay(item, onPurchased);
-  const tags = item.tags ?? [];
 
   return (
     <>
       <article className={clsx(styles.spotlightCard, styles.digestRow)}>
-        <span className={styles.digestIndex}>{`0${index + 1}`}</span>
+        <span className={styles.digestIndex} aria-label={`推荐第 ${index + 1} 篇`}>
+          {`0${index + 1}`}
+        </span>
         <div className={styles.digestBody}>
           <div className={styles.digestHeadRow}>
             <h3 className={styles.digestTitle}>{item.title}</h3>
@@ -366,10 +363,7 @@ const NumberedDigestRow = ({
           </div>
           {item.description?.trim() ? <p className={styles.digestExcerpt}>{item.description}</p> : null}
           <div className={styles.digestMetaRow}>
-            <div className={styles.heroAuthorGroup}>
-              <AuthorRow item={item} />
-              {tags[0] ? <Tag>#{tags[0]}</Tag> : null}
-            </div>
+            <AuthorRow item={item} />
             <InteractiveLikeFav item={item} />
           </div>
         </div>
@@ -391,16 +385,14 @@ const NumberedDigestRow = ({
 
 const PaidShowcaseCard = ({ item, onPurchased }: { item: FeedItem; onPurchased: (postId: string) => void }) => {
   const pay = usePostCardPay(item, onPurchased);
-  const tags = item.tags ?? [];
 
   return (
     <>
       <article className={clsx(styles.spotlightCard, styles.paidShowcaseCard)}>
-        <div className={styles.sideTopRow}>
+        <div className={styles.paidHeadRow}>
           <PaidChip item={item} paidContent={pay.paidContent} entitled={pay.entitled} onPayClick={pay.openPay} />
-          {tags[0] ? <Tag>#{tags[0]}</Tag> : null}
         </div>
-        <h3 className={styles.sideTitle}>{item.title}</h3>
+        <h3 className={styles.paidTitle}>{item.title}</h3>
         {item.description?.trim() ? <p className={styles.sideExcerpt}>{item.description}</p> : null}
         <div className={styles.sideFooter}>
           <AuthorRow item={item} />
@@ -423,8 +415,8 @@ const PaidShowcaseCard = ({ item, onPurchased }: { item: FeedItem; onPurchased: 
 };
 
 /**
- * 知识广场「原创文章」板块化视图（Step 2）：
- * 01 编辑焦点（1+2 Bento）→ 02 精选速读（左特写 + 右编号精读列表）→ 03 付费专栏 → 04 更多知文（自适应多列瀑布流）。
+ * 知识广场「原创文章」板块化视图：
+ * 1+2 编辑焦点（左主卡突出、右副卡铺满封面与底部紧凑元信息）→ 精选速读 → 付费专栏 → 更多知文（瀑布流）。
  */
 const PostsSectionedFeed = ({ items, estimateHeight, renderCard, onPurchased }: PostsSectionedFeedProps) => {
   if (items.length < 3) {
@@ -455,29 +447,14 @@ const PostsSectionedFeed = ({ items, estimateHeight, renderCard, onPurchased }: 
 
   const waterfallItems = rest.filter((item) => !digestIds.has(item.id) && !paidShowcaseIds.has(item.id));
 
-  let sectionOrder = 2;
-  const digestOrder = digestItems.length > 0 ? sectionOrder++ : 0;
-  const paidOrder = paidShowcase.length > 0 ? sectionOrder++ : 0;
-  const moreOrder = waterfallItems.length > 0 ? sectionOrder : 0;
-
   return (
     <div className={styles.wrapper}>
-      <section className={styles.spotlightSection} aria-label="编辑焦点">
-        <div className={styles.sectionHeader}>
-          <span className={styles.sectionEyebrow}>01 · CURATED SPOTLIGHT</span>
-          <h2 className={styles.sectionHeading}>编辑焦点</h2>
-        </div>
-
+      <section className={styles.spotlightSection} aria-label="精选推荐">
         <div className={styles.spotlightGrid}>
-          <SpotlightCard key={hero.id} item={hero} slotIndex={0} onPurchased={onPurchased} />
+          <SpotlightCard key={hero.id} item={hero} isHero onPurchased={onPurchased} />
           <div className={styles.secondaryStack}>
-            {secondary.map((item, idx) => (
-              <SpotlightCard
-                key={item.id}
-                item={item}
-                slotIndex={(idx + 1) as 1 | 2}
-                onPurchased={onPurchased}
-              />
+            {secondary.map((item) => (
+              <SpotlightCard key={item.id} item={item} isHero={false} onPurchased={onPurchased} />
             ))}
           </div>
         </div>
@@ -487,7 +464,6 @@ const PostsSectionedFeed = ({ items, estimateHeight, renderCard, onPurchased }: 
         <section className={styles.digestSection} aria-label="精选速读">
           <div className={styles.sectionRule} aria-hidden="true" />
           <div className={styles.sectionHeader}>
-            <span className={styles.sectionEyebrow}>{`0${digestOrder} · FEATURED DIGEST`}</span>
             <h2 className={styles.sectionHeading}>精选速读</h2>
           </div>
 
@@ -509,8 +485,8 @@ const PostsSectionedFeed = ({ items, estimateHeight, renderCard, onPurchased }: 
 
       {paidShowcase.length > 0 ? (
         <section className={styles.paidSection} aria-label="付费专栏">
+          <div className={styles.sectionRule} aria-hidden="true" />
           <div className={styles.sectionHeader}>
-            <span className={styles.sectionEyebrow}>{`0${paidOrder} · PREMIUM COLUMNS`}</span>
             <h2 className={styles.sectionHeading}>付费专栏</h2>
           </div>
           <div className={styles.paidGrid}>
@@ -525,7 +501,6 @@ const PostsSectionedFeed = ({ items, estimateHeight, renderCard, onPurchased }: 
         <section className={styles.moreSection} aria-label="更多知文">
           <div className={styles.sectionRule} aria-hidden="true" />
           <div className={styles.sectionHeader}>
-            <span className={styles.sectionEyebrow}>{`0${moreOrder} · EXPLORE MORE`}</span>
             <h2 className={styles.sectionHeading}>更多知文</h2>
           </div>
           <WaterfallLayout
