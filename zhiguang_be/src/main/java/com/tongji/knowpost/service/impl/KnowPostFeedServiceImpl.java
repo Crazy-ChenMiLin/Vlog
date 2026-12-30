@@ -1,5 +1,6 @@
 package com.tongji.knowpost.service.impl;
 
+import com.tongji.knowpost.config.KnowPostSchemaConfig;
 import com.tongji.knowpost.service.KnowPostFeedService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tongji.knowpost.pojo.response.FeedItemResponse;
@@ -12,7 +13,8 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.tongji.cache.hotkey.HotKeyDetector;
 import com.tongji.market.MarketRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -35,7 +37,6 @@ import java.util.stream.Collectors;
 import static com.tongji.knowpost.constant.KnowPostFeedConstant.PUBLIC_FRAGMENT_SUFFIX;
 
 @Service
-@RequiredArgsConstructor
 public class KnowPostFeedServiceImpl implements KnowPostFeedService {
 
     private final KnowPostMapper mapper;
@@ -43,16 +44,68 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
     private final ObjectMapper objectMapper;
     private final CounterReadService counterReadService;
     private final MarketRepository marketRepository;
-    @Qualifier("feedPublicCache")
     private final Cache<String, FeedPageResponse> feedPublicCache;
-    @Qualifier("feedMineCache")
     private final Cache<String, FeedPageResponse> feedMineCache;
     private final HotKeyDetector hotKey;
+    private final KnowPostSchemaConfig schemaConfig;
     private static final Logger log = LoggerFactory.getLogger(KnowPostFeedServiceImpl.class);
     private static final int LAYOUT_VER = 2;
     private static final int PUBLIC_LAYOUT_VER = 3;
     private static final List<String> FEED_METRICS = List.of("like", "fav");
     private final ConcurrentHashMap<String, Object> singleFlight = new ConcurrentHashMap<>();
+
+    public KnowPostFeedServiceImpl(
+            KnowPostMapper mapper,
+            StringRedisTemplate redis,
+            ObjectMapper objectMapper,
+            CounterReadService counterReadService,
+            MarketRepository marketRepository,
+            @Qualifier("feedPublicCache") Cache<String, FeedPageResponse> feedPublicCache,
+            @Qualifier("feedMineCache") Cache<String, FeedPageResponse> feedMineCache,
+            HotKeyDetector hotKey
+    ) {
+        this(mapper, redis, objectMapper, counterReadService, marketRepository,
+                feedPublicCache, feedMineCache, hotKey, (KnowPostSchemaConfig) null);
+    }
+
+    @Autowired
+    public KnowPostFeedServiceImpl(
+            KnowPostMapper mapper,
+            StringRedisTemplate redis,
+            ObjectMapper objectMapper,
+            CounterReadService counterReadService,
+            MarketRepository marketRepository,
+            @Qualifier("feedPublicCache") Cache<String, FeedPageResponse> feedPublicCache,
+            @Qualifier("feedMineCache") Cache<String, FeedPageResponse> feedMineCache,
+            HotKeyDetector hotKey,
+            ObjectProvider<KnowPostSchemaConfig> schemaConfigProvider
+    ) {
+        this(mapper, redis, objectMapper, counterReadService, marketRepository,
+                feedPublicCache, feedMineCache, hotKey,
+                schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null);
+    }
+
+    KnowPostFeedServiceImpl(
+            KnowPostMapper mapper,
+            StringRedisTemplate redis,
+            ObjectMapper objectMapper,
+            CounterReadService counterReadService,
+            MarketRepository marketRepository,
+            Cache<String, FeedPageResponse> feedPublicCache,
+            Cache<String, FeedPageResponse> feedMineCache,
+            HotKeyDetector hotKey,
+            KnowPostSchemaConfig schemaConfig
+    ) {
+        this.mapper = mapper;
+        this.redis = redis;
+        this.objectMapper = objectMapper;
+        this.counterReadService = counterReadService;
+        this.marketRepository = marketRepository;
+        this.feedPublicCache = feedPublicCache;
+        this.feedMineCache = feedMineCache;
+        this.hotKey = hotKey;
+        this.schemaConfig = schemaConfig;
+    }
 
     private record PublicFeedFragmentDTO(List<String> ids, boolean hasMore) {}
 
@@ -173,7 +226,9 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
 
             // 数据库回源：读取 size+1 以判断是否有下一页，后裁剪为当前页
             int offset = (safePage - 1) * safeSize;
-            List<KnowPostFeedRow> rows = mapper.listFeedPublic(safeSize + 1, offset, normalizedPriceType);
+            List<KnowPostFeedRow> rows = KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)
+                    ? mapper.listFeedPublic(safeSize + 1, offset, normalizedPriceType)
+                    : mapper.listFeedPublicWithoutCover(safeSize + 1, offset, normalizedPriceType);
 
 
 
@@ -225,7 +280,10 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
     @Override
     public List<FeedItemResponse> listPublicFeedItemsByIds(List<Long> ids, String priceType, long userId) {
         if (ids.isEmpty()) return List.of();
-        Map<Long, KnowPostFeedRow> rowsById = mapper.listPublicFeedByIds(ids, normalizePriceType(priceType)).stream()
+        List<KnowPostFeedRow> fetched = KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)
+                ? mapper.listPublicFeedByIds(ids, normalizePriceType(priceType))
+                : mapper.listPublicFeedByIdsWithoutCover(ids, normalizePriceType(priceType));
+        Map<Long, KnowPostFeedRow> rowsById = fetched.stream()
                 .collect(Collectors.toMap(KnowPostFeedRow::getId, row -> row));
         List<KnowPostFeedRow> rows = ids.stream().map(rowsById::get).filter(Objects::nonNull).toList();
         if (rows.isEmpty()) return List.of();
@@ -519,7 +577,9 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
         }
 
         int offset = (safePage - 1) * safeSize;
-        List<KnowPostFeedRow> rows = mapper.listMyPublished(userId, safeSize + 1, offset);
+        List<KnowPostFeedRow> rows = KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)
+                ? mapper.listMyPublished(userId, safeSize + 1, offset)
+                : mapper.listMyPublishedWithoutCover(userId, safeSize + 1, offset);
         boolean hasMore = rows.size() > safeSize;
         if (hasMore) rows = rows.subList(0, safeSize);
 

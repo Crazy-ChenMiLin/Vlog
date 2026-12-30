@@ -67,7 +67,7 @@
             <if test="tagId != null">tag_id = #{tagId},</if>
             <if test="tags != null">tags = #{tags},</if>
             <if test="imgUrls != null">img_urls = #{imgUrls},</if>
-            <if test="coverUrl != null and @com.tongji.knowpost.config.KnowPostSchemaConfig@isCoverUrlAvailable()">
+            <if test="coverUrl != null">
                 <choose>
                     <when test="coverUrl == ''">cover_url = NULL,</when>
                     <otherwise>cover_url = #{coverUrl},</otherwise>
@@ -116,10 +116,7 @@
             p.description,
             p.tags,
             p.img_urls AS imgUrls,
-            <choose>
-                <when test="@com.tongji.knowpost.config.KnowPostSchemaConfig@isCoverUrlAvailable()">p.cover_url AS coverUrl,</when>
-                <otherwise>NULL AS coverUrl,</otherwise>
-            </choose>
+            ${coverColumn} AS coverUrl,
             u.avatar AS authorAvatar,
             u.nickname AS authorNickname,
             u.tags_json AS authorTagJson,
@@ -147,7 +144,14 @@
     </sql>
 
     <select id="listFeedPublic" resultType="com.tongji.knowpost.pojo.dto.KnowPostFeedRow">
-        SELECT <include refid="publicFeedColumns"/>
+        SELECT <include refid="publicFeedColumns"><property name="coverColumn" value="p.cover_url"/></include>
+        <include refid="publicFeedFrom"/>
+        ORDER BY p.publish_time DESC, p.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="listFeedPublicWithoutCover" resultType="com.tongji.knowpost.pojo.dto.KnowPostFeedRow">
+        SELECT <include refid="publicFeedColumns"><property name="coverColumn" value="NULL"/></include>
         <include refid="publicFeedFrom"/>
         ORDER BY p.publish_time DESC, p.id DESC
         LIMIT #{limit} OFFSET #{offset}
@@ -173,24 +177,27 @@
     </select>
 
     <select id="listPublicFeedByIds" resultType="com.tongji.knowpost.pojo.dto.KnowPostFeedRow">
-        SELECT <include refid="publicFeedColumns"/>
+        SELECT <include refid="publicFeedColumns"><property name="coverColumn" value="p.cover_url"/></include>
         <include refid="publicFeedFrom"/>
         AND p.id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </select>
 
-    <!-- 我的知文列表查询（当前用户的已发布内容），置顶优先，其次按发布时间倒序 -->
-    <select id="listMyPublished" resultType="com.tongji.knowpost.pojo.dto.KnowPostFeedRow">
+    <select id="listPublicFeedByIdsWithoutCover" resultType="com.tongji.knowpost.pojo.dto.KnowPostFeedRow">
+        SELECT <include refid="publicFeedColumns"><property name="coverColumn" value="NULL"/></include>
+        <include refid="publicFeedFrom"/>
+        AND p.id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <sql id="myPublishedSelect">
         SELECT
             p.id,
             p.title,
             p.description,
             p.tags,
             p.img_urls AS imgUrls,
-            <choose>
-                <when test="@com.tongji.knowpost.config.KnowPostSchemaConfig@isCoverUrlAvailable()">p.cover_url AS coverUrl,</when>
-                <otherwise>NULL AS coverUrl,</otherwise>
-            </choose>
+            ${coverColumn} AS coverUrl,
             u.avatar AS authorAvatar,
             u.nickname AS authorNickname,
             u.tags_json AS authorTagJson,
@@ -204,10 +211,18 @@
         WHERE p.creator_id = #{creatorId} AND p.status = 'published'
         ORDER BY p.is_top DESC, p.publish_time DESC
         LIMIT #{limit} OFFSET #{offset}
+    </sql>
+
+    <!-- 我的知文列表查询（当前用户的已发布内容），置顶优先，其次按发布时间倒序 -->
+    <select id="listMyPublished" resultType="com.tongji.knowpost.pojo.dto.KnowPostFeedRow">
+        <include refid="myPublishedSelect"><property name="coverColumn" value="p.cover_url"/></include>
     </select>
 
-    <!-- 详情查询（含作者信息） -->
-    <select id="findDetailById" parameterType="long" resultType="com.tongji.knowpost.pojo.dto.KnowPostDetailRow">
+    <select id="listMyPublishedWithoutCover" resultType="com.tongji.knowpost.pojo.dto.KnowPostFeedRow">
+        <include refid="myPublishedSelect"><property name="coverColumn" value="NULL"/></include>
+    </select>
+
+    <sql id="detailByIdSelect">
         SELECT
             p.id,
             p.creator_id AS creatorId,
@@ -215,10 +230,7 @@
             p.description,
             p.tags,
             p.img_urls AS imgUrls,
-            <choose>
-                <when test="@com.tongji.knowpost.config.KnowPostSchemaConfig@isCoverUrlAvailable()">p.cover_url AS coverUrl,</when>
-                <otherwise>NULL AS coverUrl,</otherwise>
-            </choose>
+            ${coverColumn} AS coverUrl,
             p.video_url AS videoUrl,
             p.content_object_key AS contentObjectKey,
             p.content_url AS contentUrl,
@@ -235,6 +247,15 @@
         FROM know_posts p
         JOIN users u ON p.creator_id = u.id
         WHERE p.id = #{id}
+    </sql>
+
+    <!-- 详情查询（含作者信息） -->
+    <select id="findDetailById" parameterType="long" resultType="com.tongji.knowpost.pojo.dto.KnowPostDetailRow">
+        <include refid="detailByIdSelect"><property name="coverColumn" value="p.cover_url"/></include>
+    </select>
+
+    <select id="findDetailByIdWithoutCover" parameterType="long" resultType="com.tongji.knowpost.pojo.dto.KnowPostDetailRow">
+        <include refid="detailByIdSelect"><property name="coverColumn" value="NULL"/></include>
     </select>
 
     <select id="countMyPublished" parameterType="long" resultType="long">

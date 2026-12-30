@@ -33,6 +33,10 @@ public interface KnowPostMapper {
                                          @Param("offset") int offset,
                                          @Param("priceType") String priceType);
 
+    List<KnowPostFeedRow> listFeedPublicWithoutCover(@Param("limit") int limit,
+                                                     @Param("offset") int offset,
+                                                     @Param("priceType") String priceType);
+
     List<KnowPostFeedRow> listPublicFeedCandidates(@Param("limit") int limit,
                                                     @Param("priceType") String priceType,
                                                     @Param("creatorIds") List<Long> creatorIds);
@@ -42,10 +46,17 @@ public interface KnowPostMapper {
     List<KnowPostFeedRow> listPublicFeedByIds(@Param("ids") List<Long> ids,
                                             @Param("priceType") String priceType);
 
+    List<KnowPostFeedRow> listPublicFeedByIdsWithoutCover(@Param("ids") List<Long> ids,
+                                                        @Param("priceType") String priceType);
+
     // 我的知文列表（当前用户已发布内容），置顶优先，其次按发布时间倒序。
     List<KnowPostFeedRow> listMyPublished(@Param("creatorId") long creatorId,
-                                                                              @Param("limit") int limit,
-                                                                              @Param("offset") int offset);
+                                        @Param("limit") int limit,
+                                        @Param("offset") int offset);
+
+    List<KnowPostFeedRow> listMyPublishedWithoutCover(@Param("creatorId") long creatorId,
+                                                    @Param("limit") int limit,
+                                                    @Param("offset") int offset);
 
     // 设置置顶
     int updateTop(@Param("id") Long id, @Param("creatorId") Long creatorId, @Param("isTop") Boolean isTop);
@@ -58,6 +69,8 @@ public interface KnowPostMapper {
 
     // 详情查询（含作者信息）
     KnowPostDetailRow findDetailById(@Param("id") Long id);
+
+    KnowPostDetailRow findDetailByIdWithoutCover(@Param("id") Long id);
 
     // 统计我的已发布知文数量
     long countMyPublished(@Param("creatorId") long creatorId);

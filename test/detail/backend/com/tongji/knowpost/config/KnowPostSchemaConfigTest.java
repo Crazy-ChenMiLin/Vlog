@@ -1,6 +1,5 @@
 package com.tongji.knowpost.config;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,57 +27,54 @@ class KnowPostSchemaConfigTest {
     @Mock
     private JdbcTemplate jdbcTemplate;
 
-    @AfterEach
-    void resetFlag() {
-        KnowPostSchemaConfig.setCoverUrlAvailableForTest(false);
-    }
-
     @Test
     void enablesCoverUrlWhenColumnExists() {
         when(provider.getIfAvailable()).thenReturn(jdbcTemplate);
         when(jdbcTemplate.queryForObject(contains("information_schema.TABLES"), eq(Integer.class))).thenReturn(1);
         when(jdbcTemplate.queryForObject(contains("information_schema.COLUMNS"), eq(Integer.class))).thenReturn(1);
 
-        new KnowPostSchemaConfig(provider).detectCoverUrlColumn();
+        KnowPostSchemaConfig config = new KnowPostSchemaConfig(provider);
+        config.detectCoverUrlColumn();
 
-        assertThat(KnowPostSchemaConfig.isCoverUrlAvailable()).isTrue();
+        assertThat(config.isCoverUrlAvailable()).isTrue();
         verify(jdbcTemplate, never()).execute(anyString());
         verify(jdbcTemplate, never()).update(anyString());
     }
 
     @Test
-    void degradesToFallbackWhenColumnMissingWithoutRunningDdl() {
-        KnowPostSchemaConfig.setCoverUrlAvailableForTest(true);
+    void marksCoverUrlUnavailableWhenColumnMissingWithoutRunningDdl() {
         when(provider.getIfAvailable()).thenReturn(jdbcTemplate);
         when(jdbcTemplate.queryForObject(contains("information_schema.TABLES"), eq(Integer.class))).thenReturn(1);
         when(jdbcTemplate.queryForObject(contains("information_schema.COLUMNS"), eq(Integer.class))).thenReturn(0);
 
-        new KnowPostSchemaConfig(provider).detectCoverUrlColumn();
+        KnowPostSchemaConfig config = new KnowPostSchemaConfig(provider);
+        config.detectCoverUrlColumn();
 
-        assertThat(KnowPostSchemaConfig.isCoverUrlAvailable()).isFalse();
+        assertThat(config.isCoverUrlAvailable()).isFalse();
         verify(jdbcTemplate, never()).execute(anyString());
         verify(jdbcTemplate, never()).update(anyString());
     }
 
     @Test
-    void degradesWhenSchemaQueryThrows() {
-        KnowPostSchemaConfig.setCoverUrlAvailableForTest(true);
+    void marksCoverUrlUnavailableWhenSchemaQueryThrows() {
         when(provider.getIfAvailable()).thenReturn(jdbcTemplate);
         when(jdbcTemplate.queryForObject(contains("information_schema.TABLES"), eq(Integer.class)))
                 .thenThrow(new PermissionDeniedDataAccessException("denied", null));
 
-        new KnowPostSchemaConfig(provider).detectCoverUrlColumn();
+        KnowPostSchemaConfig config = new KnowPostSchemaConfig(provider);
+        config.detectCoverUrlColumn();
 
-        assertThat(KnowPostSchemaConfig.isCoverUrlAvailable()).isFalse();
+        assertThat(config.isCoverUrlAvailable()).isFalse();
     }
 
     @Test
-    void disablesCoverUrlWhenJdbcTemplateMissing() {
-        KnowPostSchemaConfig.setCoverUrlAvailableForTest(true);
+    void disablesCoverUrlWhenJdbcTemplateMissingAndDefaultsTrueWhenConfigNull() {
         when(provider.getIfAvailable()).thenReturn(null);
 
-        new KnowPostSchemaConfig(provider).detectCoverUrlColumn();
+        KnowPostSchemaConfig config = new KnowPostSchemaConfig(provider);
+        config.detectCoverUrlColumn();
 
-        assertThat(KnowPostSchemaConfig.isCoverUrlAvailable()).isFalse();
+        assertThat(config.isCoverUrlAvailable()).isFalse();
+        assertThat(KnowPostSchemaConfig.isCoverUrlAvailable(null)).isTrue();
     }
 }
