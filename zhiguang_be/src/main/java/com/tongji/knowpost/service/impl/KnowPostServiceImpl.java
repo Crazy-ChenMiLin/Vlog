@@ -69,28 +69,6 @@ public class KnowPostServiceImpl implements KnowPostService {
     private final OssStorageService storage;
     private final KnowPostSchemaConfig schemaConfig;
 
-    public KnowPostServiceImpl(
-            KnowPostMapper mapper,
-            SnowflakeIdGenerator idGen,
-            ObjectMapper objectMapper,
-            OssProperties ossProperties,
-            CounterReadService counterReadService,
-            CounterWriteService counterWriteService,
-            UserCounterService userCounterService,
-            StringRedisTemplate redis,
-            @Qualifier("feedPublicCache") Cache<String, FeedPageResponse> feedPublicCache,
-            @Qualifier("knowPostDetailCache") Cache<String, KnowPostDetailResponse> knowPostDetailCache,
-            HotKeyDetector hotKey,
-            RagIndexService ragIndexService,
-            OutboxMapper outboxMapper,
-            MarketReadPolicy marketReadPolicy,
-            OssStorageService storage
-    ) {
-        this(mapper, idGen, objectMapper, ossProperties, counterReadService, counterWriteService,
-                userCounterService, redis, feedPublicCache, knowPostDetailCache, hotKey,
-                ragIndexService, outboxMapper, marketReadPolicy, storage, (KnowPostSchemaConfig) null);
-    }
-
     @Autowired
     public KnowPostServiceImpl(
             KnowPostMapper mapper,
@@ -110,30 +88,6 @@ public class KnowPostServiceImpl implements KnowPostService {
             OssStorageService storage,
             ObjectProvider<KnowPostSchemaConfig> schemaConfigProvider
     ) {
-        this(mapper, idGen, objectMapper, ossProperties, counterReadService, counterWriteService,
-                userCounterService, redis, feedPublicCache, knowPostDetailCache, hotKey,
-                ragIndexService, outboxMapper, marketReadPolicy, storage,
-                schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null);
-    }
-
-    KnowPostServiceImpl(
-            KnowPostMapper mapper,
-            SnowflakeIdGenerator idGen,
-            ObjectMapper objectMapper,
-            OssProperties ossProperties,
-            CounterReadService counterReadService,
-            CounterWriteService counterWriteService,
-            UserCounterService userCounterService,
-            StringRedisTemplate redis,
-            Cache<String, FeedPageResponse> feedPublicCache,
-            Cache<String, KnowPostDetailResponse> knowPostDetailCache,
-            HotKeyDetector hotKey,
-            RagIndexService ragIndexService,
-            OutboxMapper outboxMapper,
-            MarketReadPolicy marketReadPolicy,
-            OssStorageService storage,
-            KnowPostSchemaConfig schemaConfig
-    ) {
         this.mapper = mapper;
         this.idGen = idGen;
         this.objectMapper = objectMapper;
@@ -149,7 +103,7 @@ public class KnowPostServiceImpl implements KnowPostService {
         this.outboxMapper = outboxMapper;
         this.marketReadPolicy = marketReadPolicy;
         this.storage = storage;
-        this.schemaConfig = schemaConfig;
+        this.schemaConfig = schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null;
     }
 
     /**
@@ -232,10 +186,13 @@ public class KnowPostServiceImpl implements KnowPostService {
             if (!coverUrl.isEmpty() && trimmed.isEmpty()) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "封面地址不能为空白");
             }
-            if (!KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "独立封面功能尚未完成数据库迁移，请先执行 add_know_posts_cover_url.sql");
+            if (!trimmed.isEmpty() && !KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)) {
+                log.warn("know_posts.cover_url 字段尚未迁移就绪，拒绝更新独立封面: postId={}", id);
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "当前暂不支持单独设置封面");
             }
-            resolvedCoverUrl = trimmed;
+            if (KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)) {
+                resolvedCoverUrl = trimmed;
+            }
         }
         if (visible != null && !"public".equals(visible)) requireUnpaidPost(id);
         invalidateCache(id);

@@ -6,6 +6,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.tongji.cache.config.CacheProperties;
 import com.tongji.cache.hotkey.HotKeyDetector;
 import com.tongji.counter.service.CounterReadService;
+import com.tongji.knowpost.config.KnowPostSchemaConfig;
 import com.tongji.knowpost.mapper.KnowPostMapper;
 import com.tongji.knowpost.pojo.dto.KnowPostFeedRow;
 import com.tongji.knowpost.pojo.response.FeedItemResponse;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
@@ -59,6 +61,10 @@ class KnowPostFeedServiceImplTest {
     private CounterReadService counterReadService;
     @Mock
     private MarketRepository marketRepository;
+    @Mock
+    private KnowPostSchemaConfig schemaConfig;
+    @Mock
+    private ObjectProvider<KnowPostSchemaConfig> schemaConfigProvider;
 
     private Cache<String, FeedPageResponse> feedPublicCache;
     private Cache<String, FeedPageResponse> feedMineCache;
@@ -74,6 +80,8 @@ class KnowPostFeedServiceImplTest {
         lenient().when(redis.getExpire(anyString())).thenReturn(60L);
         lenient().when(counterReadService.getCounts(anyString(), anyString(), any()))
                 .thenReturn(Map.of("like", 3L, "fav", 1L));
+        lenient().when(schemaConfigProvider.getIfAvailable()).thenReturn(schemaConfig);
+        lenient().when(schemaConfig.isCoverUrlAvailable()).thenReturn(true);
 
         HotKeyDetector hotKeyDetector = new HotKeyDetector(new CacheProperties());
         service = new KnowPostFeedServiceImpl(
@@ -84,7 +92,8 @@ class KnowPostFeedServiceImplTest {
                 marketRepository,
                 feedPublicCache,
                 feedMineCache,
-                hotKeyDetector
+                hotKeyDetector,
+                schemaConfigProvider
         );
     }
 

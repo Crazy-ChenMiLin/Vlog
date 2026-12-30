@@ -68,16 +68,6 @@ public class GeoService {
     private final String siteUrl;
     private final KnowPostSchemaConfig schemaConfig;
 
-    public GeoService(
-            KnowPostMapper knowPostMapper,
-            KnowPostService knowPostService,
-            OssStorageService ossStorageService,
-            ObjectMapper objectMapper,
-            String siteUrl
-    ) {
-        this(knowPostMapper, knowPostService, ossStorageService, objectMapper, siteUrl, (KnowPostSchemaConfig) null);
-    }
-
     @Autowired
     public GeoService(
             KnowPostMapper knowPostMapper,
@@ -87,24 +77,12 @@ public class GeoService {
             @Value("${zhiguang.geo.site-url:https://web.chenmilin.xyz}") String siteUrl,
             ObjectProvider<KnowPostSchemaConfig> schemaConfigProvider
     ) {
-        this(knowPostMapper, knowPostService, ossStorageService, objectMapper, siteUrl,
-                schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null);
-    }
-
-    GeoService(
-            KnowPostMapper knowPostMapper,
-            KnowPostService knowPostService,
-            OssStorageService ossStorageService,
-            ObjectMapper objectMapper,
-            String siteUrl,
-            KnowPostSchemaConfig schemaConfig
-    ) {
         this.knowPostMapper = knowPostMapper;
         this.knowPostService = knowPostService;
         this.ossStorageService = ossStorageService;
         this.objectMapper = objectMapper;
         this.siteUrl = trimTrailingSlash(StringUtils.hasText(siteUrl) ? siteUrl : "https://web.chenmilin.xyz");
-        this.schemaConfig = schemaConfig;
+        this.schemaConfig = schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null;
     }
 
     /**

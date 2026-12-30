@@ -3,6 +3,7 @@ package com.tongji.llm.searchService;
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import com.tongji.common.exception.BusinessException;
 import com.tongji.config.EsProperties;
+import com.tongji.knowpost.config.KnowPostSchemaConfig;
 import com.tongji.knowpost.mapper.KnowPostMapper;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -10,8 +11,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.ObjectProvider;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
@@ -24,13 +27,20 @@ class RagIndexServiceTest {
     private KnowPostMapper knowPostMapper;
     @Mock
     private ElasticsearchClient elasticsearchClient;
+    @Mock
+    private KnowPostSchemaConfig schemaConfig;
+    @Mock
+    private ObjectProvider<KnowPostSchemaConfig> schemaConfigProvider;
 
     @Test
     void deletePostFailsFastWhenIndexNameIsMissing() {
+        lenient().when(schemaConfigProvider.getIfAvailable()).thenReturn(schemaConfig);
+        lenient().when(schemaConfig.isCoverUrlAvailable()).thenReturn(true);
         EsProperties properties = new EsProperties();
         RagIndexService service = new RagIndexService(
                 vectorStore, knowPostMapper, elasticsearchClient, properties,
-                org.mockito.Mockito.mock(com.tongji.storage.OssStorageService.class));
+                org.mockito.Mockito.mock(com.tongji.storage.OssStorageService.class),
+                schemaConfigProvider);
 
         assertThatThrownBy(() -> service.deletePost(123L))
                 .isInstanceOf(BusinessException.class)
