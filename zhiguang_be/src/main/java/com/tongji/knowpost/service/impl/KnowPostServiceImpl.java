@@ -186,11 +186,13 @@ public class KnowPostServiceImpl implements KnowPostService {
             if (!coverUrl.isEmpty() && trimmed.isEmpty()) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "封面地址不能为空白");
             }
-            if (!trimmed.isEmpty() && !KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)) {
-                log.warn("know_posts.cover_url 字段尚未迁移就绪，拒绝更新独立封面: postId={}", id);
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "当前暂不支持单独设置封面");
-            }
-            if (KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)) {
+            if (!KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)) {
+                if (!trimmed.isEmpty()) {
+                    log.warn("know_posts.cover_url 字段尚未迁移就绪，拒绝更新独立封面: postId={}", id);
+                    throw new BusinessException(ErrorCode.BAD_REQUEST, "当前暂不支持单独设置封面");
+                }
+                // 未迁移 cover_url 时不存在独立封面可清空，保持 resolvedCoverUrl=null 以跳过该列更新
+            } else {
                 resolvedCoverUrl = trimmed;
             }
         }

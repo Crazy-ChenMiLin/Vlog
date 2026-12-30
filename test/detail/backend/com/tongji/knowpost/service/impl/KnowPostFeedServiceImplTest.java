@@ -174,6 +174,31 @@ class KnowPostFeedServiceImplTest {
     }
 
     @Test
+    void fallsBackToWithoutCoverQueriesWhenSchemaConfigMissing() {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<KnowPostSchemaConfig> emptyProvider = org.mockito.Mockito.mock(ObjectProvider.class);
+        when(emptyProvider.getIfAvailable()).thenReturn(null);
+        KnowPostFeedServiceImpl fallbackService = new KnowPostFeedServiceImpl(
+                mapper, redis, new ObjectMapper(), counterReadService, marketRepository,
+                feedPublicCache, feedMineCache, new HotKeyDetector(new CacheProperties()), emptyProvider);
+
+        useRedisValues();
+        KnowPostFeedRow feedRow = row(301L);
+        feedRow.setImgUrls("[\"https://cdn.example.com/first.png\"]");
+        when(mapper.listFeedPublicWithoutCover(21, 0, "all")).thenReturn(List.of(feedRow));
+        FeedPageResponse feedResp = fallbackService.getPublicFeed(1, 20, "all", null);
+        assertThat(feedResp.items()).hasSize(1);
+        assertThat(feedResp.items().getFirst().coverImage()).isEqualTo("https://cdn.example.com/first.png");
+        verify(mapper).listFeedPublicWithoutCover(21, 0, "all");
+
+        KnowPostFeedRow byIdRow = row(302L);
+        when(mapper.listPublicFeedByIdsWithoutCover(List.of(302L), "all")).thenReturn(List.of(byIdRow));
+        List<FeedItemResponse> byIdItems = fallbackService.listPublicFeedItemsByIds(List.of(302L), "all", 88L);
+        assertThat(byIdItems).extracting(FeedItemResponse::id).containsExactly("302");
+        verify(mapper).listPublicFeedByIdsWithoutCover(List.of(302L), "all");
+    }
+
+    @Test
     void mapperUsesDeterministicLatestOrderAndAppliesFiltersWhenReadingPublicIds() throws Exception {
         Configuration configuration = new Configuration();
         String resource = "mapper/KnowPostMapper.xml";

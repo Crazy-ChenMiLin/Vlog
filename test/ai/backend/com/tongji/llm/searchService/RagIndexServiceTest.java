@@ -15,7 +15,10 @@ import org.springframework.beans.factory.ObjectProvider;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 @Tag("unit")
@@ -47,5 +50,23 @@ class RagIndexServiceTest {
                 .hasMessage("未配置向量索引名称");
 
         verifyNoInteractions(elasticsearchClient);
+    }
+
+    @Test
+    void reindexFallsBackToWithoutCoverQueryWhenSchemaConfigMissing() {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<KnowPostSchemaConfig> emptyProvider = org.mockito.Mockito.mock(ObjectProvider.class);
+        when(emptyProvider.getIfAvailable()).thenReturn(null);
+        RagIndexService fallbackService = new RagIndexService(
+                vectorStore, knowPostMapper, elasticsearchClient, new EsProperties(),
+                org.mockito.Mockito.mock(com.tongji.storage.OssStorageService.class),
+                emptyProvider);
+
+        when(knowPostMapper.findDetailByIdWithoutCover(401L)).thenReturn(null);
+        assertThatThrownBy(() -> fallbackService.reindexSinglePost(401L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("未配置向量索引名称");
+        verify(knowPostMapper).findDetailByIdWithoutCover(401L);
+        verify(knowPostMapper, never()).findDetailById(401L);
     }
 }

@@ -165,6 +165,35 @@ class GeoServiceTest {
                         .isEqualTo(HttpStatus.NOT_FOUND));
     }
 
+    @Test
+    void fallsBackToWithoutCoverQueriesWhenSchemaConfigUnavailable() {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<KnowPostSchemaConfig> emptyProvider = org.mockito.Mockito.mock(ObjectProvider.class);
+        when(emptyProvider.getIfAvailable()).thenReturn(null);
+        GeoService fallbackGeo = new GeoService(
+                knowPostMapper, knowPostService, ossStorageService,
+                new ObjectMapper(), "https://web.chenmilin.xyz/", emptyProvider);
+
+        KnowPostFeedRow feedRow = new KnowPostFeedRow();
+        feedRow.setId(701L);
+        feedRow.setTitle("无封面回退测试");
+        when(knowPostMapper.listFeedPublicWithoutCover(500, 0, "all")).thenReturn(List.of(feedRow));
+        String xml = fallbackGeo.buildSitemapXml();
+        assertThat(xml).contains("https://web.chenmilin.xyz/post/701");
+        verify(knowPostMapper).listFeedPublicWithoutCover(500, 0, "all");
+
+        KnowPostDetailRow detailRow = new KnowPostDetailRow();
+        detailRow.setId(702L);
+        detailRow.setContentObjectKey("posts/702/content.md");
+        when(knowPostService.getDetail(702L, null)).thenReturn(publicDetail("702", "测试标题", true, null));
+        when(knowPostMapper.findDetailByIdWithoutCover(702L)).thenReturn(detailRow);
+        when(ossStorageService.readObject("posts/702/content.md")).thenReturn("正文内容");
+
+        String html = fallbackGeo.renderPostHtml(702L);
+        assertThat(html).contains("正文内容");
+        verify(knowPostMapper).findDetailByIdWithoutCover(702L);
+    }
+
     private KnowPostDetailResponse publicDetail(
             String id,
             String title,
