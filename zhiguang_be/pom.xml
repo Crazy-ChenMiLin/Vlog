@@ -105,7 +105,7 @@
         <dependency>
             <groupId>org.elasticsearch.client</groupId>
             <artifactId>elasticsearch-rest-client</artifactId>
-            <version>9.2.1</version>
+            <version>9.6.0</version>
         </dependency>
 
         <!-- Spring Web：提供 MVC、REST Controller、RestTemplate 等 Web 能力 -->
