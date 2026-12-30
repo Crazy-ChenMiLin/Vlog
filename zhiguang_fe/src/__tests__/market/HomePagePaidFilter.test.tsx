@@ -72,7 +72,7 @@ if (!globalThis.IntersectionObserver) {
   globalThis.IntersectionObserver = MockObserver as unknown as typeof IntersectionObserver;
 }
 
-const { default: HomePage } = await import("@/pages/HomePage");
+const { default: HomePage, estimateFeedItemHeight } = await import("@/pages/HomePage");
 
 describe("HomePage 原创文章筛选与付费标价", () => {
   beforeEach(() => {
@@ -115,6 +115,25 @@ describe("HomePage 原创文章筛选与付费标价", () => {
       nextAfter: null,
       hasMore: false
     });
+  });
+
+  it("estimateFeedItemHeight 根据摘要与标签开关区分搜索完整卡与首页媒体卡高度", () => {
+    const item = {
+      id: "h-1",
+      title: "长标题用于验证多行卡片高度估算表现",
+      description: "这是一段较长的搜索命中摘要，用来检验摘要行高是否被正确计入估算。",
+      tags: ["架构", "前端", "性能", "缓存"],
+      authorNickname: "作者",
+      coverImage: "https://cdn.example.com/c.png"
+    };
+
+    const fullHeight = estimateFeedItemHeight(item, { showSummary: true, showTags: true });
+    const mediaHeight = estimateFeedItemHeight(item, { showSummary: false, showTags: false });
+    const summaryOnlyHeight = estimateFeedItemHeight(item, { showSummary: true, showTags: false });
+
+    expect(estimateFeedItemHeight(item)).toBe(fullHeight);
+    expect(fullHeight).toBeGreaterThan(summaryOnlyHeight);
+    expect(summaryOnlyHeight).toBeGreaterThan(mediaHeight);
   });
 
   it("仅展示公开/付费筛选项与卡片价格标牌，且再次点击已选项可取消筛选", async () => {
