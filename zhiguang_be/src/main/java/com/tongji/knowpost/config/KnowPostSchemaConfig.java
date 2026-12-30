@@ -9,7 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 启动时只读探测 know_posts.cover_url 字段是否已迁移；
- * 未迁移时降级兼容旧表结构（查询回退首图、跳过写 cover_url），避免未执行 DDL 时线上接口报错。
+ * 未迁移时供查询路径降级兼容旧表结构，写入独立封面时明确拒绝而非静默丢弃。
  */
 @Slf4j
 @Configuration
@@ -29,7 +29,7 @@ public class KnowPostSchemaConfig {
               AND COLUMN_NAME = 'cover_url'
             """;
 
-    private static volatile boolean coverUrlAvailable;
+    private volatile boolean coverUrlAvailable;
     private final JdbcTemplate jdbcTemplate;
 
     public KnowPostSchemaConfig(ObjectProvider<JdbcTemplate> jdbcTemplateProvider) {
@@ -51,7 +51,7 @@ public class KnowPostSchemaConfig {
             Integer colExists = jdbcTemplate.queryForObject(COLUMN_CHECK_SQL, Integer.class);
             coverUrlAvailable = colExists != null && colExists > 0;
             if (!coverUrlAvailable) {
-                log.warn("未检测到 know_posts.cover_url 列，将降级兼容旧表结构；请执行 zhiguang_be/docs/sql/add_know_posts_cover_url.sql 完成正式迁移");
+                log.warn("未检测到 know_posts.cover_url 列，读请求将回退首图，设置独立封面将提示先执行 docs/sql/add_know_posts_cover_url.sql");
             }
         } catch (DataAccessException e) {
             coverUrlAvailable = false;
@@ -59,11 +59,11 @@ public class KnowPostSchemaConfig {
         }
     }
 
-    public static boolean isCoverUrlAvailable() {
+    public boolean isCoverUrlAvailable() {
         return coverUrlAvailable;
     }
 
-    public static void setCoverUrlAvailableForTest(boolean available) {
-        coverUrlAvailable = available;
+    public static boolean isCoverUrlAvailable(KnowPostSchemaConfig config) {
+        return config == null || config.isCoverUrlAvailable();
     }
 }

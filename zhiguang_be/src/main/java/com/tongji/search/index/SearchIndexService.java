@@ -8,11 +8,13 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tongji.storage.OssStorageService;
 import com.tongji.counter.service.CounterReadService;
+import com.tongji.knowpost.config.KnowPostSchemaConfig;
 import com.tongji.knowpost.mapper.KnowPostMapper;
 import com.tongji.knowpost.pojo.dto.KnowPostDetailRow;
-import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -37,7 +39,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 搜索索引写入服务：负责 upsert/软删 以及首次启动的索引回灌。
  */
 @Service
-@RequiredArgsConstructor
 public class SearchIndexService {
     private static final Logger log = LoggerFactory.getLogger(SearchIndexService.class);
     private static final String INDEX = "zhiguang_content_index";
@@ -47,8 +48,48 @@ public class SearchIndexService {
     private final CounterReadService counterReadService;
     private final ObjectMapper objectMapper;
     private final OssStorageService storage;
+    private final KnowPostSchemaConfig schemaConfig;
     private final RestTemplate http = new RestTemplate();
     private final AtomicBoolean backfillRunning = new AtomicBoolean(false);
+
+    public SearchIndexService(
+            ElasticsearchClient es,
+            KnowPostMapper knowPostMapper,
+            CounterReadService counterReadService,
+            ObjectMapper objectMapper,
+            OssStorageService storage
+    ) {
+        this(es, knowPostMapper, counterReadService, objectMapper, storage, (KnowPostSchemaConfig) null);
+    }
+
+    @Autowired
+    public SearchIndexService(
+            ElasticsearchClient es,
+            KnowPostMapper knowPostMapper,
+            CounterReadService counterReadService,
+            ObjectMapper objectMapper,
+            OssStorageService storage,
+            ObjectProvider<KnowPostSchemaConfig> schemaConfigProvider
+    ) {
+        this(es, knowPostMapper, counterReadService, objectMapper, storage,
+                schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null);
+    }
+
+    SearchIndexService(
+            ElasticsearchClient es,
+            KnowPostMapper knowPostMapper,
+            CounterReadService counterReadService,
+            ObjectMapper objectMapper,
+            OssStorageService storage,
+            KnowPostSchemaConfig schemaConfig
+    ) {
+        this.es = es;
+        this.knowPostMapper = knowPostMapper;
+        this.counterReadService = counterReadService;
+        this.objectMapper = objectMapper;
+        this.storage = storage;
+        this.schemaConfig = schemaConfig;
+    }
 
     /**
      * 启动时若索引为空，进行历史数据回灌（分页）。
@@ -70,7 +111,9 @@ public class SearchIndexService {
             int limit = 500;
             int offset = 0;
             while (true) {
-                List<KnowPostFeedRow> rows = knowPostMapper.listFeedPublic(limit, offset);
+                List<KnowPostFeedRow> rows = KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)
+                        ? knowPostMapper.listFeedPublic(limit, offset)
+                        : knowPostMapper.listFeedPublicWithoutCover(limit, offset, "all");
                 if (rows == null || rows.isEmpty()) {
                     // 没有更多数据，结束回灌
                     break;
@@ -95,7 +138,9 @@ public class SearchIndexService {
      */
     public void upsertKnowPost(long id) {
         try {
-            KnowPostDetailRow row = knowPostMapper.findDetailById(id);
+            KnowPostDetailRow row = KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)
+                    ? knowPostMapper.findDetailById(id)
+                    : knowPostMapper.findDetailByIdWithoutCover(id);
             if (row == null) {
                 log.warn("Index upsert skipped: post {} not found", id);
                 return;

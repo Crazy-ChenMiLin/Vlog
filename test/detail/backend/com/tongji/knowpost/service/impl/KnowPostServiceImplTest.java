@@ -9,6 +9,8 @@ import com.tongji.counter.service.CounterReadService;
 import com.tongji.counter.service.CounterWriteService;
 import com.tongji.counter.service.UserCounterService;
 import com.tongji.common.exception.BusinessException;
+import com.tongji.knowpost.config.KnowPostSchemaConfig;
+import com.tongji.knowpost.pojo.dto.KnowPostDetailRow;
 import com.tongji.knowpost.pojo.entity.KnowPost;
 import com.tongji.knowpost.pojo.response.FeedPageResponse;
 import com.tongji.knowpost.pojo.response.KnowPostDetailResponse;
@@ -224,6 +226,62 @@ class KnowPostServiceImplTest {
 
         verify(mapper).updateMetadata(captor.capture());
         assertThat(captor.getValue().getCoverUrl()).isNull();
+    }
+
+    @Test
+    void rejectsExplicitCoverUpdateAndFallsBackDetailQueryWhenCoverColumnUnavailable() {
+        KnowPostSchemaConfig unavailableSchema = org.mockito.Mockito.mock(KnowPostSchemaConfig.class);
+        when(unavailableSchema.isCoverUrlAvailable()).thenReturn(false);
+        KnowPostServiceImpl fallbackService = new KnowPostServiceImpl(
+                mapper,
+                new SnowflakeIdGenerator(),
+                new ObjectMapper(),
+                new OssProperties(),
+                counterReadService,
+                counterWriteService,
+                userCounterService,
+                redis,
+                feedPublicCache,
+                knowPostDetailCache,
+                new HotKeyDetector(new CacheProperties()),
+                ragIndexService,
+                outboxMapper,
+                marketReadPolicy,
+                storage,
+                unavailableSchema
+        );
+
+        assertThatThrownBy(() -> fallbackService.updateMetadata(
+                1L, 106L, "title", null, List.of(), List.of(),
+                "https://cdn.example.com/cover.png", null, "public", false, "desc"
+        )).isInstanceOf(BusinessException.class);
+        verify(mapper, never()).updateMetadata(any());
+
+        when(mapper.updateMetadata(any())).thenReturn(1);
+        fallbackService.updateMetadata(
+                1L, 106L, "title", null, List.of(), List.of(),
+                null, null, "public", false, "desc"
+        );
+        verify(mapper).updateMetadata(any());
+
+        long postId = 107L;
+        var post = KnowPost.builder().id(postId).creatorId(1L).status("published").visible("public").build();
+        KnowPostDetailRow row = new KnowPostDetailRow();
+        row.setId(postId);
+        row.setCreatorId(1L);
+        row.setStatus("published");
+        row.setVisible("public");
+        row.setImgUrls("[\"https://cdn.example.com/first.png\"]");
+        when(mapper.findReadState(postId)).thenReturn(post);
+        when(marketReadPolicy.access(postId, 1L, null, true)).thenReturn(
+                new com.tongji.market.MarketReadPolicy.Access(false, true, false, false, null, null));
+        when(redis.opsForValue()).thenReturn(valueOperations);
+        when(mapper.findDetailByIdWithoutCover(postId)).thenReturn(row);
+
+        KnowPostDetailResponse detail = fallbackService.getDetail(postId, null);
+        assertThat(detail.coverUrl()).isEqualTo("https://cdn.example.com/first.png");
+        verify(mapper).findDetailByIdWithoutCover(postId);
+        verify(mapper, never()).findDetailById(postId);
     }
 
     @Test

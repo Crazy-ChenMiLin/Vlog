@@ -7,6 +7,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tongji.common.exception.BusinessException;
 import com.tongji.common.exception.ErrorCode;
+import com.tongji.knowpost.config.KnowPostSchemaConfig;
 import com.tongji.knowpost.id.SnowflakeIdGenerator;
 import com.tongji.knowpost.mapper.KnowPostMapper;
 import com.tongji.knowpost.constant.KnowPostFeedConstant;
@@ -23,9 +24,10 @@ import com.tongji.market.MarketReadPolicy;
 import com.tongji.llm.searchService.RagIndexService;
 import com.tongji.relation.outbox.OutboxMapper;
 import com.tongji.cache.hotkey.HotKeyDetector;
-import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -44,7 +46,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 @Service
-@RequiredArgsConstructor
 public class KnowPostServiceImpl implements KnowPostService {
 
     private final KnowPostMapper mapper;
@@ -56,9 +57,7 @@ public class KnowPostServiceImpl implements KnowPostService {
     //点赞数量+1
     private final UserCounterService userCounterService;
     private final StringRedisTemplate redis;
-    @Qualifier("feedPublicCache")
     private final Cache<String, FeedPageResponse> feedPublicCache;
-    @Qualifier("knowPostDetailCache")
     private final Cache<String, KnowPostDetailResponse> knowPostDetailCache;
     private final HotKeyDetector hotKey;
     private static final Logger log = LoggerFactory.getLogger(KnowPostServiceImpl.class);
@@ -68,6 +67,90 @@ public class KnowPostServiceImpl implements KnowPostService {
     private final OutboxMapper outboxMapper;
     private final MarketReadPolicy marketReadPolicy;
     private final OssStorageService storage;
+    private final KnowPostSchemaConfig schemaConfig;
+
+    public KnowPostServiceImpl(
+            KnowPostMapper mapper,
+            SnowflakeIdGenerator idGen,
+            ObjectMapper objectMapper,
+            OssProperties ossProperties,
+            CounterReadService counterReadService,
+            CounterWriteService counterWriteService,
+            UserCounterService userCounterService,
+            StringRedisTemplate redis,
+            @Qualifier("feedPublicCache") Cache<String, FeedPageResponse> feedPublicCache,
+            @Qualifier("knowPostDetailCache") Cache<String, KnowPostDetailResponse> knowPostDetailCache,
+            HotKeyDetector hotKey,
+            RagIndexService ragIndexService,
+            OutboxMapper outboxMapper,
+            MarketReadPolicy marketReadPolicy,
+            OssStorageService storage
+    ) {
+        this(mapper, idGen, objectMapper, ossProperties, counterReadService, counterWriteService,
+                userCounterService, redis, feedPublicCache, knowPostDetailCache, hotKey,
+                ragIndexService, outboxMapper, marketReadPolicy, storage, (KnowPostSchemaConfig) null);
+    }
+
+    @Autowired
+    public KnowPostServiceImpl(
+            KnowPostMapper mapper,
+            SnowflakeIdGenerator idGen,
+            ObjectMapper objectMapper,
+            OssProperties ossProperties,
+            CounterReadService counterReadService,
+            CounterWriteService counterWriteService,
+            UserCounterService userCounterService,
+            StringRedisTemplate redis,
+            @Qualifier("feedPublicCache") Cache<String, FeedPageResponse> feedPublicCache,
+            @Qualifier("knowPostDetailCache") Cache<String, KnowPostDetailResponse> knowPostDetailCache,
+            HotKeyDetector hotKey,
+            RagIndexService ragIndexService,
+            OutboxMapper outboxMapper,
+            MarketReadPolicy marketReadPolicy,
+            OssStorageService storage,
+            ObjectProvider<KnowPostSchemaConfig> schemaConfigProvider
+    ) {
+        this(mapper, idGen, objectMapper, ossProperties, counterReadService, counterWriteService,
+                userCounterService, redis, feedPublicCache, knowPostDetailCache, hotKey,
+                ragIndexService, outboxMapper, marketReadPolicy, storage,
+                schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null);
+    }
+
+    KnowPostServiceImpl(
+            KnowPostMapper mapper,
+            SnowflakeIdGenerator idGen,
+            ObjectMapper objectMapper,
+            OssProperties ossProperties,
+            CounterReadService counterReadService,
+            CounterWriteService counterWriteService,
+            UserCounterService userCounterService,
+            StringRedisTemplate redis,
+            Cache<String, FeedPageResponse> feedPublicCache,
+            Cache<String, KnowPostDetailResponse> knowPostDetailCache,
+            HotKeyDetector hotKey,
+            RagIndexService ragIndexService,
+            OutboxMapper outboxMapper,
+            MarketReadPolicy marketReadPolicy,
+            OssStorageService storage,
+            KnowPostSchemaConfig schemaConfig
+    ) {
+        this.mapper = mapper;
+        this.idGen = idGen;
+        this.objectMapper = objectMapper;
+        this.ossProperties = ossProperties;
+        this.counterReadService = counterReadService;
+        this.counterWriteService = counterWriteService;
+        this.userCounterService = userCounterService;
+        this.redis = redis;
+        this.feedPublicCache = feedPublicCache;
+        this.knowPostDetailCache = knowPostDetailCache;
+        this.hotKey = hotKey;
+        this.ragIndexService = ragIndexService;
+        this.outboxMapper = outboxMapper;
+        this.marketReadPolicy = marketReadPolicy;
+        this.storage = storage;
+        this.schemaConfig = schemaConfig;
+    }
 
     /**
      * 创建草稿并返回新 ID。
@@ -148,6 +231,9 @@ public class KnowPostServiceImpl implements KnowPostService {
             String trimmed = coverUrl.trim();
             if (!coverUrl.isEmpty() && trimmed.isEmpty()) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "封面地址不能为空白");
+            }
+            if (!KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "独立封面功能尚未完成数据库迁移，请先执行 add_know_posts_cover_url.sql");
             }
             resolvedCoverUrl = trimmed;
         }
@@ -473,7 +559,9 @@ public class KnowPostServiceImpl implements KnowPostService {
             }
 
             // 5. 数据库回源查询
-            KnowPostDetailRow row = mapper.findDetailById(id);
+            KnowPostDetailRow row = KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)
+                    ? mapper.findDetailById(id)
+                    : mapper.findDetailByIdWithoutCover(id);
             
             // 6. 处理内容不存在或已删除的情况
             // 写入 "NULL" 空值缓存，防止缓存穿透（查询不存在的数据导致一直打数据库）

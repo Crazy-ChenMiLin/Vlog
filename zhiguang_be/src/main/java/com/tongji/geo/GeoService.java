@@ -3,6 +3,7 @@ package com.tongji.geo;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tongji.common.exception.BusinessException;
+import com.tongji.knowpost.config.KnowPostSchemaConfig;
 import com.tongji.knowpost.mapper.KnowPostMapper;
 import com.tongji.knowpost.pojo.dto.KnowPostDetailRow;
 import com.tongji.knowpost.pojo.dto.KnowPostFeedRow;
@@ -10,6 +11,8 @@ import com.tongji.knowpost.pojo.response.KnowPostDetailResponse;
 import com.tongji.knowpost.service.KnowPostService;
 import com.tongji.storage.OssStorageService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -63,19 +66,45 @@ public class GeoService {
     private final OssStorageService ossStorageService;
     private final ObjectMapper objectMapper;
     private final String siteUrl;
+    private final KnowPostSchemaConfig schemaConfig;
 
     public GeoService(
             KnowPostMapper knowPostMapper,
             KnowPostService knowPostService,
             OssStorageService ossStorageService,
             ObjectMapper objectMapper,
-            @Value("${zhiguang.geo.site-url:https://web.chenmilin.xyz}") String siteUrl
+            String siteUrl
+    ) {
+        this(knowPostMapper, knowPostService, ossStorageService, objectMapper, siteUrl, (KnowPostSchemaConfig) null);
+    }
+
+    @Autowired
+    public GeoService(
+            KnowPostMapper knowPostMapper,
+            KnowPostService knowPostService,
+            OssStorageService ossStorageService,
+            ObjectMapper objectMapper,
+            @Value("${zhiguang.geo.site-url:https://web.chenmilin.xyz}") String siteUrl,
+            ObjectProvider<KnowPostSchemaConfig> schemaConfigProvider
+    ) {
+        this(knowPostMapper, knowPostService, ossStorageService, objectMapper, siteUrl,
+                schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null);
+    }
+
+    GeoService(
+            KnowPostMapper knowPostMapper,
+            KnowPostService knowPostService,
+            OssStorageService ossStorageService,
+            ObjectMapper objectMapper,
+            String siteUrl,
+            KnowPostSchemaConfig schemaConfig
     ) {
         this.knowPostMapper = knowPostMapper;
         this.knowPostService = knowPostService;
         this.ossStorageService = ossStorageService;
         this.objectMapper = objectMapper;
         this.siteUrl = trimTrailingSlash(StringUtils.hasText(siteUrl) ? siteUrl : "https://web.chenmilin.xyz");
+        this.schemaConfig = schemaConfig;
     }
 
     /**
@@ -299,7 +328,9 @@ public class GeoService {
     }
 
     private String readPublicMarkdownBody(long id) {
-        KnowPostDetailRow row = knowPostMapper.findDetailById(id);
+        KnowPostDetailRow row = KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)
+                ? knowPostMapper.findDetailById(id)
+                : knowPostMapper.findDetailByIdWithoutCover(id);
         if (row == null || !StringUtils.hasText(row.getContentObjectKey())) {
             return "";
         }
@@ -318,7 +349,9 @@ public class GeoService {
     }
 
     private List<KnowPostFeedRow> safePublicFeed(int limit) {
-        List<KnowPostFeedRow> rows = knowPostMapper.listFeedPublic(limit, 0);
+        List<KnowPostFeedRow> rows = KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)
+                ? knowPostMapper.listFeedPublic(limit, 0)
+                : knowPostMapper.listFeedPublicWithoutCover(limit, 0, "all");
         return rows == null ? Collections.emptyList() : rows;
     }
 

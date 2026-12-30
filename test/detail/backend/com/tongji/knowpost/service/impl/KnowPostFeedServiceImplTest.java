@@ -6,10 +6,8 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.tongji.cache.config.CacheProperties;
 import com.tongji.cache.hotkey.HotKeyDetector;
 import com.tongji.counter.service.CounterReadService;
-import com.tongji.knowpost.config.KnowPostSchemaConfig;
 import com.tongji.knowpost.mapper.KnowPostMapper;
 import com.tongji.knowpost.pojo.dto.KnowPostFeedRow;
-import com.tongji.knowpost.pojo.entity.KnowPost;
 import com.tongji.knowpost.pojo.response.FeedItemResponse;
 import com.tongji.knowpost.pojo.response.FeedPageResponse;
 import com.tongji.market.MarketRepository;
@@ -187,42 +185,30 @@ class KnowPostFeedServiceImplTest {
     }
 
     @Test
-    void mapperSwitchesCoverUrlColumnBasedOnSchemaConfig() throws Exception {
+    void mapperProvidesExplicitFallbackQueriesWhenCoverUrlIsUnavailable() throws Exception {
         Configuration configuration = new Configuration();
         String resource = "mapper/KnowPostMapper.xml";
         try (var input = KnowPostMapper.class.getClassLoader().getResourceAsStream(resource)) {
             new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
         }
         String namespace = KnowPostMapper.class.getName();
-        KnowPost postPatch = KnowPost.builder().id(1L).creatorId(2L).coverUrl("https://cdn.example.com/c.png").build();
 
-        try {
-            KnowPostSchemaConfig.setCoverUrlAvailableForTest(false);
-            String fallbackFeedSql = configuration.getMappedStatement(namespace + ".listFeedPublic")
-                    .getBoundSql(Map.of("limit", 20, "offset", 0, "priceType", "all")).getSql().replaceAll("\\s+", " ");
-            String fallbackDetailSql = configuration.getMappedStatement(namespace + ".findDetailById")
-                    .getBoundSql(1L).getSql().replaceAll("\\s+", " ");
-            String fallbackUpdateSql = configuration.getMappedStatement(namespace + ".updateMetadata")
-                    .getBoundSql(postPatch).getSql().replaceAll("\\s+", " ");
+        String liveFeedSql = configuration.getMappedStatement(namespace + ".listFeedPublic")
+                .getBoundSql(Map.of("limit", 20, "offset", 0, "priceType", "all")).getSql().replaceAll("\\s+", " ");
+        String fallbackFeedSql = configuration.getMappedStatement(namespace + ".listFeedPublicWithoutCover")
+                .getBoundSql(Map.of("limit", 20, "offset", 0, "priceType", "all")).getSql().replaceAll("\\s+", " ");
+        String liveDetailSql = configuration.getMappedStatement(namespace + ".findDetailById")
+                .getBoundSql(1L).getSql().replaceAll("\\s+", " ");
+        String fallbackDetailSql = configuration.getMappedStatement(namespace + ".findDetailByIdWithoutCover")
+                .getBoundSql(1L).getSql().replaceAll("\\s+", " ");
+        String fallbackMineSql = configuration.getMappedStatement(namespace + ".listMyPublishedWithoutCover")
+                .getBoundSql(Map.of("creatorId", 1L, "limit", 20, "offset", 0)).getSql().replaceAll("\\s+", " ");
 
-            assertThat(fallbackFeedSql).contains("NULL AS coverUrl").doesNotContain("p.cover_url AS coverUrl");
-            assertThat(fallbackDetailSql).contains("NULL AS coverUrl").doesNotContain("p.cover_url AS coverUrl");
-            assertThat(fallbackUpdateSql).doesNotContain("cover_url =");
-
-            KnowPostSchemaConfig.setCoverUrlAvailableForTest(true);
-            String liveFeedSql = configuration.getMappedStatement(namespace + ".listFeedPublic")
-                    .getBoundSql(Map.of("limit", 20, "offset", 0, "priceType", "all")).getSql().replaceAll("\\s+", " ");
-            String liveDetailSql = configuration.getMappedStatement(namespace + ".findDetailById")
-                    .getBoundSql(1L).getSql().replaceAll("\\s+", " ");
-            String liveUpdateSql = configuration.getMappedStatement(namespace + ".updateMetadata")
-                    .getBoundSql(postPatch).getSql().replaceAll("\\s+", " ");
-
-            assertThat(liveFeedSql).contains("p.cover_url AS coverUrl");
-            assertThat(liveDetailSql).contains("p.cover_url AS coverUrl");
-            assertThat(liveUpdateSql).contains("cover_url =");
-        } finally {
-            KnowPostSchemaConfig.setCoverUrlAvailableForTest(false);
-        }
+        assertThat(liveFeedSql).contains("p.cover_url AS coverUrl");
+        assertThat(fallbackFeedSql).contains("NULL AS coverUrl").doesNotContain("p.cover_url");
+        assertThat(liveDetailSql).contains("p.cover_url AS coverUrl");
+        assertThat(fallbackDetailSql).contains("NULL AS coverUrl").doesNotContain("p.cover_url");
+        assertThat(fallbackMineSql).contains("NULL AS coverUrl").doesNotContain("p.cover_url");
     }
 
     private Map<String, String> useRedisValues() {

@@ -4,6 +4,7 @@ import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.Conflicts;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.elasticsearch.core.search.Hit;
+import com.tongji.knowpost.config.KnowPostSchemaConfig;
 import com.tongji.knowpost.mapper.KnowPostMapper;
 import com.tongji.knowpost.pojo.dto.KnowPostDetailRow;
 import com.tongji.config.EsProperties;
@@ -11,11 +12,12 @@ import com.tongji.common.exception.BusinessException;
 import com.tongji.common.exception.ErrorCode;
 import com.tongji.llm.config.NvidiaEmbeddingContext;
 import com.tongji.storage.OssStorageService;
-import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
@@ -30,7 +32,6 @@ import java.util.*;
  * 先按 {@code postId} 清理旧切片，再批量写入新切片，避免新旧内容并存。</p>
  */
 @Service
-@RequiredArgsConstructor
 public class RagIndexService {
     private static final Logger log = LoggerFactory.getLogger(RagIndexService.class);
     private static final String INDEX_VERSION = "utf8-v2";
@@ -45,6 +46,46 @@ public class RagIndexService {
     /** Elasticsearch 索引配置。 */
     private final EsProperties esProps;
     private final OssStorageService storage;
+    private final KnowPostSchemaConfig schemaConfig;
+
+    public RagIndexService(
+            VectorStore vectorStore,
+            KnowPostMapper knowPostMapper,
+            ElasticsearchClient es,
+            EsProperties esProps,
+            OssStorageService storage
+    ) {
+        this(vectorStore, knowPostMapper, es, esProps, storage, (KnowPostSchemaConfig) null);
+    }
+
+    @Autowired
+    public RagIndexService(
+            VectorStore vectorStore,
+            KnowPostMapper knowPostMapper,
+            ElasticsearchClient es,
+            EsProperties esProps,
+            OssStorageService storage,
+            ObjectProvider<KnowPostSchemaConfig> schemaConfigProvider
+    ) {
+        this(vectorStore, knowPostMapper, es, esProps, storage,
+                schemaConfigProvider != null ? schemaConfigProvider.getIfAvailable() : null);
+    }
+
+    RagIndexService(
+            VectorStore vectorStore,
+            KnowPostMapper knowPostMapper,
+            ElasticsearchClient es,
+            EsProperties esProps,
+            OssStorageService storage,
+            KnowPostSchemaConfig schemaConfig
+    ) {
+        this.vectorStore = vectorStore;
+        this.knowPostMapper = knowPostMapper;
+        this.es = es;
+        this.esProps = esProps;
+        this.storage = storage;
+        this.schemaConfig = schemaConfig;
+    }
 
     public void ensureIndexed(long postId) {
         // 指纹检查使该操作可安全重复调用，适合在问答前保证索引已就绪。
@@ -52,7 +93,9 @@ public class RagIndexService {
     }
 
     public int reindexSinglePost(long postId) {
-        KnowPostDetailRow row = knowPostMapper.findDetailById(postId);
+        KnowPostDetailRow row = KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)
+                ? knowPostMapper.findDetailById(postId)
+                : knowPostMapper.findDetailByIdWithoutCover(postId);
         if (row == null) {
             log.warn("Post {} not found", postId);
             deletePost(postId);
