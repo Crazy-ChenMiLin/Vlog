@@ -1,5 +1,4 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import clsx from "clsx";
 import {
   buildSandboxedHtml,
@@ -84,6 +83,11 @@ const InteractiveHtmlViewer = ({ html, title, className }: InteractiveHtmlViewer
     };
   }, [fullscreen]);
 
+  const enterFullscreen = () => {
+    setShowSource(false);
+    setFullscreen(true);
+  };
+
   return (
     <section className={clsx(styles.viewer, className)} aria-label={frameTitle}>
       <div className={styles.actionsRow}>
@@ -99,58 +103,46 @@ const InteractiveHtmlViewer = ({ html, title, className }: InteractiveHtmlViewer
           ref={fullscreenBtnRef}
           type="button"
           className={styles.actionBtn}
-          onClick={() => setFullscreen(true)}
+          onClick={enterFullscreen}
         >
           全屏
         </button>
       </div>
 
-      <div className={styles.canvasBox}>
-        {showSource ? (
+      <div
+        className={clsx(styles.canvasBox, fullscreen && styles.canvasBoxFullscreen)}
+        role={fullscreen ? "dialog" : undefined}
+        aria-modal={fullscreen ? true : undefined}
+        aria-label={fullscreen ? `${frameTitle} 全屏预览` : undefined}
+      >
+        {fullscreen ? (
+          <button
+            ref={exitBtnRef}
+            type="button"
+            className={styles.fullscreenExitBtn}
+            onClick={() => setFullscreen(false)}
+          >
+            退出全屏
+          </button>
+        ) : null}
+
+        {showSource && !fullscreen ? (
           <pre className={styles.sourceCode}>
             <code>{html}</code>
           </pre>
-        ) : !fullscreen ? (
+        ) : (
           <iframe
             ref={iframeRef}
-            className={styles.frame}
+            className={fullscreen ? styles.fullscreenFrame : styles.frame}
             title={frameTitle}
+            data-sandbox-channel={channelId}
             sandbox="allow-scripts"
             referrerPolicy="no-referrer"
             srcDoc={srcDoc}
-            style={{ height: `${frameHeight}px` }}
+            style={fullscreen ? undefined : { height: `${frameHeight}px` }}
           />
-        ) : null}
+        )}
       </div>
-
-      {fullscreen && typeof document !== "undefined"
-        ? createPortal(
-            <div
-              className={styles.fullscreenRoot}
-              role="dialog"
-              aria-modal="true"
-              aria-label={`${frameTitle} 全屏预览`}
-            >
-              <button
-                ref={exitBtnRef}
-                type="button"
-                className={styles.fullscreenExitBtn}
-                onClick={() => setFullscreen(false)}
-              >
-                退出全屏
-              </button>
-              <iframe
-                ref={iframeRef}
-                className={styles.fullscreenFrame}
-                title={`${frameTitle} 全屏视图`}
-                sandbox="allow-scripts"
-                referrerPolicy="no-referrer"
-                srcDoc={srcDoc}
-              />
-            </div>,
-            document.body
-          )
-        : null}
     </section>
   );
 };

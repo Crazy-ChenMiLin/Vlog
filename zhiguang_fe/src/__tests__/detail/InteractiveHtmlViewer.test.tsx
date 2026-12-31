@@ -76,18 +76,21 @@ describe("InteractiveHtmlViewer 组件", () => {
     expect(screen.getByText(/交互架构图/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "源码" }));
-    expect(screen.getByTitle("系统架构")).toBeInTheDocument();
+    const activeIframe = screen.getByTitle("系统架构") as HTMLIFrameElement;
 
     await user.click(screen.getByRole("button", { name: "全屏" }));
     expect(screen.getByRole("dialog", { name: "系统架构 全屏预览" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "重置" })).not.toBeInTheDocument();
-    const fsIframe = screen.getByTitle("系统架构 全屏视图") as HTMLIFrameElement;
+    const fsIframe = screen.getByTitle("系统架构") as HTMLIFrameElement;
+    // 复用同一 iframe DOM 实例，切换全屏不丢失交互状态
+    expect(fsIframe).toBe(activeIframe);
     expect(fsIframe.getAttribute("sandbox")).toBe("allow-scripts");
     expect(document.querySelectorAll("iframe")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "退出全屏" })).toHaveFocus();
 
     // iframe 内转发 Escape 也可退出全屏
-    const channelId = fsIframe.getAttribute("srcdoc")?.match(/var c="([^"]+)"/)?.[1];
+    const channelId = fsIframe.getAttribute("data-sandbox-channel");
+    expect(channelId).toBeTruthy();
     act(() => {
       window.dispatchEvent(
         new MessageEvent("message", {
@@ -97,6 +100,7 @@ describe("InteractiveHtmlViewer 组件", () => {
       );
     });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTitle("系统架构")).toBe(activeIframe);
     expect(document.querySelectorAll("iframe")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "全屏" })).toHaveFocus();
 
@@ -109,7 +113,7 @@ describe("InteractiveHtmlViewer 组件", () => {
   it("仅响应来自自身 iframe 且 channelId/type 合法的高度消息并按区间限制", () => {
     render(<InteractiveHtmlViewer html={sampleHtml} title="高度测试" />);
     const iframe = screen.getByTitle("高度测试") as HTMLIFrameElement;
-    const channelId = iframe.getAttribute("srcdoc")?.match(/var c="([^"]+)"/)?.[1];
+    const channelId = iframe.getAttribute("data-sandbox-channel");
     expect(channelId).toBeTruthy();
 
     // 1. 来源不是当前 iframe（如 window）：应忽略，保持初始 520px
