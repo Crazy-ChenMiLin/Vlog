@@ -169,7 +169,7 @@ const MyApplicationsPage = () => {
       ) : items.length === 0 ? (
         <div className={styles.placeholder}>
           还没有申请记录
-          <span>在知文详情页申请收费上架后，会出现在这里</span>
+          <span>在商品申请页提交收费上架后，会出现在这里</span>
         </div>
       ) : (
         <div className={styles.tableCard}>
