@@ -42,6 +42,7 @@
 }
 
 .canvasBox {
+  position: relative;
   width: 100%;
   border-radius: 16px;
   border: 1px solid var(--color-border-soft);
@@ -50,7 +51,8 @@
   box-shadow: 0 10px 26px rgba(44, 39, 33, 0.05);
 }
 
-.canvasBoxFullscreen {
+.canvasBoxFullscreen,
+.canvasBox:fullscreen {
   position: fixed;
   inset: 0;
   z-index: 2900;
@@ -61,6 +63,10 @@
   border: 0;
   border-radius: 0;
   box-shadow: none;
+  background: #ffffff;
+}
+
+.canvasBox:fullscreen::backdrop {
   background: #ffffff;
 }
 
@@ -86,10 +92,10 @@
 }
 
 .fullscreenExitBtn {
-  position: fixed;
+  position: absolute;
   top: calc(14px + env(safe-area-inset-top, 0px));
   right: calc(16px + env(safe-area-inset-right, 0px));
-  z-index: 2901;
+  z-index: 1;
   padding: 7px 14px;
   border-radius: 999px;
   border: 1px solid var(--color-border);

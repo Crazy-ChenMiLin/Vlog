@@ -104,8 +104,14 @@ describe("InteractiveHtmlViewer 组件", () => {
     expect(document.querySelectorAll("iframe")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "全屏" })).toHaveFocus();
 
-    // 再次进入全屏并通过窗口 Escape 退出
+    // 再次进入全屏并验证 Tab 焦点循环与窗口 Escape 退出
     await user.click(screen.getByRole("button", { name: "全屏" }));
+    expect(screen.getByRole("button", { name: "退出全屏" })).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(screen.getByTitle("系统架构")).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(screen.getByRole("button", { name: "退出全屏" })).toHaveFocus();
+
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
