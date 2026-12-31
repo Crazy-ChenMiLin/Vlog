@@ -13,7 +13,7 @@
 .section p { color: var(--color-text-muted); line-height: 1.55; }
 .section .error { color: var(--color-danger); }
 .amount { font-size: 2.2rem; font-weight: 700; line-height: 1.1; letter-spacing: -.01em; white-space: nowrap; }
-.actions, .form { display: flex; align-items: end; flex-wrap: wrap; gap: .65rem; }
+.actions { display: flex; align-items: end; flex-wrap: wrap; gap: .65rem; }
 
 .primary, .secondary {
   padding: .55rem .85rem;
@@ -51,5 +51,4 @@
 
 @media (max-width: 400px) {
   .section { padding-inline: .8rem; }
-  .form { align-items: stretch; }
 }

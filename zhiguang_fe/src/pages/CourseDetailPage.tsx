@@ -397,9 +397,10 @@ const CourseDetailPage = () => {
   const publishedAt = formatPublishDate(detail?.publishTime);
   const readingMinutes = isInteractiveHtml ? 0 : estimateReadingMinutes(contentText);
   const locked = detail?.canRead === false;
-  const lead = detail?.description
-    && (locked || isInteractiveHtml || (contentText && !contentText.includes(detail.description.trim())))
-    ? detail.description.trim() : null;
+  const trimmedDesc = detail?.description?.trim() ?? "";
+  const lead = trimmedDesc && trimmedDesc !== detail?.title?.trim()
+    && (locked || isInteractiveHtml || (contentText && !contentText.includes(trimmedDesc)))
+    ? trimmedDesc : null;
   const rawAuthorId = detail?.authorId ?? null;
   const derivedAuthorId =
     normalizeUserId(rawAuthorId) ??
@@ -582,7 +583,6 @@ const CourseDetailPage = () => {
                 <MarketPanel
                   key={`${detail.id}:${user?.id ?? "guest"}`}
                   detail={detail}
-                  content={contentText}
                   accessToken={tokens?.accessToken}
                   returnedOrder={new URLSearchParams(routerLocation.search).get("marketOrder")}
                   onChanged={reloadDetail}
