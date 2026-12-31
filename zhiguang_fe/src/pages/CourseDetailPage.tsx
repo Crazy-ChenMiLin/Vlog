@@ -14,6 +14,7 @@ import remarkGfm from "remark-gfm";
 import LikeFavBar from "@/components/common/LikeFavBar";
 import FollowButton from "@/components/common/FollowButton";
 import CommentSection from "@/components/common/CommentSection";
+import RelatedPostsRail from "@/components/detail/RelatedPostsRail";
 import { useRagStream } from "@/features/rag/hooks/useRagStream";
 import { resolveApiUrl } from "@/services/apiClient";
 import MarketPanel from "@/features/market/MarketPanel";
@@ -103,6 +104,7 @@ const CourseDetailPage = () => {
   const images = (detail?.images ?? []).filter(src => !failedImages.includes(src));
   const previewImageSrc = images[Math.min(previewIndex, Math.max(0, images.length - 1))];
 
+  const articleCardRef = useRef<HTMLElement | null>(null);
   const rowRef = useRef<HTMLDivElement | null>(null);
   const previewBoxRef = useRef<HTMLDivElement | null>(null);
   const answerRef = useRef<HTMLDivElement | null>(null);
@@ -113,9 +115,7 @@ const CourseDetailPage = () => {
 
   const [ragQuestion, setRagQuestion] = useState("");
   const [ragValidationError, setRagValidationError] = useState<string | null>(null);
-  const [ragOpen, setRagOpen] = useState(() =>
-    typeof window === "undefined" ? true : !window.matchMedia("(max-width: 1400px)").matches
-  );
+  const [ragOpen, setRagOpen] = useState(false);
   const ragTopK = 5;
   const {
     answer: ragAnswer,
@@ -131,6 +131,12 @@ const CourseDetailPage = () => {
     resetRag();
     setRagQuestion("");
     setRagValidationError(null);
+    if (articleCardRef.current) {
+      articleCardRef.current.scrollTop = 0;
+    }
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
   }, [id, user?.id, resetRag]);
 
   const goBack = () => {
@@ -418,13 +424,32 @@ const CourseDetailPage = () => {
         <ArrowRightIcon width={15} height={15} className={styles.backIcon} />
         <span className={styles.backLabel}>返回</span>
       </button>
-      <HeaderActions rightSlot={<AuthStatus />} />
+      <div className={styles.topBarRight}>
+        {detail && !locked ? (
+          <button
+            type="button"
+            className={`${styles.ragTopTrigger} ${ragOpen ? styles.ragTopTriggerActive : ""}`}
+            onClick={() => setRagOpen(prev => !prev)}
+            aria-expanded={ragOpen}
+            aria-label={ragOpen ? "收起知文问答" : "打开知文问答"}
+          >
+            <SparkIcon width={15} height={15} />
+            <span>AI 问答</span>
+          </button>
+        ) : null}
+        <HeaderActions rightSlot={<AuthStatus />} />
+      </div>
     </header>
   );
 
   return (
     <AppLayout header={topBar} variant="cardless">
-      <article className={styles.detailCard} aria-labelledby={detail ? "article-title" : undefined}>
+      <div className={styles.detailWorkspace}>
+        <article
+          ref={articleCardRef}
+          className={styles.detailCard}
+          aria-labelledby={detail ? "article-title" : undefined}
+        >
         {!detail && !error ? (
           <div className={styles.skeleton} aria-busy="true" aria-label="正在加载知文">
             <div className={styles.skeletonTitle} />
@@ -603,139 +628,153 @@ const CourseDetailPage = () => {
                 ) : null}
               </div>
 
-              {!locked && <aside className={`${styles.ragPanel} ${ragOpen ? "" : styles.ragHidden}`} aria-label="知文问答">
-                <div className={styles.ragHeader}>
-                  <span className={styles.ragIcon} aria-hidden="true">
-                    <SparkIcon width={18} height={18} />
-                  </span>
-                  <div className={styles.ragHeading}>
-                    <span className={styles.ragTitle}>知文问答</span>
-                    <span className={styles.ragSubtitle}>基于本篇内容生成回答</span>
-                  </div>
-                  <span className={styles.ragVip}>VIP</span>
-                  <button
-                    type="button"
-                    className={styles.ragClose}
-                    onClick={() => setRagOpen(false)}
-                    aria-label="收起问答面板"
-                    title="收起"
-                  >
-                    <MinimizeIcon width={18} height={18} strokeWidth={2} />
-                  </button>
-                </div>
-
-                <div className={styles.ragBody}>
-                {!canAsk ? (
-                  <div className={styles.ragLocked}>
-                    <p>
-                      {tokens?.accessToken
-                        ? "仅“公开”知文支持问答，这篇知文暂时无法提问。"
-                        : "AI 助手可以帮你快速读懂这篇知文，需要先登录。"}
-                    </p>
-                    {!tokens?.accessToken ? (
-                      <button type="button" className={styles.ragLoginLink} onClick={goLogin}>
-                        登录后可用 ↗
-                      </button>
-                    ) : null}
-                  </div>
-                ) : (
-                  <>
-                    <textarea
-                      className={styles.ragInput}
-                      placeholder="问点什么，例如：这篇知文的核心观点是什么？"
-                      value={ragQuestion}
-                      onChange={event => {
-                        setRagQuestion(event.target.value);
-                        setRagValidationError(null);
-                      }}
-                      onKeyDown={handleRagKeyDown}
-                      maxLength={300}
-                      rows={3}
-                      aria-label="输入关于这篇知文的问题"
-                    />
-
-                    <div className={styles.ragActions}>
-                      <span className={styles.ragHint}>
-                        {ragLoading ? "正在生成回答…" : "Enter 发送 · Shift + Enter 换行"}
-                      </span>
-                      {ragLoading ? (
-                        <button type="button" className={styles.ragStop} onClick={stopRag}>
-                          停止生成
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className={styles.ragSend}
-                          onClick={() => startRag()}
-                          disabled={!ragQuestion.trim()}
-                        >
-                          提问
-                          <ArrowRightIcon width={15} height={15} />
-                        </button>
-                      )}
-                    </div>
-
-                    {!ragAnswer && !ragLoading && !ragError ? (
-                      <div className={styles.ragSuggestions}>
-                        <span className={styles.ragSuggestionsLabel}>试试这样问</span>
-                        <div className={styles.ragChips}>
-                          {RAG_SUGGESTIONS.map(item => (
-                            <button
-                              key={item.label}
-                              type="button"
-                              className={styles.ragChip}
-                              onClick={() => startRag(item.prompt)}
-                            >
-                              {item.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {ragError ? (
-                      <div className={styles.ragError} role="alert">
-                        {ragError}
-                      </div>
-                    ) : null}
-
-                    {showRagAnswer ? (
-                      <div className={styles.ragAnswer} ref={answerRef} aria-live="polite">
-                        {ragAnswer ? (
-                          <div className={`${styles.markdown} ${styles.ragAnswerBody}`}>
-                            <MarkdownBody text={ragAnswer} />
-                            {ragLoading ? <span className={styles.caret} aria-hidden="true" /> : null}
-                          </div>
-                        ) : (
-                          <div className={styles.typing} aria-label="正在生成回答">
-                            <span />
-                            <span />
-                            <span />
-                          </div>
-                        )}
-                      </div>
-                    ) : null}
-                  </>
-                )}
-                </div>
-              </aside>}
-
-              {!locked && <button
-                type="button"
-                className={`${styles.ragFab} ${ragOpen ? styles.ragHidden : ""}`}
-                onClick={() => setRagOpen(true)}
-                aria-label="打开知文问答"
-              >
-                <SparkIcon width={16} height={16} />
-                AI 问答
-              </button>}
-
               <div className={styles.commentsSection}>
                 <CommentSection postId={detail.id} />
               </div>
             </div>
           </>
         ) : null}
+        </article>
+
+        <div className={styles.railColumn}>
+          <RelatedPostsRail
+            postId={id}
+            currentTags={detail?.tags}
+            enabled={Boolean(id && tokens?.accessToken)}
+          />
+        </div>
+      </div>
+
+      {detail && !locked ? (
+        <aside className={`${styles.ragPanel} ${ragOpen ? "" : styles.ragHidden}`} aria-label="知文问答">
+          <div className={styles.ragHeader}>
+            <span className={styles.ragIcon} aria-hidden="true">
+              <SparkIcon width={18} height={18} />
+            </span>
+            <div className={styles.ragHeading}>
+              <span className={styles.ragTitle}>知文问答</span>
+              <span className={styles.ragSubtitle}>基于本篇内容生成回答</span>
+            </div>
+            <span className={styles.ragVip}>VIP</span>
+            <button
+              type="button"
+              className={styles.ragClose}
+              onClick={() => setRagOpen(false)}
+              aria-label="收起问答面板"
+              title="收起"
+            >
+              <MinimizeIcon width={18} height={18} strokeWidth={2} />
+            </button>
+          </div>
+
+          <div className={styles.ragBody}>
+            {!canAsk ? (
+              <div className={styles.ragLocked}>
+                <p>
+                  {tokens?.accessToken
+                    ? "仅“公开”知文支持问答，这篇知文暂时无法提问。"
+                    : "AI 助手可以帮你快速读懂这篇知文，需要先登录。"}
+                </p>
+                {!tokens?.accessToken ? (
+                  <button type="button" className={styles.ragLoginLink} onClick={goLogin}>
+                    登录后可用 ↗
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                <textarea
+                  className={styles.ragInput}
+                  placeholder="问点什么，例如：这篇知文的核心观点是什么？"
+                  value={ragQuestion}
+                  onChange={event => {
+                    setRagQuestion(event.target.value);
+                    setRagValidationError(null);
+                  }}
+                  onKeyDown={handleRagKeyDown}
+                  maxLength={300}
+                  rows={3}
+                  aria-label="输入关于这篇知文的问题"
+                />
+
+                <div className={styles.ragActions}>
+                  <span className={styles.ragHint}>
+                    {ragLoading ? "正在生成回答…" : "Enter 发送 · Shift + Enter 换行"}
+                  </span>
+                  {ragLoading ? (
+                    <button type="button" className={styles.ragStop} onClick={stopRag}>
+                      停止生成
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.ragSend}
+                      onClick={() => startRag()}
+                      disabled={!ragQuestion.trim()}
+                    >
+                      提问
+                      <ArrowRightIcon width={15} height={15} />
+                    </button>
+                  )}
+                </div>
+
+                {!ragAnswer && !ragLoading && !ragError ? (
+                  <div className={styles.ragSuggestions}>
+                    <span className={styles.ragSuggestionsLabel}>试试这样问</span>
+                    <div className={styles.ragChips}>
+                      {RAG_SUGGESTIONS.map(item => (
+                        <button
+                          key={item.label}
+                          type="button"
+                          className={styles.ragChip}
+                          onClick={() => startRag(item.prompt)}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {ragError ? (
+                  <div className={styles.ragError} role="alert">
+                    {ragError}
+                  </div>
+                ) : null}
+
+                {showRagAnswer ? (
+                  <div className={styles.ragAnswer} ref={answerRef} aria-live="polite">
+                    {ragAnswer ? (
+                      <div className={`${styles.markdown} ${styles.ragAnswerBody}`}>
+                        <MarkdownBody text={ragAnswer} />
+                        {ragLoading ? <span className={styles.caret} aria-hidden="true" /> : null}
+                      </div>
+                    ) : (
+                      <div className={styles.typing} aria-label="正在生成回答">
+                        <span />
+                        <span />
+                        <span />
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </>
+            )}
+          </div>
+        </aside>
+      ) : null}
+
+      {detail && !locked ? (
+        <button
+          type="button"
+          className={`${styles.ragFab} ${ragOpen ? styles.ragHidden : ""}`}
+          onClick={() => setRagOpen(true)}
+          aria-label="打开知文问答"
+        >
+          <SparkIcon width={16} height={16} />
+          AI 问答
+        </button>
+      ) : null}
 
       {previewOpen && images.length ? (
         <div className={styles.previewOverlay} onClick={() => setPreviewOpen(false)}>
@@ -796,7 +835,6 @@ const CourseDetailPage = () => {
           </div>
         </div>
       ) : null}
-      </article>
     </AppLayout>
   );
 };

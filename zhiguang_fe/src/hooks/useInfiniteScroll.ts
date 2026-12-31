@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { RefObject } from "react";
 
 export type UseInfiniteScrollOptions = {
   hasMore: boolean;
@@ -7,6 +8,8 @@ export type UseInfiniteScrollOptions = {
   itemCount: number;
   onLoadMore: () => void | Promise<void>;
   rootMargin?: string;
+  /** 可选：绑定到独立滚动容器（如桌面端右侧推荐栏）；不传则监听整页滚动。 */
+  rootRef?: RefObject<HTMLElement | null>;
 };
 
 /**
@@ -20,7 +23,8 @@ export const useInfiniteScroll = ({
   error,
   itemCount,
   onLoadMore,
-  rootMargin = "0px 0px 320px 0px"
+  rootMargin = "0px 0px 320px 0px",
+  rootRef
 }: UseInfiniteScrollOptions) => {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const onLoadMoreRef = useRef(onLoadMore);
@@ -32,6 +36,7 @@ export const useInfiniteScroll = ({
       return;
     }
 
+    const rootEl = rootRef?.current ?? null;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
@@ -39,7 +44,7 @@ export const useInfiniteScroll = ({
         }
       },
       {
-        root: null,
+        root: rootEl,
         rootMargin,
         threshold: 0
       }
@@ -47,32 +52,39 @@ export const useInfiniteScroll = ({
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, [hasMore, loading, error, itemCount, rootMargin]);
+  }, [hasMore, loading, error, itemCount, rootMargin, rootRef]);
 
   useEffect(() => {
     if (loading || !hasMore) return;
 
+    const rootEl = rootRef?.current ?? null;
     let touchStartY: number | null = null;
 
     const isNearBottom = () => {
+      if (rootEl) {
+        return rootEl.scrollHeight - rootEl.scrollTop - rootEl.clientHeight <= 160;
+      }
       const el = sentinelRef.current;
       if (!el) return false;
       return el.getBoundingClientRect().top <= window.innerHeight + 120;
     };
 
-    const onWheel = (e: WheelEvent) => {
-      if (e.deltaY > 0 && isNearBottom()) {
+    const onWheel = (e: Event) => {
+      const wheelEvent = e as WheelEvent;
+      if (wheelEvent.deltaY > 0 && isNearBottom()) {
         void onLoadMoreRef.current();
       }
     };
 
-    const onTouchStart = (e: TouchEvent) => {
-      touchStartY = e.touches[0]?.clientY ?? null;
+    const onTouchStart = (e: Event) => {
+      const touchEvent = e as TouchEvent;
+      touchStartY = touchEvent.touches[0]?.clientY ?? null;
     };
 
-    const onTouchEnd = (e: TouchEvent) => {
+    const onTouchEnd = (e: Event) => {
       if (touchStartY === null) return;
-      const endY = e.changedTouches[0]?.clientY ?? touchStartY;
+      const touchEvent = e as TouchEvent;
+      const endY = touchEvent.changedTouches[0]?.clientY ?? touchStartY;
       // 手指向上滑动（下拉加载更多手势）
       if (touchStartY - endY > 24 && isNearBottom()) {
         void onLoadMoreRef.current();
@@ -80,16 +92,17 @@ export const useInfiniteScroll = ({
       touchStartY = null;
     };
 
-    window.addEventListener("wheel", onWheel, { passive: true });
-    window.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    const target: EventTarget = rootEl ?? window;
+    target.addEventListener("wheel", onWheel, { passive: true });
+    target.addEventListener("touchstart", onTouchStart, { passive: true });
+    target.addEventListener("touchend", onTouchEnd, { passive: true });
 
     return () => {
-      window.removeEventListener("wheel", onWheel);
-      window.removeEventListener("touchstart", onTouchStart);
-      window.removeEventListener("touchend", onTouchEnd);
+      target.removeEventListener("wheel", onWheel);
+      target.removeEventListener("touchstart", onTouchStart);
+      target.removeEventListener("touchend", onTouchEnd);
     };
-  }, [hasMore, loading]);
+  }, [hasMore, loading, rootRef]);
 
   return sentinelRef;
 };

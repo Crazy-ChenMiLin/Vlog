@@ -82,6 +82,13 @@ export const knowpostService = {
     return apiFetch<RecommendedFeedResponse>(`${KNOWPOST_PREFIX}/feed/recommended?${params}`, { signal });
   },
 
+  // 获取详情页相关推荐流（需登录，游标分页）
+  relatedFeed: (id: string, size = 10, cursor?: string, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ size: String(size) });
+    if (cursor) params.set("cursor", cursor);
+    return apiFetch<RecommendedFeedResponse>(`${KNOWPOST_PREFIX}/${id}/related?${params}`, { signal });
+  },
+
   // 获取我的知文（需鉴权）
   mine: (page = 1, size = 20, accessToken: string) =>
     apiFetch<FeedResponse>(`${KNOWPOST_PREFIX}/mine?page=${page}&size=${size}`, {
@@ -89,7 +96,7 @@ export const knowpostService = {
     })
   ,
 
-  // 获取知文详情（公开内容无需鉴权；非公开需要作者凭证）
+  // 获取知文详情（需登录；非公开仅作者本人可见）
   detail: (id: string, accessToken?: string) =>
     apiFetch<KnowpostDetailResponse>(`${KNOWPOST_PREFIX}/detail/${id}`, {
       accessToken: accessToken ?? null
