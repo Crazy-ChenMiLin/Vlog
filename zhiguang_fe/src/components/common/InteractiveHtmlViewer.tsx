@@ -1,13 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import clsx from "clsx";
 import {
   buildSandboxedHtml,
   clampSandboxHeight,
-  SANDBOX_MESSAGE_SOURCE,
-  SANDBOX_MIN_HEIGHT
+  SANDBOX_MESSAGE_SOURCE
 } from "@/utils/htmlSandbox";
 import styles from "./InteractiveHtmlViewer.module.css";
+
+const DEFAULT_FRAME_HEIGHT = 520;
 
 export type InteractiveHtmlViewerProps = {
   html: string;
@@ -17,21 +17,55 @@ export type InteractiveHtmlViewerProps = {
 
 const InteractiveHtmlViewer = ({ html, title, className }: InteractiveHtmlViewerProps) => {
   const channelId = useId();
+  const canvasBoxRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const [frameHeight, setFrameHeight] = useState(520);
-  const [resetSeed, setResetSeed] = useState(0);
+  const fullscreenBtnRef = useRef<HTMLButtonElement | null>(null);
+  const exitBtnRef = useRef<HTMLButtonElement | null>(null);
+  const wasFullscreenRef = useRef(false);
+  const [frameHeight, setFrameHeight] = useState(DEFAULT_FRAME_HEIGHT);
   const [showSource, setShowSource] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const fullscreenRef = useRef(fullscreen);
+  fullscreenRef.current = fullscreen;
 
   const srcDoc = useMemo(() => buildSandboxedHtml(html, channelId), [html, channelId]);
   const frameTitle = title?.trim() || "交互网页";
 
-  useEffect(() => {
-    setFrameHeight(Math.max(SANDBOX_MIN_HEIGHT, 520));
-  }, [html, resetSeed]);
+  const exitFullscreen = () => {
+    setFullscreen(false);
+    if (
+      typeof document !== "undefined" &&
+      document.fullscreenElement === canvasBoxRef.current &&
+      typeof document.exitFullscreen === "function"
+    ) {
+      void document.exitFullscreen().catch(() => {});
+    }
+  };
+
+  const enterFullscreen = () => {
+    setShowSource(false);
+    setFullscreen(true);
+    const el = canvasBoxRef.current;
+    if (el && typeof el.requestFullscreen === "function") {
+      void el.requestFullscreen().catch(() => {});
+    }
+  };
 
   useEffect(() => {
-    if (fullscreen) return;
+    setFrameHeight(DEFAULT_FRAME_HEIGHT);
+  }, [html]);
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (document.fullscreenElement !== canvasBoxRef.current && fullscreenRef.current) {
+        setFullscreen(false);
+      }
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
+  }, []);
+
+  useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) {
         return;
@@ -39,31 +73,62 @@ const InteractiveHtmlViewer = ({ html, title, className }: InteractiveHtmlViewer
       const data = event.data as
         | { source?: string; channelId?: string; type?: string; height?: number }
         | null;
-      if (
-        !data ||
-        data.source !== SANDBOX_MESSAGE_SOURCE ||
-        data.channelId !== channelId ||
-        data.type !== "resize"
-      ) {
+      if (!data || data.source !== SANDBOX_MESSAGE_SOURCE || data.channelId !== channelId) {
         return;
       }
-      const nextHeight = clampSandboxHeight(data.height);
-      if (nextHeight !== null) {
-        setFrameHeight(nextHeight);
+      if (data.type === "escape" && fullscreenRef.current) {
+        exitFullscreen();
+        return;
+      }
+      if (data.type === "resize" && !fullscreenRef.current) {
+        const nextHeight = clampSandboxHeight(data.height);
+        if (nextHeight !== null) {
+          setFrameHeight(nextHeight);
+        }
       }
     };
 
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [channelId, fullscreen]);
+  }, [channelId]);
 
   useEffect(() => {
-    if (!fullscreen) return;
+    if (!fullscreen) {
+      if (wasFullscreenRef.current) {
+        wasFullscreenRef.current = false;
+        fullscreenBtnRef.current?.focus();
+      }
+      return;
+    }
+    wasFullscreenRef.current = true;
+    exitBtnRef.current?.focus();
+
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setFullscreen(false);
+        exitFullscreen();
+        return;
+      }
+      if (event.key === "Tab") {
+        const focusables = [exitBtnRef.current, iframeRef.current].filter(
+          (node): node is HTMLButtonElement | HTMLIFrameElement => Boolean(node)
+        );
+        if (focusables.length === 0) return;
+        const currentIndex = focusables.indexOf(
+          document.activeElement as HTMLButtonElement | HTMLIFrameElement
+        );
+        if (currentIndex === -1) {
+          event.preventDefault();
+          focusables[0].focus();
+          return;
+        }
+        const nextIndex = event.shiftKey
+          ? (currentIndex - 1 + focusables.length) % focusables.length
+          : (currentIndex + 1) % focusables.length;
+        event.preventDefault();
+        focusables[nextIndex].focus();
       }
     };
+
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", onKeyDown);
@@ -75,96 +140,61 @@ const InteractiveHtmlViewer = ({ html, title, className }: InteractiveHtmlViewer
 
   return (
     <section className={clsx(styles.viewer, className)} aria-label={frameTitle}>
-      <div className={styles.toolbar}>
-        <span className={styles.status}>
-          <span className={styles.statusDot} aria-hidden="true" />
-          沙箱隔离
-        </span>
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className={styles.actionBtn}
-            onClick={() => setResetSeed(seed => seed + 1)}
-          >
-            重置
-          </button>
-          <button
-            type="button"
-            className={clsx(styles.actionBtn, showSource && styles.actionBtnActive)}
-            aria-pressed={showSource}
-            onClick={() => setShowSource(prev => !prev)}
-          >
-            源码
-          </button>
-          <button
-            type="button"
-            className={styles.actionBtn}
-            onClick={() => setFullscreen(true)}
-          >
-            全屏
-          </button>
-        </div>
+      <div className={styles.actionsRow}>
+        <button
+          type="button"
+          className={clsx(styles.actionBtn, showSource && styles.actionBtnActive)}
+          aria-pressed={showSource}
+          onClick={() => setShowSource(prev => !prev)}
+        >
+          源码
+        </button>
+        <button
+          ref={fullscreenBtnRef}
+          type="button"
+          className={styles.actionBtn}
+          onClick={enterFullscreen}
+        >
+          全屏
+        </button>
       </div>
 
-      {showSource ? (
-        <pre className={styles.sourceCode}>
-          <code>{html}</code>
-        </pre>
-      ) : !fullscreen ? (
-        <iframe
-          key={resetSeed}
-          ref={iframeRef}
-          className={styles.frame}
-          title={frameTitle}
-          sandbox="allow-scripts"
-          referrerPolicy="no-referrer"
-          srcDoc={srcDoc}
-          style={{ height: `${frameHeight}px` }}
-        />
-      ) : null}
+      <div
+        ref={canvasBoxRef}
+        className={clsx(styles.canvasBox, fullscreen && styles.canvasBoxFullscreen)}
+        role={fullscreen ? "dialog" : undefined}
+        aria-modal={fullscreen ? true : undefined}
+        aria-label={fullscreen ? `${frameTitle} 全屏预览` : undefined}
+        tabIndex={fullscreen ? -1 : undefined}
+      >
+        {fullscreen ? (
+          <button
+            ref={exitBtnRef}
+            type="button"
+            className={styles.fullscreenExitBtn}
+            onClick={exitFullscreen}
+          >
+            退出全屏
+          </button>
+        ) : null}
 
-      {fullscreen && typeof document !== "undefined"
-        ? createPortal(
-            <div
-              className={styles.fullscreenBackdrop}
-              role="dialog"
-              aria-modal="true"
-              aria-label={`${frameTitle} 全屏预览`}
-              onClick={() => setFullscreen(false)}
-            >
-              <div className={styles.fullscreenModal} onClick={event => event.stopPropagation()}>
-                <div className={styles.toolbar}>
-                  <span className={styles.fullscreenHeading}>{frameTitle}</span>
-                  <div className={styles.actions}>
-                    <button
-                      type="button"
-                      className={styles.actionBtn}
-                      onClick={() => setResetSeed(seed => seed + 1)}
-                    >
-                      重置
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.actionBtn}
-                      onClick={() => setFullscreen(false)}
-                    >
-                      退出全屏
-                    </button>
-                  </div>
-                </div>
-                <iframe
-                  key={`fs-${resetSeed}`}
-                  className={styles.fullscreenFrame}
-                  title={`${frameTitle} 全屏视图`}
-                  sandbox="allow-scripts"
-                  referrerPolicy="no-referrer"
-                  srcDoc={srcDoc}
-                />
-              </div>
-            </div>,
-            document.body
-          )
-        : null}
+        {showSource && !fullscreen ? (
+          <pre className={styles.sourceCode}>
+            <code>{html}</code>
+          </pre>
+        ) : (
+          <iframe
+            ref={iframeRef}
+            className={fullscreen ? styles.fullscreenFrame : styles.frame}
+            title={frameTitle}
+            data-sandbox-channel={channelId}
+            sandbox="allow-scripts"
+            referrerPolicy="no-referrer"
+            srcDoc={srcDoc}
+            style={fullscreen ? undefined : { height: `${frameHeight}px` }}
+          />
+        )}
+      </div>
     </section>
   );
 };
