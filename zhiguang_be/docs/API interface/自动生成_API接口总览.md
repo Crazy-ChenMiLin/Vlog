@@ -5,7 +5,7 @@
 - 版本：`v1`
 - 说明：知光知识社区（zhiguang）后端 HTTP 接口契约，由 springdoc 从 Controller 自动生成。  - 鉴权：除登录、公开 Feed 等少数接口外，均需在请求头携带 `Authorization: Bearer <accessToken>`；   点击右上角 Authorize 填入令牌后，Try it out 会自动附带。 - 错误响应：统一为 `{"code": "<错误
 - 服务地址：http://127.0.0.1:18080
-- 生成时间：2026-12-30 01:08:07 UTC
+- 生成时间：2026-12-31 00:51:01 UTC
 
 共 **92** 个路径，**93** 个数据模型。
 
@@ -564,8 +564,8 @@ MCP JSON-RPC 入口
 
 | 状态码 | 说明 | 类型 |
 | --- | --- | --- |
-| 200 | 推荐知文页 | — |
 | 410 | 游标已失效，请从第一页重新加载 | — |
+| 200 | 推荐知文页 | — |
 
 ## 搜索 · 全文检索
 
@@ -2232,6 +2232,7 @@ MCP JSON-RPC 入口
 | `needsPrivateContent` | boolean | 否 |  |
 | `listing` | ListingView | 否 |  |
 | `applyLine` | ApplicationView | 否 |  |
+| `coverUrl` | string | 否 |  |
 
 ### KnowPostDraftCreateResponse
 
@@ -2251,6 +2252,7 @@ MCP JSON-RPC 入口
 | `visible` | string | 否 |  |
 | `isTop` | boolean | 否 |  |
 | `description` | string | 否 |  |
+| `coverUrl` | string | 否 |  |
 
 ### KnowPostTopPatchRequest
 

@@ -2224,6 +2224,7 @@ export interface components {
             visible?: string;
             isTop?: boolean;
             description?: string;
+            coverUrl?: string;
         };
         KnowPostVisibilityPatchRequest: {
             visible: string;
@@ -2483,6 +2484,7 @@ export interface components {
             needsPrivateContent?: boolean;
             listing?: components["schemas"]["ListingView"];
             applyLine?: components["schemas"]["ApplicationView"];
+            coverUrl?: string;
         };
         ListingView: {
             id?: string;
