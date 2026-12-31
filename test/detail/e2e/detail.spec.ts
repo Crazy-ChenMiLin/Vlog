@@ -18,6 +18,7 @@ test("登录后可以在详情页打开知文问答并查看相关推荐", async
   await page.route("**/api/**", (route) => {
     const { pathname } = new URL(route.request().url());
     if (pathname === "/api/v1/auth/me") return route.fulfill({ json: user });
+    if (pathname === "/api/v1/comments") return route.fulfill({ json: [] });
     if (pathname === "/api/v1/knowposts/detail/123") {
       return route.fulfill({ json: {
         id: "123", title: "测试知文", status: "published", visible: "public", tags: ["Java"], canRead: true,
@@ -31,7 +32,8 @@ test("登录后可以在详情页打开知文问答并查看相关推荐", async
     return route.fulfill({ json: { items: [] } });
   });
   await page.goto("/post/123");
+  await expect(page.getByRole("heading", { name: "测试知文" })).toBeVisible();
   await expect(page.getByRole("link", { name: /相关知文/ })).toBeVisible();
-  await page.getByRole("button", { name: "AI 问答" }).filter({ visible: true }).click();
+  await page.getByRole("button", { name: "打开知文问答" }).click();
   await expect(page.getByRole("complementary", { name: "知文问答" })).toBeVisible();
 });
