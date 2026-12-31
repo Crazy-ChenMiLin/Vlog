@@ -46,7 +46,9 @@ function buildResizeBridgeScript(channelId: string): string {
 }
 
 export function buildSandboxedHtml(rawHtml: string, channelId: string): string {
-  const cleaned = rawHtml.replace(/<base\b[^>]*>/gi, "");
+  const cleaned = rawHtml
+    .replace(/<base\b[^>]*>/gi, "")
+    .replace(/<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/gi, "");
   const securityMeta =
     `<meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}">` +
     `<meta name="referrer" content="no-referrer">`;

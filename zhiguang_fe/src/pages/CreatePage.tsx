@@ -97,6 +97,7 @@ const CreatePage = () => {
   const titleRef = useRef<HTMLInputElement>(null);
   const contentRef = useRef<HTMLTextAreaElement>(null);
   const htmlCodeRef = useRef<HTMLTextAreaElement>(null);
+  const htmlReadSeqRef = useRef(0);
 
   // 顶部错误提示 4 秒后自动消失；手动关闭会清掉计时器
   useEffect(() => {
@@ -227,22 +228,27 @@ const CreatePage = () => {
   };
 
   const handleHtmlItemsChange = (items: UploadFileItem[]) => {
+    const seq = ++htmlReadSeqRef.current;
     setHtmlItems(items);
     const nextFile = items[0]?.file;
     if (!nextFile) {
       setHtmlContent("");
       return;
     }
-    setError(null);
     void readFileAsText(nextFile)
       .then(text => {
+        if (seq !== htmlReadSeqRef.current) return;
         setHtmlContent(text);
+        if ((text.match(/\uFFFD/g)?.length ?? 0) >= 3) {
+          setError("检测到乱码，请使用 UTF-8 编码保存 HTML 后重新上传");
+        }
         if (!title.trim()) {
           const baseName = nextFile.name.replace(/\.(?:html|htm)$/i, "").slice(0, 50);
           if (baseName) setTitle(baseName);
         }
       })
       .catch(err => {
+        if (seq !== htmlReadSeqRef.current) return;
         setHtmlItems([]);
         setHtmlContent("");
         setError(err instanceof Error ? err.message : "读取 HTML 文件失败");
@@ -250,6 +256,7 @@ const CreatePage = () => {
   };
 
   const handleRemoveHtmlFile = () => {
+    htmlReadSeqRef.current += 1;
     setHtmlItems([]);
     setHtmlContent("");
   };
@@ -411,11 +418,10 @@ const CreatePage = () => {
       ) : null}
       <div className={styles.pageLayout}>
         <div className={styles.leftCol}>
-          <div className={styles.modeSwitch} role="tablist" aria-label="内容类型">
+          <div className={styles.modeSwitch} role="group" aria-label="内容类型">
             <button
               type="button"
-              role="tab"
-              aria-selected={contentMode === "markdown"}
+              aria-pressed={contentMode === "markdown"}
               className={contentMode === "markdown" ? `${styles.modeBtn} ${styles.modeBtnActive}` : styles.modeBtn}
               onClick={() => setContentMode("markdown")}
             >
@@ -423,8 +429,7 @@ const CreatePage = () => {
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={contentMode === "html"}
+              aria-pressed={contentMode === "html"}
               className={contentMode === "html" ? `${styles.modeBtn} ${styles.modeBtnActive}` : styles.modeBtn}
               onClick={() => setContentMode("html")}
             >
@@ -701,6 +706,7 @@ const CreatePage = () => {
                         value={htmlContent}
                         aria-required="true"
                         onChange={(e) => {
+                          htmlReadSeqRef.current += 1;
                           setHtmlContent(e.target.value);
                           if (htmlItems.length > 0) setHtmlItems([]);
                         }}

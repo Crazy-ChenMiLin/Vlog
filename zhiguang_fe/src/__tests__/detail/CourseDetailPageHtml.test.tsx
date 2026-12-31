@@ -137,4 +137,69 @@ describe("CourseDetailPage 交互网页渲染", () => {
     await waitFor(() => expect(screen.getByText("Markdown 正文段落")).toBeInTheDocument());
     expect(screen.getByLabelText("知文问答")).toBeInTheDocument();
   });
+
+  it("交互网页正文加载失败时展示降级提示且不暴露原始 HTML 直链", async () => {
+    mockedKnowpost.detail.mockResolvedValue({
+      id: "890422",
+      title: "加载失败的交互页",
+      description: "",
+      contentUrl: "https://cdn.example.com/posts/890422/content.html",
+      images: [],
+      tags: [],
+      authorNickname: "ChenMiLin",
+      authorId: "1001",
+      likeCount: 0,
+      favoriteCount: 0,
+      isTop: false,
+      visible: "public",
+      type: "interactive_html",
+      publishTime: "2026-12-31T04:00:00Z",
+      canRead: true
+    });
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error("network down")) as unknown as typeof fetch;
+
+    renderDetail();
+
+    await waitFor(() =>
+      expect(screen.getByText("正文暂时无法加载，可能为非公开内容或网络受限。")).toBeInTheDocument()
+    );
+    expect(screen.queryByRole("link", { name: "查看原文" })).not.toBeInTheDocument();
+  });
+
+  it("兼容 type=image_text 但 contentUrl 为 .html 的知文，并从 SEO description 中剥离脚本", async () => {
+    mockedKnowpost.detail.mockResolvedValue({
+      id: "890423",
+      title: "兼容历史 HTML 链接",
+      description: "",
+      contentUrl: "https://cdn.example.com/posts/890423/content.html?sig=1",
+      images: [],
+      tags: [],
+      authorNickname: "ChenMiLin",
+      authorId: "1001",
+      likeCount: 1,
+      favoriteCount: 0,
+      isTop: false,
+      visible: "public",
+      type: "image_text",
+      publishTime: "2026-12-31T04:00:00Z",
+      canRead: true
+    });
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(
+        "<!doctype html><html><head><style>body{color:red}</style></head><body><h1>系统流转</h1><script>var secretToken=123;</script></body></html>",
+        { status: 200 }
+      )
+    ) as unknown as typeof fetch;
+
+    renderDetail();
+
+    const iframe = await screen.findByTitle("兼容历史 HTML 链接");
+    expect(iframe.getAttribute("sandbox")).toBe("allow-scripts");
+    await waitFor(() => {
+      const metaDesc = document.querySelector('meta[name="description"]')?.getAttribute("content") ?? "";
+      expect(metaDesc).toContain("系统流转");
+      expect(metaDesc).not.toContain("secretToken");
+      expect(metaDesc).not.toContain("color:red");
+    });
+  });
 });

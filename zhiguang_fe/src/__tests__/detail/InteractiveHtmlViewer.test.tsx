@@ -28,13 +28,17 @@ describe("htmlSandbox 工具函数", () => {
     ).toBe(false);
   });
 
-  it("注入严格 CSP 并移除 base 标签", () => {
-    const raw = `<!doctype html><html><head><base href="https://evil.test/"><title>Demo</title></head><body><h1>Hello</h1><script>console.log(1)</script></body></html>`;
+  it("注入严格 CSP 并移除 base 与 meta refresh 标签，用户自定义 CSP 无法削弱策略", () => {
+    const raw = `<!doctype html><html><head><base href="https://evil.test/"><meta http-equiv="refresh" content="0;url=https://evil.test"><meta http-equiv="Content-Security-Policy" content="default-src *"><title>Demo</title></head><body><h1>Hello</h1><script>console.log(1)</script></body></html>`;
     const wrapped = buildSandboxedHtml(raw, "chan-1");
 
-    expect(wrapped).toContain(SANDBOX_CSP);
+    const injectedIndex = wrapped.indexOf(SANDBOX_CSP);
+    const userCspIndex = wrapped.indexOf("default-src *");
+    expect(injectedIndex).toBeGreaterThan(-1);
+    expect(injectedIndex).toBeLessThan(userCspIndex);
     expect(wrapped).toContain("connect-src 'none'");
     expect(wrapped).not.toMatch(/<base\b/i);
+    expect(wrapped).not.toMatch(/http-equiv\s*=\s*["']?refresh/i);
     expect(wrapped).toContain(SANDBOX_MESSAGE_SOURCE);
     expect(wrapped).toContain("<h1>Hello</h1>");
   });
@@ -87,25 +91,69 @@ describe("InteractiveHtmlViewer 组件", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("仅响应来自自身 iframe 的合法高度消息", () => {
+  it("仅响应来自自身 iframe 且 channelId/type 合法的高度消息并按区间限制", () => {
     render(<InteractiveHtmlViewer html={sampleHtml} title="高度测试" />);
     const iframe = screen.getByTitle("高度测试") as HTMLIFrameElement;
-    const channelMatch = iframe.getAttribute("srcdoc")?.match(/var c="([^"]+)"/);
-    expect(channelMatch?.[1]).toBeTruthy();
+    const channelId = iframe.getAttribute("srcdoc")?.match(/var c="([^"]+)"/)?.[1];
+    expect(channelId).toBeTruthy();
 
+    // 1. 来源不是当前 iframe（如 window）：应忽略，保持初始 520px
     act(() => {
       window.dispatchEvent(
         new MessageEvent("message", {
-          data: {
-            source: SANDBOX_MESSAGE_SOURCE,
-            channelId: channelMatch?.[1],
-            type: "resize",
-            height: 860
-          },
+          data: { source: SANDBOX_MESSAGE_SOURCE, channelId, type: "resize", height: 860 },
           source: window
         })
       );
     });
     expect(iframe.style.height).toBe("520px");
+
+    // 2. 来源匹配但 channelId 或 type 不合法：应忽略
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { source: SANDBOX_MESSAGE_SOURCE, channelId: "wrong-channel", type: "resize", height: 860 },
+          source: iframe.contentWindow
+        })
+      );
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { source: SANDBOX_MESSAGE_SOURCE, channelId, type: "other", height: 860 },
+          source: iframe.contentWindow
+        })
+      );
+    });
+    expect(iframe.style.height).toBe("520px");
+
+    // 3. 合法来源 + 合法 channelId + type=resize：更新高度并按 [360, 4000] 夹紧
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { source: SANDBOX_MESSAGE_SOURCE, channelId, type: "resize", height: 860 },
+          source: iframe.contentWindow
+        })
+      );
+    });
+    expect(iframe.style.height).toBe("860px");
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { source: SANDBOX_MESSAGE_SOURCE, channelId, type: "resize", height: 120 },
+          source: iframe.contentWindow
+        })
+      );
+    });
+    expect(iframe.style.height).toBe("360px");
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { source: SANDBOX_MESSAGE_SOURCE, channelId, type: "resize", height: 99999 },
+          source: iframe.contentWindow
+        })
+      );
+    });
+    expect(iframe.style.height).toBe("4000px");
   });
 });

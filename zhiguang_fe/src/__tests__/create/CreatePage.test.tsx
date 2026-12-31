@@ -191,7 +191,7 @@ describe("CreatePage 发布图文笔记", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("tab", { name: "交互网页 (HTML)" }));
+    await user.click(screen.getByRole("button", { name: "交互网页 (HTML)" }));
 
     const htmlSource = "<!doctype html><html><body><h1>系统架构图</h1><p>点击节点看详情</p></body></html>";
     const htmlFile = new File([htmlSource], "系统架构演示.html", { type: "text/html" });
@@ -209,6 +209,7 @@ describe("CreatePage 发布图文笔记", () => {
     await user.click(screen.getByRole("button", { name: "发布" }));
 
     await waitFor(() => expect(mockedKnowpost.publish).toHaveBeenCalledWith("9001"));
+    // 前端按契约声明 text/html + .html，服务端 presign 会将实际存储 Content-Type 强制归一化为 text/plain; charset=utf-8
     expect(mockedKnowpost.presign).toHaveBeenCalledWith(
       expect.objectContaining({
         scene: "knowpost_content",
@@ -226,15 +227,31 @@ describe("CreatePage 发布图文笔记", () => {
     );
   });
 
-  it("交互网页模式未提供 HTML 内容时阻止发布并提示", async () => {
+  it("交互网页模式未提供 HTML 内容时阻止发布并提示，且移除文件后不会回写过期读取结果", async () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("tab", { name: "交互网页 (HTML)" }));
+    await user.click(screen.getByRole("button", { name: "交互网页 (HTML)" }));
     await user.type(screen.getByLabelText(/标题/), "空的交互页");
     await user.click(screen.getByRole("button", { name: "发布" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent("请上传 HTML 文件或粘贴 HTML 代码");
     expect(mockedKnowpost.publish).not.toHaveBeenCalled();
+
+    let resolveText!: (value: string) => void;
+    const slowFile = new File(["<h1>延迟到达</h1>"], "slow.html", { type: "text/html" });
+    Object.defineProperty(slowFile, "text", {
+      value: () => new Promise<string>(resolve => { resolveText = resolve; })
+    });
+
+    await user.upload(screen.getByLabelText("上传交互网页 HTML 文件"), slowFile);
+    await waitFor(() => expect(screen.getByText("slow.html")).toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "移除" }));
+    await act(async () => {
+      resolveText("<h1>延迟到达</h1>");
+    });
+
+    expect(screen.queryByTitle("空的交互页")).not.toBeInTheDocument();
   });
 });
