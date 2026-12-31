@@ -14,9 +14,11 @@ import remarkGfm from "remark-gfm";
 import LikeFavBar from "@/components/common/LikeFavBar";
 import FollowButton from "@/components/common/FollowButton";
 import CommentSection from "@/components/common/CommentSection";
+import InteractiveHtmlViewer from "@/components/common/InteractiveHtmlViewer";
 import { useRagStream } from "@/features/rag/hooks/useRagStream";
 import { resolveApiUrl } from "@/services/apiClient";
 import MarketPanel from "@/features/market/MarketPanel";
+import { extractHtmlSummary, isInteractiveHtmlPost } from "@/utils/htmlSandbox";
 import {
   buildExcerpt,
   DEFAULT_DESCRIPTION,
@@ -193,12 +195,15 @@ const CourseDetailPage = () => {
     };
   }, [id, tokens?.accessToken, reloadKey]);
 
+  const isInteractiveHtml = isInteractiveHtmlPost(detail);
+
   const articleDescription = useMemo(() => {
     const desc = buildExcerpt(detail?.description, 160);
     if (desc) return desc;
-    const fromBody = buildExcerpt(contentText, 160);
+    const rawBody = isInteractiveHtml ? extractHtmlSummary(contentText, 240) : contentText;
+    const fromBody = buildExcerpt(rawBody, 160);
     return fromBody || DEFAULT_DESCRIPTION;
-  }, [detail?.description, contentText]);
+  }, [detail?.description, contentText, isInteractiveHtml]);
 
   const articleJsonLd = useMemo(() => {
     if (!detail || detail.visible !== "public") return null;
@@ -365,7 +370,7 @@ const CourseDetailPage = () => {
   };
 
   const startRag = (preset?: string) => {
-    if (!id || !detail || detail.canRead === false) return;
+    if (!id || !detail || detail.canRead === false || isInteractiveHtml) return;
     const question = (preset ?? ragQuestion).trim();
     if (!question) return;
     if (detail.visible !== "public") {
@@ -390,10 +395,10 @@ const CourseDetailPage = () => {
   };
 
   const publishedAt = formatPublishDate(detail?.publishTime);
-  const readingMinutes = estimateReadingMinutes(contentText);
+  const readingMinutes = isInteractiveHtml ? 0 : estimateReadingMinutes(contentText);
   const locked = detail?.canRead === false;
   const lead = detail?.description
-    && (locked || (contentText && !contentText.includes(detail.description.trim())))
+    && (locked || isInteractiveHtml || (contentText && !contentText.includes(detail.description.trim())))
     ? detail.description.trim() : null;
   const rawAuthorId = detail?.authorId ?? null;
   const derivedAuthorId =
@@ -492,10 +497,14 @@ const CourseDetailPage = () => {
                       {publishedAt ? (
                         <time dateTime={detail.publishTime}>{publishedAt}</time>
                       ) : null}
-                      {publishedAt && readingMinutes ? (
+                      {publishedAt && (readingMinutes || isInteractiveHtml) ? (
                         <span className={styles.dot} aria-hidden="true" />
                       ) : null}
-                      {readingMinutes ? <span>约 {readingMinutes} 分钟</span> : null}
+                      {isInteractiveHtml ? (
+                        <span className={styles.interactiveBadge}>交互网页</span>
+                      ) : readingMinutes ? (
+                        <span>约 {readingMinutes} 分钟</span>
+                      ) : null}
                       {detail.visible !== "public" ? (
                         <>
                           <span className={styles.dot} aria-hidden="true" />
@@ -566,7 +575,9 @@ const CourseDetailPage = () => {
               </div>
             ) : null}
 
-            <div className={`${styles.contentRow} ${locked ? styles.contentRowLocked : ""}`}>
+            <div
+              className={`${styles.contentRow} ${locked ? styles.contentRowLocked : ""} ${isInteractiveHtml ? styles.contentRowInteractive : ""}`}
+            >
               <div className={styles.contentMain}>
                 <MarketPanel
                   key={`${detail.id}:${user?.id ?? "guest"}`}
@@ -584,9 +595,13 @@ const CourseDetailPage = () => {
                     <div className={styles.skeletonLine} style={{ width: "76%" }} />
                   </div>
                 ) : contentText ? (
-                  <div className={`${styles.body} ${styles.markdown}`}>
-                    <MarkdownBody text={contentText} />
-                  </div>
+                  isInteractiveHtml ? (
+                    <InteractiveHtmlViewer html={contentText} title={detail.title} />
+                  ) : (
+                    <div className={`${styles.body} ${styles.markdown}`}>
+                      <MarkdownBody text={contentText} />
+                    </div>
+                  )
                 ) : contentError ? null : (
                   <p className={styles.bodyEmpty}>这篇知文还没有正文内容。</p>
                 )}
@@ -594,7 +609,7 @@ const CourseDetailPage = () => {
                 {contentError ? (
                   <div className={styles.contentNotice}>
                     <span>{contentError}</span>
-                    {detail.contentUrl ? (
+                    {detail.contentUrl && !isInteractiveHtml ? (
                       <a href={detail.contentUrl} target="_blank" rel="noreferrer">
                         查看原文
                       </a>
@@ -603,7 +618,7 @@ const CourseDetailPage = () => {
                 ) : null}
               </div>
 
-              {!locked && <aside className={`${styles.ragPanel} ${ragOpen ? "" : styles.ragHidden}`} aria-label="知文问答">
+              {!locked && !isInteractiveHtml && <aside className={`${styles.ragPanel} ${ragOpen ? "" : styles.ragHidden}`} aria-label="知文问答">
                 <div className={styles.ragHeader}>
                   <span className={styles.ragIcon} aria-hidden="true">
                     <SparkIcon width={18} height={18} />
@@ -720,7 +735,7 @@ const CourseDetailPage = () => {
                 </div>
               </aside>}
 
-              {!locked && <button
+              {!locked && !isInteractiveHtml && <button
                 type="button"
                 className={`${styles.ragFab} ${ragOpen ? styles.ragHidden : ""}`}
                 onClick={() => setRagOpen(true)}

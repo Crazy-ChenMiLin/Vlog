@@ -102,7 +102,7 @@ export type KnowpostDetailResponse = {
   faved?: boolean;
   isTop: boolean;
   visible: "public" | "followers" | "school" | "private" | "unlisted";
-  type: "image_text" | string;
+  type: "image_text" | "interactive_html" | string;
   publishTime?: string;
 };
 

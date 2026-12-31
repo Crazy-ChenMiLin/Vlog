@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Navigate, useNavigate } from "react-router-dom";
 import AppLayout from "@/components/layout/AppLayout";
 import MainHeader from "@/components/layout/MainHeader";
 import DocumentFileUpload from "@/components/common/DocumentFileUpload";
 import type { UploadFileItem } from "@/components/common/DocumentFileUpload";
+import InteractiveHtmlViewer from "@/components/common/InteractiveHtmlViewer";
 import AuthStatus from "@/features/auth/AuthStatus";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/services/apiClient";
 import { computeSha256, knowpostService, uploadToPresigned } from "@/services/knowpostService";
+import { extractHtmlSummary, MAX_INTERACTIVE_HTML_BYTES } from "@/utils/htmlSandbox";
 import styles from "./CreatePage.module.css";
 
 const SUGGESTED_TAGS = [
@@ -30,6 +32,25 @@ const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.
 
 const MAX_VIDEO_SIZE = 500 * 1024 * 1024; // 500MB，单次 PUT 直传的舒适上限
 const VIDEO_ACCEPT = "video/mp4,video/webm,.mov,.mkv";
+const HTML_ACCEPT = ".html,.htm,text/html";
+
+async function readFileAsText(file: File): Promise<string> {
+  if (typeof file.text === "function") {
+    return await file.text();
+  }
+  return await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(new Error("读取 HTML 文件失败"));
+    reader.readAsText(file, "utf-8");
+  });
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 const DefaultDevilGraphic = () => (
   <svg viewBox="0 0 100 100" width="80" height="80">
@@ -51,8 +72,14 @@ const CreatePage = () => {
   const { user, tokens, isLoading, refresh } = useAuth();
   const navigate = useNavigate();
 
+  const [contentMode, setContentMode] = useState<"markdown" | "html">("markdown");
+  const [htmlInputMode, setHtmlInputMode] = useState<"file" | "code">("file");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [summary, setSummary] = useState("");
+  const [htmlContent, setHtmlContent] = useState("");
+  const [htmlReading, setHtmlReading] = useState(false);
+  const [htmlItems, setHtmlItems] = useState<UploadFileItem[]>([]);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [showAllTags, setShowAllTags] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -70,6 +97,9 @@ const CreatePage = () => {
   const [postId, setPostId] = useState<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const contentRef = useRef<HTMLTextAreaElement>(null);
+  const htmlCodeRef = useRef<HTMLTextAreaElement>(null);
+  const htmlUploadRef = useRef<HTMLDivElement>(null);
+  const htmlReadSeqRef = useRef(0);
 
   // 顶部错误提示 4 秒后自动消失；手动关闭会清掉计时器
   useEffect(() => {
@@ -94,6 +124,15 @@ const CreatePage = () => {
       ? videoItems[0].url
       : null;
   const videoUploading = videoItems.some(it => it.status === "uploading" || it.status === "ready");
+
+  const htmlBytes = useMemo(
+    () => (htmlContent ? new Blob([htmlContent]).size : 0),
+    [htmlContent]
+  );
+  const htmlSummaryPreview = useMemo(
+    () => (contentMode === "html" && htmlContent ? extractHtmlSummary(htmlContent, 80) : ""),
+    [contentMode, htmlContent]
+  );
 
   // 所有 hooks 之后再判断登录态：未登录直接去登录页，避免写完才在发布时报 401。
   if (isLoading) {
@@ -199,12 +238,54 @@ const CreatePage = () => {
     setImageItems([]);
   };
 
+  const handleHtmlItemsChange = (items: UploadFileItem[]) => {
+    const seq = ++htmlReadSeqRef.current;
+    setHtmlItems(items);
+    const nextFile = items[0]?.file;
+    if (!nextFile) {
+      setHtmlReading(false);
+      setHtmlContent("");
+      return;
+    }
+    setHtmlReading(true);
+    setHtmlContent("");
+    void readFileAsText(nextFile)
+      .then(text => {
+        if (seq !== htmlReadSeqRef.current) return;
+        setHtmlReading(false);
+        setHtmlContent(text);
+        if ((text.match(/\uFFFD/g)?.length ?? 0) >= 3) {
+          setError("检测到乱码，请使用 UTF-8 编码保存 HTML 后重新上传");
+        }
+        if (!title.trim()) {
+          const baseName = nextFile.name.replace(/\.(?:html|htm)$/i, "").slice(0, 50);
+          if (baseName) setTitle(baseName);
+        }
+      })
+      .catch(err => {
+        if (seq !== htmlReadSeqRef.current) return;
+        setHtmlReading(false);
+        setHtmlItems([]);
+        setHtmlContent("");
+        setError(err instanceof Error ? err.message : "读取 HTML 文件失败");
+      });
+  };
+
+  const handleRemoveHtmlFile = () => {
+    htmlReadSeqRef.current += 1;
+    setHtmlReading(false);
+    setHtmlItems([]);
+    setHtmlContent("");
+  };
+
   const handleToggleTag = (tag: string) => {
     if (selectedTags.includes(tag)) {
       setSelectedTags(prev => prev.filter(t => t !== tag));
     } else {
       setSelectedTags(prev => [...prev, tag]);
-      setContent(prev => (prev ? `${prev} #${tag}` : `#${tag}`));
+      if (contentMode === "markdown") {
+        setContent(prev => (prev ? `${prev} #${tag}` : `#${tag}`));
+      }
     }
   };
 
@@ -222,9 +303,26 @@ const CreatePage = () => {
       titleRef.current?.focus();
       return;
     }
-    if (!content.trim()) {
+    if (contentMode === "markdown" && !content.trim()) {
       setError("请填写笔记正文描述");
       contentRef.current?.focus();
+      return;
+    }
+    if (contentMode === "html" && htmlReading) {
+      setError("HTML 文件读取中，请稍候");
+      return;
+    }
+    if (contentMode === "html" && !htmlContent.trim()) {
+      setError("请上传 HTML 文件或粘贴 HTML 代码");
+      if (htmlInputMode === "code") {
+        htmlCodeRef.current?.focus();
+      } else {
+        htmlUploadRef.current?.focus();
+      }
+      return;
+    }
+    if (contentMode === "html" && htmlBytes > MAX_INTERACTIVE_HTML_BYTES) {
+      setError("交互网页文件大小请控制在 2MB 以内");
       return;
     }
     if (coverFailed) {
@@ -235,11 +333,11 @@ const CreatePage = () => {
       setError("封面上传中，请稍候");
       return;
     }
-    if (imageUploading) {
+    if (contentMode === "markdown" && imageUploading) {
       setError("图片上传中，请稍候");
       return;
     }
-    if (videoUploading) {
+    if (contentMode === "markdown" && videoUploading) {
       setError("视频上传中，请稍候");
       return;
     }
@@ -249,14 +347,17 @@ const CreatePage = () => {
       // 令牌只有 15 分钟，发布前先续期，避免长文写完点发布时刚好过期。
       await refresh();
       const id = await ensureDraft();
-      const file = new File([content], "content.md", { type: "text/markdown" });
+      const isHtmlMode = contentMode === "html";
+      const file = isHtmlMode
+        ? new File([htmlContent], "content.html", { type: "text/html" })
+        : new File([content], "content.md", { type: "text/markdown" });
       const size = file.size;
       const sha256 = await computeSha256(file);
       const presign = await knowpostService.presign({
         scene: "knowpost_content",
         postId: id,
-        contentType: "text/markdown",
-        ext: ".md"
+        contentType: isHtmlMode ? "text/html" : "text/markdown",
+        ext: isHtmlMode ? ".html" : ".md"
       });
       const { etag } = await uploadToPresigned(presign.putUrl, presign.headers, file);
 
@@ -267,15 +368,19 @@ const CreatePage = () => {
         sha256
       });
 
+      const resolvedDescription = isHtmlMode
+        ? (summary.trim() || extractHtmlSummary(htmlContent, 50))
+        : content.slice(0, 50);
+
       await knowpostService.update(id, {
         title: title.trim(),
         tags: selectedTags.length ? selectedTags : undefined,
         coverUrl: uploadedCoverUrl ?? (coverCleared ? "" : undefined),
-        imgUrls: uploadedImgUrls.filter(u => !u.startsWith("blob:")),
-        videoUrl: uploadedVideoUrl ?? undefined,
+        imgUrls: isHtmlMode ? [] : uploadedImgUrls.filter(u => !u.startsWith("blob:")),
+        videoUrl: isHtmlMode ? undefined : (uploadedVideoUrl ?? undefined),
         visible: visiblePublic ? "public" : "private",
         isTop: false,
-        description: content.slice(0, 50)
+        description: resolvedDescription
       });
 
       await knowpostService.publish(id);
@@ -335,6 +440,25 @@ const CreatePage = () => {
       ) : null}
       <div className={styles.pageLayout}>
         <div className={styles.leftCol}>
+          <div className={styles.modeSwitch} role="group" aria-label="内容类型">
+            <button
+              type="button"
+              aria-pressed={contentMode === "markdown"}
+              className={contentMode === "markdown" ? `${styles.modeBtn} ${styles.modeBtnActive}` : styles.modeBtn}
+              onClick={() => setContentMode("markdown")}
+            >
+              图文笔记
+            </button>
+            <button
+              type="button"
+              aria-pressed={contentMode === "html"}
+              className={contentMode === "html" ? `${styles.modeBtn} ${styles.modeBtnActive}` : styles.modeBtn}
+              onClick={() => setContentMode("html")}
+            >
+              交互网页 (HTML)
+            </button>
+          </div>
+
           <div className={styles.card}>
             <div className={styles.coverSection}>
               <div className={styles.imageCardHeader}>
@@ -380,6 +504,8 @@ const CreatePage = () => {
               )}
             </div>
 
+            {contentMode === "markdown" ? (
+              <>
             <div className={styles.mediaSectionDivider}>
               <div className={styles.imageCardHeader}>
                 <div className={styles.imageTitleWrap}>
@@ -474,6 +600,8 @@ const CreatePage = () => {
                 </div>
               )}
             </div>
+              </>
+            ) : null}
           </div>
 
           <div className={styles.card}>
@@ -495,21 +623,125 @@ const CreatePage = () => {
                 />
               </div>
 
-              <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel} htmlFor="note-content">
-                  正文<span className={styles.required} aria-hidden="true">*</span>
-                </label>
-                <textarea
-                  ref={contentRef}
-                  id="note-content"
-                  className={styles.bodyTextarea}
-                  placeholder="请输入正文"
-                  maxLength={1000}
-                  value={content}
-                  aria-required="true"
-                  onChange={(e) => setContent(e.target.value)}
-                />
-              </div>
+              {contentMode === "markdown" ? (
+                <div className={styles.fieldGroup}>
+                  <label className={styles.fieldLabel} htmlFor="note-content">
+                    正文<span className={styles.required} aria-hidden="true">*</span>
+                  </label>
+                  <textarea
+                    ref={contentRef}
+                    id="note-content"
+                    className={styles.bodyTextarea}
+                    placeholder="请输入正文"
+                    maxLength={1000}
+                    value={content}
+                    aria-required="true"
+                    onChange={(e) => setContent(e.target.value)}
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className={styles.fieldGroup}>
+                    <label className={styles.fieldLabel} htmlFor="note-summary">
+                      简介<span className={styles.optionalTag}>（选填）</span>
+                    </label>
+                    <input
+                      id="note-summary"
+                      type="text"
+                      className={styles.summaryInput}
+                      placeholder="用于列表展示，留空时自动提取网页文本"
+                      maxLength={200}
+                      value={summary}
+                      onChange={(e) => setSummary(e.target.value)}
+                    />
+                  </div>
+
+                  <div className={styles.fieldGroup}>
+                    <div className={styles.htmlLabelRow}>
+                      <label
+                        className={styles.fieldLabel}
+                        htmlFor={htmlInputMode === "code" ? "note-html" : "note-html-file"}
+                      >
+                        {htmlInputMode === "code" ? "HTML 代码" : "HTML 文件"}
+                        <span className={styles.required} aria-hidden="true">*</span>
+                      </label>
+                      <div className={styles.htmlSubSwitch}>
+                        <button
+                          type="button"
+                          className={htmlInputMode === "file" ? `${styles.subSwitchBtn} ${styles.subSwitchBtnActive}` : styles.subSwitchBtn}
+                          onClick={() => setHtmlInputMode("file")}
+                        >
+                          上传文件
+                        </button>
+                        <button
+                          type="button"
+                          className={htmlInputMode === "code" ? `${styles.subSwitchBtn} ${styles.subSwitchBtnActive}` : styles.subSwitchBtn}
+                          onClick={() => setHtmlInputMode("code")}
+                        >
+                          粘贴代码
+                        </button>
+                      </div>
+                    </div>
+
+                    {htmlInputMode === "file" ? (
+                      htmlItems.length > 0 ? (
+                        <div className={styles.htmlFileBar}>
+                          <span className={styles.htmlFileName}>{htmlItems[0].name}</span>
+                          <span className={styles.htmlFileMeta}>
+                            {formatBytes(htmlItems[0].size ?? new Blob([htmlContent]).size)}
+                          </span>
+                          <button
+                            type="button"
+                            className={styles.htmlRemoveBtn}
+                            onClick={handleRemoveHtmlFile}
+                          >
+                            移除
+                          </button>
+                        </div>
+                      ) : (
+                        <DocumentFileUpload
+                          className={styles.htmlUploader}
+                          inputId="note-html-file"
+                          value={htmlItems}
+                          onChange={handleHtmlItemsChange}
+                          autoUpload={false}
+                          accept={HTML_ACCEPT}
+                          limit={1}
+                          maxSize={MAX_INTERACTIVE_HTML_BYTES}
+                          showFileList={false}
+                          ariaLabel="上传交互网页 HTML 文件"
+                          onError={msg => setError(msg)}
+                        >
+                          <div ref={htmlUploadRef} className={styles.htmlUploadBox} role="button" tabIndex={0}>
+                            <span className={styles.htmlUploadPlus}>+</span>
+                            <span className={styles.uploadBoxHint}>点击 / 拖拽 / Ctrl+V 粘贴</span>
+                            <span className={styles.htmlFormatText}>.html / .htm · ≤ 2MB</span>
+                          </div>
+                        </DocumentFileUpload>
+                      )
+                    ) : (
+                      <textarea
+                        ref={htmlCodeRef}
+                        id="note-html"
+                        className={styles.htmlTextarea}
+                        placeholder="粘贴单文件 HTML 代码（支持内联 CSS / JS / SVG / Canvas）"
+                        value={htmlContent}
+                        aria-required="true"
+                        onChange={(e) => {
+                          htmlReadSeqRef.current += 1;
+                          setHtmlReading(false);
+                          const nextVal = e.target.value;
+                          setHtmlContent(nextVal);
+                          if (htmlItems.length > 0) setHtmlItems([]);
+                          if (new Blob([nextVal]).size > MAX_INTERACTIVE_HTML_BYTES) {
+                            setError("交互网页文件大小请控制在 2MB 以内");
+                          }
+                        }}
+                      />
+                    )}
+                  </div>
+                </>
+              )}
             </div>
 
             <div className={styles.tagsRow}>
@@ -535,49 +767,61 @@ const CreatePage = () => {
               </button>
             </div>
 
-            <div className={styles.editorToolbar}>
-              <div className={styles.toolButtons}>
-                <button
-                  type="button"
-                  className={styles.toolBtn}
-                  onClick={() => setContent((prev) => `${prev} #话题`)}
-                >
-                  # 话题 ⌄
-                </button>
-                <button
-                  type="button"
-                  className={styles.toolBtn}
-                  onClick={() => setContent((prev) => `${prev} @`)}
-                >
-                  @ 用户
-                </button>
-                <button
-                  type="button"
-                  className={styles.toolBtn}
-                  onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                >
-                  😊 表情
-                </button>
+            {contentMode === "markdown" ? (
+              <div className={styles.editorToolbar}>
+                <div className={styles.toolButtons}>
+                  <button
+                    type="button"
+                    className={styles.toolBtn}
+                    onClick={() => setContent((prev) => `${prev} #话题`)}
+                  >
+                    # 话题 ⌄
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.toolBtn}
+                    onClick={() => setContent((prev) => `${prev} @`)}
+                  >
+                    @ 用户
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.toolBtn}
+                    onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+                  >
+                    😊 表情
+                  </button>
 
-                {showEmojiPicker && (
-                  <div className={styles.emojiPopover}>
-                    {QUICK_EMOJIS.map((emoji) => (
-                      <button
-                        key={emoji}
-                        type="button"
-                        className={styles.emojiItem}
-                        onClick={() => handleAddEmoji(emoji)}
-                      >
-                        {emoji}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                  {showEmojiPicker && (
+                    <div className={styles.emojiPopover}>
+                      {QUICK_EMOJIS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          className={styles.emojiItem}
+                          onClick={() => handleAddEmoji(emoji)}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <span className={styles.wordCount}>{content.length}/1000</span>
               </div>
-
-              <span className={styles.wordCount}>{content.length}/1000</span>
-            </div>
+            ) : null}
           </div>
+
+          {contentMode === "html" && htmlContent.trim() ? (
+            <div className={styles.card}>
+              <div className={styles.htmlPreviewHeading}>沙箱预览</div>
+              <InteractiveHtmlViewer
+                html={htmlContent}
+                title={title.trim() || htmlItems[0]?.name || "交互网页预览"}
+              />
+            </div>
+          ) : null}
 
           <div className={styles.settingsCard}>
             <div
@@ -625,7 +869,7 @@ const CreatePage = () => {
               type="button"
               className={styles.publishBtn}
               onClick={handlePublish}
-              disabled={submitting || coverUploading || imageUploading || videoUploading}
+              disabled={submitting || coverUploading || imageUploading || videoUploading || htmlReading}
             >
               {submitting ? "发布中…" : "发布"}
             </button>
@@ -815,7 +1059,9 @@ const CreatePage = () => {
                           {title.trim() || "示例笔记标题"}
                         </h4>
                         <p className={styles.detailDesc}>
-                          {content.trim() || "输入正文描述，真诚有价值的分享予人温暖"}
+                          {contentMode === "html"
+                            ? (summary.trim() || htmlSummaryPreview || "交互网页内容")
+                            : (content.trim() || "输入正文描述，真诚有价值的分享予人温暖")}
                         </p>
                         {selectedTags.length > 0 && (
                           <div className={styles.detailTags}>
