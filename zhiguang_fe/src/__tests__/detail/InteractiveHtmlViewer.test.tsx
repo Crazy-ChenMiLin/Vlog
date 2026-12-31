@@ -1,0 +1,111 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import InteractiveHtmlViewer from "@/components/common/InteractiveHtmlViewer";
+import {
+  buildSandboxedHtml,
+  clampSandboxHeight,
+  extractHtmlSummary,
+  isInteractiveHtmlPost,
+  SANDBOX_CSP,
+  SANDBOX_MESSAGE_SOURCE
+} from "@/utils/htmlSandbox";
+
+describe("htmlSandbox 工具函数", () => {
+  it("识别 interactive_html 类型与 .html/.htm 正文链接", () => {
+    expect(isInteractiveHtmlPost({ type: "interactive_html", contentUrl: null })).toBe(true);
+    expect(
+      isInteractiveHtmlPost({
+        type: "image_text",
+        contentUrl: "https://cdn.example.com/posts/1/content.html?X-Amz-Signature=abc"
+      })
+    ).toBe(true);
+    expect(
+      isInteractiveHtmlPost({
+        type: "image_text",
+        contentUrl: "https://cdn.example.com/posts/1/content.md"
+      })
+    ).toBe(false);
+  });
+
+  it("注入严格 CSP 并移除 base 标签", () => {
+    const raw = `<!doctype html><html><head><base href="https://evil.test/"><title>Demo</title></head><body><h1>Hello</h1><script>console.log(1)</script></body></html>`;
+    const wrapped = buildSandboxedHtml(raw, "chan-1");
+
+    expect(wrapped).toContain(SANDBOX_CSP);
+    expect(wrapped).toContain("connect-src 'none'");
+    expect(wrapped).not.toMatch(/<base\b/i);
+    expect(wrapped).toContain(SANDBOX_MESSAGE_SOURCE);
+    expect(wrapped).toContain("<h1>Hello</h1>");
+  });
+
+  it("片段 HTML 自动包成完整文档", () => {
+    const wrapped = buildSandboxedHtml("<button>点我</button>", "chan-2");
+    expect(wrapped).toMatch(/^<!DOCTYPE html>/i);
+    expect(wrapped).toContain(SANDBOX_CSP);
+    expect(wrapped).toContain("<button>点我</button>");
+  });
+
+  it("抽取纯文本摘要时忽略 script 与 style", () => {
+    const html = `<html><head><style>.a{color:red}</style></head><body><h1>知光架构图</h1><p>点击节点查看详情</p><script>const secret = 1;</script></body></html>`;
+    expect(extractHtmlSummary(html, 50)).toBe("知光架构图 点击节点查看详情");
+  });
+
+  it("高度限制在合法范围内", () => {
+    expect(clampSandboxHeight(100)).toBe(360);
+    expect(clampSandboxHeight(720.2)).toBe(721);
+    expect(clampSandboxHeight(99999)).toBe(4000);
+    expect(clampSandboxHeight("bad")).toBeNull();
+  });
+});
+
+describe("InteractiveHtmlViewer 组件", () => {
+  const sampleHtml = "<!doctype html><html><body><h1>交互架构图</h1></body></html>";
+
+  it("使用无 allow-same-origin 的 iframe 沙箱渲染并支持源码与全屏切换", async () => {
+    const user = userEvent.setup();
+    render(<InteractiveHtmlViewer html={sampleHtml} title="系统架构" />);
+
+    const iframe = screen.getByTitle("系统架构") as HTMLIFrameElement;
+    expect(iframe.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(iframe.getAttribute("sandbox")).not.toContain("allow-same-origin");
+    expect(iframe.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(iframe.getAttribute("srcdoc")).toContain("connect-src 'none'");
+
+    await user.click(screen.getByRole("button", { name: "源码" }));
+    expect(screen.queryByTitle("系统架构")).not.toBeInTheDocument();
+    expect(screen.getByText(/交互架构图/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "源码" }));
+    expect(screen.getByTitle("系统架构")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "全屏" }));
+    expect(screen.getByRole("dialog", { name: "系统架构 全屏预览" })).toBeInTheDocument();
+    expect(screen.getByTitle("系统架构 全屏视图").getAttribute("sandbox")).toBe("allow-scripts");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("仅响应来自自身 iframe 的合法高度消息", () => {
+    render(<InteractiveHtmlViewer html={sampleHtml} title="高度测试" />);
+    const iframe = screen.getByTitle("高度测试") as HTMLIFrameElement;
+    const channelMatch = iframe.getAttribute("srcdoc")?.match(/var c="([^"]+)"/);
+    expect(channelMatch?.[1]).toBeTruthy();
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            source: SANDBOX_MESSAGE_SOURCE,
+            channelId: channelMatch?.[1],
+            type: "resize",
+            height: 860
+          },
+          source: window
+        })
+      );
+    });
+    expect(iframe.style.height).toBe("520px");
+  });
+});
