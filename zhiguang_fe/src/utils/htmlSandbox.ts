@@ -8,7 +8,7 @@ export const SANDBOX_CSP = [
   "default-src 'none'",
   "script-src 'unsafe-inline'",
   "style-src 'unsafe-inline'",
-  "img-src data: blob: https:",
+  "img-src data: blob:",
   "font-src data:",
   "media-src data: blob:",
   "connect-src 'none'",
@@ -42,7 +42,7 @@ export function clampSandboxHeight(value: unknown): number | null {
 function buildResizeBridgeScript(channelId: string): string {
   const safeChannel = JSON.stringify(channelId);
   const safeSource = JSON.stringify(SANDBOX_MESSAGE_SOURCE);
-  return `<script>(function(){var c=${safeChannel},s=${safeSource},last=0;function measure(){try{var d=document.documentElement,b=document.body;var h=Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0);if(h>0&&Math.abs(h-last)>2){last=h;window.parent.postMessage({source:s,channelId:c,type:"resize",height:h},"*");}}catch(e){}}window.addEventListener("load",function(){measure();setTimeout(measure,160);});window.addEventListener("resize",measure);if(typeof ResizeObserver!=="undefined"){var ro=new ResizeObserver(measure);if(document.documentElement)ro.observe(document.documentElement);if(document.body)ro.observe(document.body);}if(typeof MutationObserver!=="undefined"&&document.documentElement){new MutationObserver(measure).observe(document.documentElement,{childList:true,subtree:true,attributes:true});}setTimeout(measure,60);})();</script>`;
+  return `<script>(function(){var c=${safeChannel},s=${safeSource},last=0,raf=0;function measure(){raf=0;try{var d=document.documentElement,b=document.body;var h=Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0);if(h>0&&Math.abs(h-last)>2){last=h;window.parent.postMessage({source:s,channelId:c,type:"resize",height:h},"*");}}catch(e){}}function schedule(){if(!raf){raf=typeof requestAnimationFrame==="function"?requestAnimationFrame(measure):setTimeout(measure,16);}}window.addEventListener("load",function(){schedule();setTimeout(schedule,160);});window.addEventListener("resize",schedule);if(typeof ResizeObserver!=="undefined"){var ro=new ResizeObserver(schedule);if(document.documentElement)ro.observe(document.documentElement);if(document.body)ro.observe(document.body);}if(typeof MutationObserver!=="undefined"&&document.documentElement){new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});}setTimeout(schedule,60);})();</script>`;
 }
 
 export function buildSandboxedHtml(rawHtml: string, channelId: string): string {
@@ -94,5 +94,6 @@ export function extractHtmlSummary(rawHtml: string, maxLen = 50): string {
     .replace(/\s+/g, " ")
     .trim();
   if (!plain) return "";
-  return plain.length > maxLen ? plain.slice(0, maxLen) : plain;
+  const chars = Array.from(plain);
+  return chars.length > maxLen ? chars.slice(0, maxLen).join("") : plain;
 }

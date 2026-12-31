@@ -37,6 +37,8 @@ describe("htmlSandbox 工具函数", () => {
     expect(injectedIndex).toBeGreaterThan(-1);
     expect(injectedIndex).toBeLessThan(userCspIndex);
     expect(wrapped).toContain("connect-src 'none'");
+    expect(wrapped).toContain("img-src data: blob:");
+    expect(wrapped).not.toContain("img-src data: blob: https:");
     expect(wrapped).not.toMatch(/<base\b/i);
     expect(wrapped).not.toMatch(/http-equiv\s*=\s*["']?refresh/i);
     expect(wrapped).toContain(SANDBOX_MESSAGE_SOURCE);
@@ -86,9 +88,11 @@ describe("InteractiveHtmlViewer 组件", () => {
     await user.click(screen.getByRole("button", { name: "全屏" }));
     expect(screen.getByRole("dialog", { name: "系统架构 全屏预览" })).toBeInTheDocument();
     expect(screen.getByTitle("系统架构 全屏视图").getAttribute("sandbox")).toBe("allow-scripts");
+    expect(document.querySelectorAll("iframe")).toHaveLength(1);
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.querySelectorAll("iframe")).toHaveLength(1);
   });
 
   it("仅响应来自自身 iframe 且 channelId/type 合法的高度消息并按区间限制", () => {

@@ -78,6 +78,7 @@ const CreatePage = () => {
   const [content, setContent] = useState("");
   const [summary, setSummary] = useState("");
   const [htmlContent, setHtmlContent] = useState("");
+  const [htmlReading, setHtmlReading] = useState(false);
   const [htmlItems, setHtmlItems] = useState<UploadFileItem[]>([]);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [showAllTags, setShowAllTags] = useState(false);
@@ -97,6 +98,7 @@ const CreatePage = () => {
   const titleRef = useRef<HTMLInputElement>(null);
   const contentRef = useRef<HTMLTextAreaElement>(null);
   const htmlCodeRef = useRef<HTMLTextAreaElement>(null);
+  const htmlUploadRef = useRef<HTMLDivElement>(null);
   const htmlReadSeqRef = useRef(0);
 
   // 顶部错误提示 4 秒后自动消失；手动关闭会清掉计时器
@@ -232,12 +234,16 @@ const CreatePage = () => {
     setHtmlItems(items);
     const nextFile = items[0]?.file;
     if (!nextFile) {
+      setHtmlReading(false);
       setHtmlContent("");
       return;
     }
+    setHtmlReading(true);
+    setHtmlContent("");
     void readFileAsText(nextFile)
       .then(text => {
         if (seq !== htmlReadSeqRef.current) return;
+        setHtmlReading(false);
         setHtmlContent(text);
         if ((text.match(/\uFFFD/g)?.length ?? 0) >= 3) {
           setError("检测到乱码，请使用 UTF-8 编码保存 HTML 后重新上传");
@@ -249,6 +255,7 @@ const CreatePage = () => {
       })
       .catch(err => {
         if (seq !== htmlReadSeqRef.current) return;
+        setHtmlReading(false);
         setHtmlItems([]);
         setHtmlContent("");
         setError(err instanceof Error ? err.message : "读取 HTML 文件失败");
@@ -257,6 +264,7 @@ const CreatePage = () => {
 
   const handleRemoveHtmlFile = () => {
     htmlReadSeqRef.current += 1;
+    setHtmlReading(false);
     setHtmlItems([]);
     setHtmlContent("");
   };
@@ -291,9 +299,17 @@ const CreatePage = () => {
       contentRef.current?.focus();
       return;
     }
+    if (contentMode === "html" && htmlReading) {
+      setError("HTML 文件读取中，请稍候");
+      return;
+    }
     if (contentMode === "html" && !htmlContent.trim()) {
       setError("请上传 HTML 文件或粘贴 HTML 代码");
-      htmlCodeRef.current?.focus();
+      if (htmlInputMode === "code") {
+        htmlCodeRef.current?.focus();
+      } else {
+        htmlUploadRef.current?.focus();
+      }
       return;
     }
     if (contentMode === "html") {
@@ -690,7 +706,7 @@ const CreatePage = () => {
                           ariaLabel="上传交互网页 HTML 文件"
                           onError={msg => setError(msg)}
                         >
-                          <div className={styles.htmlUploadBox} role="button" tabIndex={0}>
+                          <div ref={htmlUploadRef} className={styles.htmlUploadBox} role="button" tabIndex={0}>
                             <span className={styles.htmlUploadPlus}>+</span>
                             <span className={styles.uploadBoxHint}>点击 / 拖拽 / Ctrl+V 粘贴</span>
                             <span className={styles.htmlFormatText}>.html / .htm · ≤ 2MB</span>
@@ -707,6 +723,7 @@ const CreatePage = () => {
                         aria-required="true"
                         onChange={(e) => {
                           htmlReadSeqRef.current += 1;
+                          setHtmlReading(false);
                           setHtmlContent(e.target.value);
                           if (htmlItems.length > 0) setHtmlItems([]);
                         }}
@@ -842,7 +859,7 @@ const CreatePage = () => {
               type="button"
               className={styles.publishBtn}
               onClick={handlePublish}
-              disabled={submitting || coverUploading || imageUploading || videoUploading}
+              disabled={submitting || coverUploading || imageUploading || videoUploading || htmlReading}
             >
               {submitting ? "发布中…" : "发布"}
             </button>

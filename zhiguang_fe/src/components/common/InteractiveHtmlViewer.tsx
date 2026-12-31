@@ -109,7 +109,7 @@ const InteractiveHtmlViewer = ({ html, title, className }: InteractiveHtmlViewer
         <pre className={styles.sourceCode}>
           <code>{html}</code>
         </pre>
-      ) : (
+      ) : !fullscreen ? (
         <iframe
           key={resetSeed}
           ref={iframeRef}
@@ -120,7 +120,7 @@ const InteractiveHtmlViewer = ({ html, title, className }: InteractiveHtmlViewer
           srcDoc={srcDoc}
           style={{ height: `${frameHeight}px` }}
         />
-      )}
+      ) : null}
 
       {fullscreen && typeof document !== "undefined"
         ? createPortal(

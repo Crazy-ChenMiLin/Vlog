@@ -189,6 +189,13 @@ describe("CreatePage 发布图文笔记", () => {
 
   it("切换到交互网页模式后可上传 HTML 文件、实时沙箱预览并按 .html 发布", async () => {
     const user = userEvent.setup();
+    mockedKnowpost.presign.mockResolvedValueOnce({
+      objectKey: "posts/9001/content.html",
+      putUrl: "https://upload.example.com/posts/9001/content.html",
+      publicUrl: "https://cdn.example.com/posts/9001/content.html",
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+      expiresIn: 600
+    });
     renderPage();
 
     await user.click(screen.getByRole("button", { name: "交互网页 (HTML)" }));
@@ -209,7 +216,7 @@ describe("CreatePage 发布图文笔记", () => {
     await user.click(screen.getByRole("button", { name: "发布" }));
 
     await waitFor(() => expect(mockedKnowpost.publish).toHaveBeenCalledWith("9001"));
-    // 前端按契约声明 text/html + .html，服务端 presign 会将实际存储 Content-Type 强制归一化为 text/plain; charset=utf-8
+    // 前端按契约声明 text/html + .html，直传时透传服务端归一化后的 text/plain; charset=utf-8 请求头
     expect(mockedKnowpost.presign).toHaveBeenCalledWith(
       expect.objectContaining({
         scene: "knowpost_content",
@@ -217,6 +224,11 @@ describe("CreatePage 发布图文笔记", () => {
         contentType: "text/html",
         ext: ".html"
       })
+    );
+    expect(mockedUpload).toHaveBeenCalledWith(
+      "https://upload.example.com/posts/9001/content.html",
+      { "Content-Type": "text/plain; charset=utf-8" },
+      expect.any(File)
     );
     expect(mockedKnowpost.update).toHaveBeenCalledWith(
       "9001",
