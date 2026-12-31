@@ -5,6 +5,10 @@ import java.util.List;
 
 public final class RecommendationConstant {
     public static final String SNAPSHOT_KEY_PREFIX = "feed:recommended:";
+    public static final String RELATED_SNAPSHOT_KEY_PREFIX = "feed:related:";
+    public static final int RELATED_AUTHOR_LIMIT = 20;
+    public static final int RELATED_TAG_LIMIT = 80;
+    public static final int RELATED_SNAPSHOT_LIMIT = 180;
     public static final Duration SNAPSHOT_TTL = Duration.ofMinutes(15);
     public static final int FOLLOWING_LIMIT = 200;
     public static final int CANDIDATE_LIMIT = 120;

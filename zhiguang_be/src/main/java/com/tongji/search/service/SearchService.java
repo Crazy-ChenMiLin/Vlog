@@ -2,6 +2,8 @@ package com.tongji.search.service;
 
 import com.tongji.search.api.dto.SearchResponse;
 import com.tongji.search.api.dto.SuggestResponse;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * 搜索服务接口：封装检索与联想能力，供控制器调用。
@@ -35,4 +37,6 @@ public interface SearchService {
      * @param size 返回条数
      */
     SuggestResponse suggest(String prefix, int size);
+
+    CompletableFuture<List<Long>> listPublishedIdsByTags(List<String> tags, long excludePostId, int limit);
 }

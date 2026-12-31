@@ -413,6 +413,10 @@ class TradeFullPipelineTest {
                 .andExpect(jsonPath("$.items[0].listingStatusLabel").value("在售"));
 
         // 3. Buyer sees locked post -> seller cannot buy -> buyer creates order
+        mockMvc.perform(get("/api/v1/knowposts/detail/{id}", postIdStr))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/knowposts/{id}/related", postIdStr))
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/knowposts/detail/{id}", postIdStr)
                         .header("Authorization", "Bearer " + buyerToken))
                 .andExpect(status().isOk())

@@ -9,6 +9,8 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -130,6 +132,17 @@ public class JwtService {
             return Long.parseLong(text);
         }
         throw new IllegalArgumentException("Invalid user id in token");
+    }
+
+    public long requireAccessUserId(Jwt jwt) {
+        if (jwt != null && "access".equals(extractTokenType(jwt))) {
+            try {
+                return extractUserId(jwt);
+            } catch (IllegalArgumentException e) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "登录令牌无效", e);
+            }
+        }
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录");
     }
 
     /**

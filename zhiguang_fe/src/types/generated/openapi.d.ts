@@ -1289,7 +1289,7 @@ export interface paths {
         };
         /**
          * 查询知文详情
-         * @description 公开知文可匿名访问；非公开知文仅作者本人可见，响应头禁用缓存。
+         * @description 需登录；非公开知文仅作者本人可见，响应头禁用缓存。
          */
         get: operations["detail"];
         put?: never;
@@ -1855,6 +1855,26 @@ export interface paths {
          * @description 仅管理员可访问；执行软删除，商品不存在或已删除返回 400。
          */
         delete: operations["delete_1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowposts/{id}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询知文相关推荐
+         * @description 需登录；按当前知文和收藏偏好推荐公开知文，游标仅适用于同一账号、知文与页大小。
+         */
+        get: operations["getRelatedFeed"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4875,6 +4895,59 @@ export interface operations {
         responses: {
             /** @description OK */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getRelatedFeed: {
+        parameters: {
+            query?: {
+                size?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 相关推荐页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RecommendedFeedResponse"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 当前知文不存在或不可见 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 游标已失效，请从第一页重新加载 */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 推荐暂不可用 */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

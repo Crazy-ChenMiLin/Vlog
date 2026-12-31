@@ -54,7 +54,7 @@ function App() {
       <Route path="/developers/api" element={<ApiDocsPage />} />
       <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
       <Route path="/profile/edit" element={<RequireAuth><EditProfilePage /></RequireAuth>} />
-      <Route path="/post/:id" element={<CourseDetailPage />} />
+      <Route path="/post/:id" element={<RequireAuth><CourseDetailPage /></RequireAuth>} />
       <Route path="/feedback" element={<RequireAuth><FeedbackPage /></RequireAuth>} />
       <Route path="/apply" element={<RequireAuth><ApplyPage /></RequireAuth>} />
       <Route path="/applications" element={<RequireAuth><MyApplicationsPage /></RequireAuth>} />

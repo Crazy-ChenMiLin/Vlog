@@ -43,6 +43,14 @@ public interface KnowPostMapper {
 
     List<KnowPostFeedRow> listPublicFeedTagsByIds(@Param("ids") List<Long> ids);
 
+    KnowPostFeedRow findFeedContext(@Param("id") long id, @Param("userId") long userId);
+
+    List<KnowPostFeedRow> listPublicFeedCandidatesByAuthor(@Param("authorId") long authorId,
+                                                          @Param("excludePostId") long excludePostId,
+                                                          @Param("limit") int limit);
+
+    List<KnowPostFeedRow> listPublicFeedCandidatesByIds(@Param("ids") List<Long> ids);
+
     List<KnowPostFeedRow> listPublicFeedByIds(@Param("ids") List<Long> ids,
                                             @Param("priceType") String priceType);
 

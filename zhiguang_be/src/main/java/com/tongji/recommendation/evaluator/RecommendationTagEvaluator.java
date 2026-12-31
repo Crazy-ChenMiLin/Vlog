@@ -21,12 +21,15 @@ public final class RecommendationTagEvaluator {
     }
 
     public static double scoreTagAffinity(List<String> candidateTags, Map<String, Integer> weights) {
-        if (weights.isEmpty()) return 0;
-        int matches = getDistinctTags(candidateTags).mapToInt(tag -> weights.getOrDefault(tag, 0)).sum();
-        return Math.min(matches, TAG_MATCH_WEIGHT_LIMIT) * TAG_MATCH_WEIGHT;
+        return Math.min(countTagMatches(candidateTags, weights), TAG_MATCH_WEIGHT_LIMIT) * TAG_MATCH_WEIGHT;
     }
 
-    private static Stream<String> getDistinctTags(List<String> tags) {
+    static int countTagMatches(List<String> tags, Map<String, Integer> weights) {
+        if (weights.isEmpty()) return 0;
+        return getDistinctTags(tags).mapToInt(tag -> weights.getOrDefault(tag, 0)).sum();
+    }
+
+    static Stream<String> getDistinctTags(List<String> tags) {
         return tags.stream().filter(Objects::nonNull)
                 .map(tag -> tag.strip().toLowerCase(Locale.ROOT))
                 .filter(tag -> !tag.isEmpty()).distinct();

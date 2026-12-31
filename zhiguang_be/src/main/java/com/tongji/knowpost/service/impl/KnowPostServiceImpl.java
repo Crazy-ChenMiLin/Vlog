@@ -11,6 +11,7 @@ import com.tongji.knowpost.config.KnowPostSchemaConfig;
 import com.tongji.knowpost.id.SnowflakeIdGenerator;
 import com.tongji.knowpost.mapper.KnowPostMapper;
 import com.tongji.knowpost.constant.KnowPostFeedConstant;
+import org.springframework.data.redis.core.script.RedisScript;
 import com.tongji.knowpost.pojo.entity.KnowPost;
 import com.tongji.knowpost.pojo.dto.KnowPostDetailRow;
 import com.tongji.knowpost.pojo.response.FeedPageResponse;
@@ -47,6 +48,11 @@ import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 public class KnowPostServiceImpl implements KnowPostService {
+    // Increment the generation and delete the item atomically so an in-flight DB read cannot restore it.
+    private static final RedisScript<Long> INVALIDATE_FEED_ITEM = RedisScript.of("""
+            redis.call('INCR', KEYS[1])
+            return redis.call('DEL', KEYS[2])
+            """, Long.class);
 
     private final KnowPostMapper mapper;
     private final SnowflakeIdGenerator idGen;
@@ -724,7 +730,7 @@ public class KnowPostServiceImpl implements KnowPostService {
         }
         
         // 2. 延长 Feed 流内容片段缓存
-        String itemKey = "feed:item:" + id;
+        String itemKey = KnowPostFeedConstant.ITEM_KEY_PREFIX + id;
         Long itemTtl = redis.getExpire(itemKey);
         if (itemTtl < target) {
             redis.expire(itemKey, java.time.Duration.ofSeconds(target));
@@ -762,6 +768,13 @@ public class KnowPostServiceImpl implements KnowPostService {
 
     private void invalidateCache(long id) {
         String pageKey = "knowpost:detail:" + id + ":v" + DETAIL_LAYOUT_VER;
+
+        try {
+            redis.execute(INVALIDATE_FEED_ITEM, List.of(KnowPostFeedConstant.ITEM_GENERATION_KEY,
+                    KnowPostFeedConstant.ITEM_KEY_PREFIX + id));
+        } catch (Exception e) {
+            log.warn("Feed 卡片缓存删除失败，id={}", id, e);
+        }
 
         try {
             redis.delete(pageKey);

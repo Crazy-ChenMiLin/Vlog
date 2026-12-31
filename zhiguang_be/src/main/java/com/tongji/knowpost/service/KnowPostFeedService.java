@@ -26,5 +26,11 @@ public interface KnowPostFeedService {
     /** 按传入的 ID 顺序返回符合可见性和价格筛选的卡片。 */
     List<FeedItemResponse> listPublicFeedItemsByIds(List<Long> ids, String priceType, long userId);
 
+    KnowPostFeedCandidateDTO getFeedContext(long postId, long userId);
+
+    List<KnowPostFeedCandidateDTO> listPublicFeedCandidatesByAuthor(long authorId, long excludePostId, int limit);
+
+    List<KnowPostFeedCandidateDTO> listPublicFeedCandidatesByIds(List<Long> ids);
+
     FeedPageResponse getMyPublished(long userId, int page, int size);
 }

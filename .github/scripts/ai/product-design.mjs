@@ -30,6 +30,10 @@ const DOC_RULES = [
       /(^|\/)pages\/.+\.tsx$|list|table|card|panel/i.test(path)
   },
   {
+    doc: "内容详情页设计.md",
+    test: (path) => /(detail|related|rail|rag)/i.test(path)
+  },
+  {
     doc: "导航栏设计.md",
     test: (path) =>
       /(^|\/)(App\.tsx$|.*layout\/|.*sidebar|.*header|.*footer|.*navigation|.*AppLayout|.*MainHeader|.*HeaderActions)/i.test(

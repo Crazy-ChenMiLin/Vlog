@@ -157,14 +157,12 @@ public class KnowPostController {
     /**
      * 知文详情（公开：published+public；非公开需作者本人）。
      */
-    @Operation(summary = "查询知文详情", description = "公开知文可匿名访问；非公开知文仅作者本人可见，响应头禁用缓存。")
+    @Operation(summary = "查询知文详情", description = "需登录；非公开知文仅作者本人可见，响应头禁用缓存。")
     @GetMapping("/detail/{id}")
     public KnowPostDetailResponse detail(@PathVariable("id") long id,
                                          @AuthenticationPrincipal Jwt jwt,
                                          jakarta.servlet.http.HttpServletResponse response) {
         response.setHeader("Cache-Control", "private, no-store");
-        Long userId = jwt == null || !"access".equals(jwt.getClaimAsString("token_type"))
-                ? null : jwtService.extractUserId(jwt);
-        return service.getDetail(id, userId);
+        return service.getDetail(id, jwtService.requireAccessUserId(jwt));
     }
 }
