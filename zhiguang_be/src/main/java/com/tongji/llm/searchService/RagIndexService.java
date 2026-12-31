@@ -87,6 +87,18 @@ public class RagIndexService {
             return 0;
         }
 
+        // 交互网页知文暂不接入 RAG 向量索引，避免原始 HTML/JS/CSS 污染检索切片。
+        if ("interactive_html".equalsIgnoreCase(row.getType())
+                || OssStorageService.isHtmlObjectKey(row.getContentObjectKey())) {
+            log.info("Post {} is interactive_html, skip RAG indexing", postId);
+            try {
+                deletePost(postId);
+            } catch (Exception e) {
+                log.warn("Skip RAG cleanup failed for interactive_html post {}: {}", postId, e.getMessage());
+            }
+            return 0;
+        }
+
         boolean privateContent = OssStorageService.isPrivatePostContent(postId, row.getContentObjectKey());
         if (!privateContent && !StringUtils.hasText(row.getContentUrl())) {
             log.warn("Post {} missing contentUrl or not found", postId);

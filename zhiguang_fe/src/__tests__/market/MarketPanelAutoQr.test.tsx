@@ -64,7 +64,6 @@ describe("MarketPanel 点开即扫码交互", () => {
     render(
       <MarketPanel
         detail={makeDetail(null)}
-        content=""
         accessToken="token-123"
         returnedOrder={null}
         onLogin={vi.fn()}
@@ -87,7 +86,6 @@ describe("MarketPanel 点开即扫码交互", () => {
     render(
       <MarketPanel
         detail={makeDetail(10)}
-        content=""
         accessToken="token-123"
         returnedOrder={null}
         onLogin={vi.fn()}
@@ -104,7 +102,6 @@ describe("MarketPanel 点开即扫码交互", () => {
     render(
       <MarketPanel
         detail={makeDetail(null)}
-        content=""
         accessToken={undefined}
         returnedOrder={null}
         onLogin={onLogin}
@@ -115,5 +112,49 @@ describe("MarketPanel 点开即扫码交互", () => {
     expect(mockedMarket.order).not.toHaveBeenCalled();
     expect(onLogin).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "登录后扫码购买" })).toBeInTheDocument();
+  });
+
+  it("作者查看刚发布的免费知文时不展示收费申请表单（收费申请统一在商品申请页）", () => {
+    const authorDetail: KnowpostDetailResponse = {
+      ...makeDetail(null),
+      canRead: true,
+      canApply: true,
+      listing: null,
+      applyLine: null,
+      hasEntitlement: false
+    };
+    const { container } = render(
+      <MarketPanel
+        detail={authorDetail}
+        accessToken="token-123"
+        returnedOrder={null}
+        onLogin={vi.fn()}
+        onChanged={vi.fn()}
+      />
+    );
+
+    expect(container).toBeEmptyDOMElement();
+    expect(mockedMarket.applicationRules).not.toHaveBeenCalled();
+    expect(screen.queryByText("单篇收费")).not.toBeInTheDocument();
+  });
+
+  it("已购买读者保留权益提示", () => {
+    const purchasedDetail: KnowpostDetailResponse = {
+      ...makeDetail(null),
+      canRead: true,
+      hasEntitlement: true,
+      canApply: false
+    };
+    render(
+      <MarketPanel
+        detail={purchasedDetail}
+        accessToken="token-123"
+        returnedOrder={null}
+        onLogin={vi.fn()}
+        onChanged={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("已购买，可永久阅读。")).toBeInTheDocument();
   });
 });

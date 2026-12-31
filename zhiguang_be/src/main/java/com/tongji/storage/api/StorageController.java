@@ -86,6 +86,10 @@ public class StorageController {
             if (!ext.matches("\\.[A-Za-z0-9]{1,12}")) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "正文扩展名不合法");
             }
+            if (OssStorageService.isHtmlUpload(ext, contentType)) {
+                ext = ".html";
+                contentType = OssStorageService.SAFE_HTML_CONTENT_TYPE;
+            }
             boolean usePrivate = ossStorageService.privateContentEnabled()
                     || OssStorageService.isPrivateContent(post.getContentObjectKey()) || marketReadPolicy.isPaid(postId);
             objectKey = usePrivate ? OssStorageService.privatePostKey(postId, ext) : "posts/" + postId + "/content" + ext;

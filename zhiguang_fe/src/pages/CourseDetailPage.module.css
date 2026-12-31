@@ -235,6 +235,15 @@
   font-size: 11.5px;
 }
 
+.interactiveBadge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(195, 95, 47, 0.12);
+  color: var(--color-primary-strong);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
 .tagList {
   max-width: 700px;
   display: flex;
@@ -350,6 +359,10 @@
 
 .contentRowLocked .contentMain {
   max-width: 42rem;
+}
+
+.contentRowInteractive .contentMain {
+  max-width: none;
 }
 
 .body {

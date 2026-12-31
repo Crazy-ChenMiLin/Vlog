@@ -68,6 +68,9 @@ public class KnowPostServiceImpl implements KnowPostService {
     private final HotKeyDetector hotKey;
     private static final Logger log = LoggerFactory.getLogger(KnowPostServiceImpl.class);
     private static final int DETAIL_LAYOUT_VER = 5; // v5: 详情响应新增独立 coverUrl 字段
+    public static final String TYPE_IMAGE_TEXT = "image_text";
+    public static final String TYPE_INTERACTIVE_HTML = "interactive_html";
+    public static final long MAX_INTERACTIVE_HTML_BYTES = 2L * 1024 * 1024;
     private final ConcurrentHashMap<String, Object> singleFlight = new ConcurrentHashMap<>();
     private final RagIndexService ragIndexService;
     private final OutboxMapper outboxMapper;
@@ -150,6 +153,10 @@ public class KnowPostServiceImpl implements KnowPostService {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "请使用当前知文的正文上传地址");
         }
         if (privateContent) storage.verifyPrivateContent(objectKey);
+        boolean isHtml = OssStorageService.isHtmlObjectKey(objectKey);
+        if (isHtml && (size == null || size <= 0 || size > MAX_INTERACTIVE_HTML_BYTES)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "交互网页文件大小需在 2MB 以内");
+        }
         // 1.缓存双删
         invalidateCache(id);
         // 2.outin box更新es
@@ -161,6 +168,7 @@ public class KnowPostServiceImpl implements KnowPostService {
                 .contentSize(size)
                 .contentSha256(sha256)
                 .contentUrl(privateContent ? null : publicUrl(objectKey))
+                .type(isHtml ? TYPE_INTERACTIVE_HTML : TYPE_IMAGE_TEXT)
                 .updateTime(Instant.now())
                 .build();
 
@@ -217,7 +225,6 @@ public class KnowPostServiceImpl implements KnowPostService {
                 .visible(visible)
                 .isTop(isTop)
                 .description(description)
-                .type("image_text")
                 .updateTime(Instant.now())
                 .build();
 

@@ -55,6 +55,7 @@
             <if test="contentEtag != null">content_etag = #{contentEtag},</if>
             <if test="contentSize != null">content_size = #{contentSize},</if>
             <if test="contentSha256 != null">content_sha256 = #{contentSha256},</if>
+            <if test="type != null">type = #{type},</if>
             update_time = #{updateTime}
         </set>
         WHERE id = #{id} AND creator_id = #{creatorId}

@@ -37,6 +37,8 @@ public class OssStorageService {
 
     private final OssProperties props;
     private static final String PRIVATE_PREFIX = "private/posts/";
+    /** 交互网页在对象存储中统一以纯文本保存/返回，防止直接打开原始链接绕过前端 iframe 沙箱执行脚本。 */
+    public static final String SAFE_HTML_CONTENT_TYPE = "text/plain; charset=utf-8";
 
     public boolean privateContentEnabled() {
         return StringUtils.hasText(props.getPrivateContentBucket())
@@ -63,6 +65,24 @@ public class OssStorageService {
         String prefix = PRIVATE_PREFIX + postId + "/content/";
         return key != null && key.startsWith(prefix)
                 && key.substring(prefix.length()).matches("[a-f0-9-]{36}\\.[A-Za-z0-9]{1,12}");
+    }
+
+    public static boolean isHtmlObjectKey(String objectKey) {
+        if (objectKey == null) {
+            return false;
+        }
+        String lower = objectKey.toLowerCase(java.util.Locale.ROOT);
+        return lower.endsWith(".html") || lower.endsWith(".htm");
+    }
+
+    public static boolean isHtmlUpload(String ext, String contentType) {
+        if (ext != null) {
+            String lowerExt = ext.toLowerCase(java.util.Locale.ROOT);
+            if (".html".equals(lowerExt) || ".htm".equals(lowerExt)) {
+                return true;
+            }
+        }
+        return contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("text/html");
     }
 
     public static String privatePostKey(long postId, String extension) {
@@ -109,10 +129,15 @@ public class OssStorageService {
     public String signPrivateContent(String objectKey) {
         ensureConfigured();
         String bucket = contentBucket(objectKey);
+        Map<String, String> queryParams = isHtmlObjectKey(objectKey)
+                ? Map.of(
+                        "response-cache-control", "private, no-store",
+                        "response-content-type", SAFE_HTML_CONTENT_TYPE)
+                : Map.of("response-cache-control", "private, no-store");
         try {
             return buildPresignClient().getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
                     .method(Method.GET).bucket(bucket).object(objectKey).expiry(120)
-                    .extraQueryParams(Map.of("response-cache-control", "private, no-store")).build());
+                    .extraQueryParams(queryParams).build());
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "暂时无法生成正文读取地址", e);
         }
