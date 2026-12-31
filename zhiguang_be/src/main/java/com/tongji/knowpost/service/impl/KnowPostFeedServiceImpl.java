@@ -17,6 +17,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +27,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -35,6 +37,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.tongji.knowpost.constant.KnowPostFeedConstant.PUBLIC_FRAGMENT_SUFFIX;
+import static com.tongji.knowpost.constant.KnowPostFeedConstant.ITEM_GENERATION_KEY;
+import static com.tongji.knowpost.constant.KnowPostFeedConstant.ITEM_KEY_PREFIX;
 
 @Service
 public class KnowPostFeedServiceImpl implements KnowPostFeedService {
@@ -52,6 +56,11 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
     private static final int LAYOUT_VER = 2;
     private static final int PUBLIC_LAYOUT_VER = 3;
     private static final List<String> FEED_METRICS = List.of("like", "fav");
+    private static final RedisScript<Long> WRITE_ITEM = RedisScript.of("""
+            if (redis.call('GET', KEYS[1]) or '0') ~= ARGV[1] then return 0 end
+            redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3])
+            return 1
+            """, Long.class);
     private final ConcurrentHashMap<String, Object> singleFlight = new ConcurrentHashMap<>();
 
     @Autowired
@@ -196,6 +205,7 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
 
             // 数据库回源：读取 size+1 以判断是否有下一页，后裁剪为当前页
             int offset = (safePage - 1) * safeSize;
+            String itemGeneration = getItemGeneration();
             List<KnowPostFeedRow> rows = KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)
                     ? mapper.listFeedPublic(safeSize + 1, offset, normalizedPriceType)
                     : mapper.listFeedPublicWithoutCover(safeSize + 1, offset, normalizedPriceType);
@@ -213,12 +223,10 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
 
             FeedPageResponse respForCache = new FeedPageResponse(items, safePage, safeSize, hasMore);
             // 片段缓存（ids/item/count）TTL 更长并加入随机抖动，降低同一时刻大量过期
-            int baseTtl = 60;
-            int jitter = ThreadLocalRandom.current().nextInt(30);
-            Duration frTtl = Duration.ofSeconds(baseTtl + jitter);
+            Duration frTtl = getFragmentTtl();
 
             // 写入片段缓存与本地缓存
-            writeCaches(localPageKey, idsKey, safePage, safeSize, items, hasMore, frTtl);
+            writeCaches(localPageKey, idsKey, safePage, safeSize, items, hasMore, frTtl, itemGeneration);
             feedPublicCache.put(localPageKey, respForCache);
 
             // 返回时覆盖用户维度状态，不写回缓存
@@ -235,9 +243,31 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
     @Override
     public List<KnowPostFeedCandidateDTO> listPublicFeedCandidates(int limit, String priceType, List<Long> authorIds) {
         return mapper.listPublicFeedCandidates(limit, normalizePriceType(priceType), authorIds).stream()
-                .map(row -> new KnowPostFeedCandidateDTO(row.getId(), row.getCreatorId(), row.getPublishTime(),
-                        parseStringArray(row.getTags())))
+                .map(this::toCandidate)
                 .toList();
+    }
+
+    @Override
+    public KnowPostFeedCandidateDTO getFeedContext(long postId, long userId) {
+        KnowPostFeedRow row = mapper.findFeedContext(postId, userId);
+        return row == null ? null : toCandidate(row);
+    }
+
+    @Override
+    public List<KnowPostFeedCandidateDTO> listPublicFeedCandidatesByAuthor(long authorId, long excludePostId, int limit) {
+        return mapper.listPublicFeedCandidatesByAuthor(authorId, excludePostId, limit).stream()
+                .map(this::toCandidate).toList();
+    }
+
+    @Override
+    public List<KnowPostFeedCandidateDTO> listPublicFeedCandidatesByIds(List<Long> ids) {
+        if (ids.isEmpty()) return List.of();
+        return mapper.listPublicFeedCandidatesByIds(ids).stream().map(this::toCandidate).toList();
+    }
+
+    private KnowPostFeedCandidateDTO toCandidate(KnowPostFeedRow row) {
+        return new KnowPostFeedCandidateDTO(row.getId(), row.getCreatorId(), row.getPublishTime(),
+                parseStringArray(row.getTags()));
     }
 
     @Override
@@ -250,16 +280,84 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
     @Override
     public List<FeedItemResponse> listPublicFeedItemsByIds(List<Long> ids, String priceType, long userId) {
         if (ids.isEmpty()) return List.of();
-        List<KnowPostFeedRow> fetched = KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)
-                ? mapper.listPublicFeedByIds(ids, normalizePriceType(priceType))
-                : mapper.listPublicFeedByIdsWithoutCover(ids, normalizePriceType(priceType));
-        Map<Long, KnowPostFeedRow> rowsById = fetched.stream()
-                .collect(Collectors.toMap(KnowPostFeedRow::getId, row -> row));
-        List<KnowPostFeedRow> rows = ids.stream().map(rowsById::get).filter(Objects::nonNull).toList();
-        if (rows.isEmpty()) return List.of();
-        List<String> visibleIds = rows.stream().map(row -> row.getId().toString()).toList();
+        List<Long> distinctIds = ids.stream().distinct().toList();
+        List<String> keys = new ArrayList<>(distinctIds.size() + 1);
+        keys.add(ITEM_GENERATION_KEY);
+        distinctIds.forEach(id -> keys.add(ITEM_KEY_PREFIX + id));
+        List<String> cached = getFragmentValues(keys);
+        String generation = cached.size() == keys.size() ? Objects.toString(cached.getFirst(), "0") : null;
+        Map<Long, FeedItemResponse> cards = new HashMap<>();
+        List<Long> misses = new ArrayList<>();
+        for (int i = 0; i < distinctIds.size(); i++) {
+            long id = distinctIds.get(i);
+            FeedItemResponse card = generation == null ? null : readItem(cached.get(i + 1), Long.toString(id));
+            if (card == null) misses.add(id);
+            else cards.put(id, card);
+        }
+        if (!misses.isEmpty()) {
+            List<KnowPostFeedRow> rows = KnowPostSchemaConfig.isCoverUrlAvailable(schemaConfig)
+                    ? mapper.listPublicFeedByIds(misses, "all")
+                    : mapper.listPublicFeedByIdsWithoutCover(misses, "all");
+            Duration ttl = getFragmentTtl();
+            for (FeedItemResponse card : mapRowsToItems(rows, null, false, id -> Map.of())) {
+                cards.put(Long.valueOf(card.id()), card);
+                writeItem(card, ttl, generation);
+            }
+        }
+        String filter = normalizePriceType(priceType);
+        List<FeedItemResponse> items = ids.stream().map(cards::get).filter(Objects::nonNull)
+                .filter(card -> "all".equals(filter) || "paid".equals(filter) == Boolean.TRUE.equals(card.isPaid()))
+                .toList();
+        if (items.isEmpty()) return List.of();
+        List<String> visibleIds = items.stream().map(FeedItemResponse::id).toList();
         Map<String, Map<String, Long>> countById = counterReadService.getCountsBatch("knowpost", visibleIds, FEED_METRICS);
-        return mapRowsToItems(rows, userId, false, id -> countById.getOrDefault(id, Map.of()));
+        return enrich(items, userId, countById);
+    }
+
+    private Duration getFragmentTtl() {
+        return Duration.ofSeconds(60 + ThreadLocalRandom.current().nextInt(31));
+    }
+
+    private List<String> getFragmentValues(List<String> keys) {
+        try {
+            List<String> values = redis.opsForValue().multiGet(keys);
+            return values == null ? List.of() : values;
+        } catch (Exception e) {
+            log.warn("feed item cache read failed", e);
+            return List.of();
+        }
+    }
+
+    private String getItemGeneration() {
+        try {
+            return Objects.toString(redis.opsForValue().get(ITEM_GENERATION_KEY), "0");
+        } catch (Exception e) {
+            log.warn("feed item generation unavailable", e);
+            return null;
+        }
+    }
+
+    private FeedItemResponse readItem(String json, String expectedId) {
+        if (json == null) return null;
+        try {
+            FeedItemResponse item = objectMapper.readValue(json, FeedItemResponse.class);
+            return item != null && expectedId.equals(item.id()) ? item : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void writeItem(FeedItemResponse card, Duration ttl, String generation) {
+        if (generation == null) return;
+        FeedItemResponse shared = new FeedItemResponse(card.id(), card.title(), card.description(), card.coverImage(),
+                card.tags(), card.authorAvatar(), card.authorNickname(), card.tagJson(), null, null,
+                null, null, null, card.isPaid(), card.priceFen(), null);
+        try {
+            redis.execute(WRITE_ITEM, List.of(ITEM_GENERATION_KEY, ITEM_KEY_PREFIX + card.id()),
+                    generation, objectMapper.writeValueAsString(shared), Long.toString(ttl.toSeconds()));
+        } catch (Exception e) {
+            log.warn("feed item cache write failed id={}", card.id(), e);
+        }
     }
 
     /**
@@ -275,9 +373,9 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
         int target = hotKey.ttlForPublic(baseTtl, hotKeyId);
         
         // 延长该内容的详情片段缓存
-        String itemKey = "feed:item:" + itemId;
+        String itemKey = ITEM_KEY_PREFIX + itemId;
         Long itemTtl = redis.getExpire(itemKey);
-        if (itemTtl < target) {
+        if (itemTtl != null && itemTtl >= 0 && itemTtl < target) {
             redis.expire(itemKey, Duration.ofSeconds(target));
         }
     }
@@ -290,6 +388,10 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
      * @return 叠加 liked/faved 的列表
      */
     private List<FeedItemResponse> enrich(List<FeedItemResponse> base, Long uid) {
+        return enrich(base, uid, null);
+    }
+
+    private List<FeedItemResponse> enrich(List<FeedItemResponse> base, Long uid, Map<String, Map<String, Long>> counts) {
         Set<Long> paidPostIds = new HashSet<>();
         if (uid != null) {
             for (FeedItemResponse it : base) {
@@ -321,6 +423,7 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
                     }
                 }
             }
+            Map<String, Long> metrics = counts == null ? null : counts.getOrDefault(it.id(), Map.of());
             out.add(new FeedItemResponse(
                     it.id(),
                     it.title(),
@@ -330,8 +433,8 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
                     it.authorAvatar(),
                     it.authorNickname(),
                     it.tagJson(),
-                    it.likeCount(),
-                    it.favoriteCount(),
+                    metrics == null ? it.likeCount() : metrics.getOrDefault("like", 0L),
+                    metrics == null ? it.favoriteCount() : metrics.getOrDefault("fav", 0L),
                     liked,
                     faved,
                     it.isTop(),
@@ -395,28 +498,15 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
         }
         List<String> idList = fragment.ids();
 
-        // 构造内容元数据（标题，内容等）的 Redis Key
-        List<String> itemKeys = new ArrayList<>(idList.size());
-        for (String id : idList) {
-            itemKeys.add("feed:item:" + id);
-        }
-        // 批量获取知文 元数据
-        List<String> itemJsons = redis.opsForValue().multiGet(itemKeys);
+        List<String> itemKeys = idList.stream().map(id -> ITEM_KEY_PREFIX + id).toList();
+        List<String> itemJsons = getFragmentValues(itemKeys);
 
         List<FeedItemResponse> items = new ArrayList<>(idList.size());
 
         for (int i = 0; i < idList.size(); i++) {
-            String itemJson = (itemJsons != null && i < itemJsons.size()) ? itemJsons.get(i) : null;
-            if (itemJson == null) {
-                // 缺失元数据片段，触发回源
-                return null;
-            }
-
-            try {
-                items.add(objectMapper.readValue(itemJson, FeedItemResponse.class));
-            } catch (Exception e) {
-                return null;
-            }
+            FeedItemResponse item = i < itemJsons.size() ? readItem(itemJsons.get(i), idList.get(i)) : null;
+            if (item == null) return null;
+            items.add(item);
         }
 
         //enrichment
@@ -465,7 +555,7 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
      * @param frTtl 片段缓存 TTL
      */
     private void writeCaches(String pageKey, String idsKey, int page, int size,
-                             List<FeedItemResponse> items, boolean hasMore, Duration frTtl) {
+                             List<FeedItemResponse> items, boolean hasMore, Duration frTtl, String itemGeneration) {
         // 页面键集合索引，用于按页面维度批量失效与清理（即使没有 Redis 整页缓存，依然保留反向索引用于本地缓存通知或其他用途）
         redis.opsForSet().add("feed:public:pages", pageKey);
 
@@ -476,11 +566,7 @@ public class KnowPostFeedServiceImpl implements KnowPostFeedService {
             redis.opsForSet().add(idxKey, pageKey);
             redis.expire(idxKey, frTtl);
 
-            try {
-                String itemKey = "feed:item:" + it.id();
-                String itemJson = objectMapper.writeValueAsString(it);
-                redis.opsForValue().set(itemKey, itemJson, frTtl);
-            } catch (Exception ignored) {}
+            writeItem(it, frTtl, itemGeneration);
         }
 
         if (!items.isEmpty()) {

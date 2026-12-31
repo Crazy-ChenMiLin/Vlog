@@ -31,6 +31,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.Set;
@@ -114,6 +117,20 @@ class KnowPostServiceImplTest {
                 schemaConfigProvider
         );
 
+    }
+
+    @Test
+    void invalidatesSharedFeedCardAfterMarketTransactionCommits() {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.invalidateMarketDetail(123L);
+            var keys = List.of("feed:item-generation", "feed:item:123");
+            verify(redis, never()).execute(any(RedisScript.class), eq(keys));
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+            verify(redis).execute(any(RedisScript.class), eq(keys));
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test

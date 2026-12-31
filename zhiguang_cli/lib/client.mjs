@@ -393,7 +393,7 @@ export class ZhiguangClient {
 
   async detail(postId) {
     const pathname = `/api/v1/knowposts/detail/${encodeURIComponent(String(postId))}`;
-    return this.requestWithOptionalAuth("GET", pathname);
+    return this.request("GET", pathname);
   }
 
   async mine({ page = 1, size = 20 } = {}) {

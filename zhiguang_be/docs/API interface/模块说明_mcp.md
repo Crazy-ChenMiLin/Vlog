@@ -35,7 +35,7 @@
 | 名称 | 作用 | 参数（`arguments`） |
 | --- | --- | --- |
 | `search_posts` | 搜索公开知文（走 ES 检索，登录用户不可见付费正文） | `query`（必填）、`size` 1~20 默认 5、`tags` 逗号分隔、`priceType` all/free/paid |
-| `get_post` | 按 ID 读知文详情（含可见性、付费标记、作者、计数） | `postId`（必填） |
+| `get_post` | 通过内部服务读取公开知文详情，付费正文按匿名读者规则保护 | `postId`（必填） |
 | `get_post_markdown` | 按 ID 读公开知文 Markdown 原文（付费未解锁只给摘要） | `postId`（必填） |
 | `get_feed` | 首页公开知文流分页 | `page` 默认 1、`size` 1~50 默认 10、`priceType` |
 | `list_news` | 抓取资讯（机器帖）Feed 分页 | `page`、`size` 1~50 默认 20、`channel` 可选 |

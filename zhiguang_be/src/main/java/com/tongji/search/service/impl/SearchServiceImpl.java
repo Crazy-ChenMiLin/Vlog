@@ -1,6 +1,7 @@
 package com.tongji.search.service.impl;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch.ElasticsearchAsyncClient;
 import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.SortOptions;
 import co.elastic.clients.elasticsearch._types.SortOrder;
@@ -17,6 +18,7 @@ import com.tongji.search.api.dto.SuggestResponse;
 import com.tongji.search.service.SearchService;
 import com.tongji.market.MarketRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -26,6 +28,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -36,6 +40,7 @@ import java.util.stream.Collectors;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class SearchServiceImpl implements SearchService {
 
     private final ElasticsearchClient es;
@@ -45,6 +50,42 @@ public class SearchServiceImpl implements SearchService {
      * ES 索引名：zhiguang 内容统一索引。
      */
     private static final String INDEX = "zhiguang_content_index";
+    private static final int RELATED_RECALL_LIMIT = 80;
+    private static final int RELATED_RECALL_TIMEOUT_MS = 300;
+
+    @Override
+    public CompletableFuture<List<Long>> listPublishedIdsByTags(List<String> tags, long excludePostId, int limit) {
+        List<FieldValue> tagValues = tags.stream().filter(Objects::nonNull).filter(tag -> !tag.isBlank())
+                .distinct().map(FieldValue::of).toList();
+        if (tagValues.isEmpty() || limit <= 0) return CompletableFuture.completedFuture(List.of());
+
+        try {
+            var request = new ElasticsearchAsyncClient(es._transport()).search(s -> s.index(INDEX)
+                    .size(Math.min(limit, RELATED_RECALL_LIMIT))
+                    .timeout(RELATED_RECALL_TIMEOUT_MS + "ms")
+                    .allowPartialSearchResults(false)
+                    .source(src -> src.filter(fields -> fields.includes("content_id")))
+                    .query(q -> q.bool(b -> b
+                            .filter(f -> f.term(t -> t.field("status").value("published")))
+                            .filter(f -> f.terms(t -> t.field("tags").terms(values -> values.value(tagValues))))
+                            .mustNot(f -> f.term(t -> t.field("content_id").value(excludePostId)))))
+                    .sort(o -> o.field(f -> f.field("publish_time").order(SortOrder.Desc)))
+                    .sort(o -> o.field(f -> f.field("content_id").order(SortOrder.Desc))), Map.class);
+            return request.thenApply(response -> {
+                if (response.timedOut()) throw new IllegalStateException("ES related recall timed out");
+                return response.hits().hits().stream().map(Hit::source).filter(Objects::nonNull)
+                        .map(source -> asLong(source.get("content_id"))).filter(Objects::nonNull)
+                        .filter(id -> id != excludePostId).distinct().toList();
+            }).orTimeout(RELATED_RECALL_TIMEOUT_MS, TimeUnit.MILLISECONDS).exceptionally(error -> {
+                request.cancel(true);
+                log.warn("ES related recall failed postId={}", excludePostId, error);
+                return List.of();
+            });
+        } catch (Exception e) {
+            log.warn("ES related recall failed postId={}", excludePostId, e);
+            return CompletableFuture.completedFuture(List.of());
+        }
+    }
 
     private String normalizePriceType(String priceType) {
         if ("free".equalsIgnoreCase(priceType)) {

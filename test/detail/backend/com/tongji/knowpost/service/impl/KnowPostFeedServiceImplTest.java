@@ -24,6 +24,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -143,6 +144,7 @@ class KnowPostFeedServiceImplTest {
     @Test
     void keepsLatestOrderAcrossDatabaseAndFragmentCache() {
         Map<String, String> cache = useRedisValues();
+        stubItemCacheWrites(cache);
         when(valueOperations.multiGet(anyList())).thenAnswer(invocation -> {
             List<String> keys = invocation.getArgument(0);
             return keys.stream().map(cache::get).toList();
@@ -165,12 +167,30 @@ class KnowPostFeedServiceImplTest {
         KnowPostFeedRow paid = row(1L);
         paid.setIsPaid(true);
         paid.setPriceFen(1990L);
-        when(mapper.listPublicFeedByIds(List.of(1L, 2L, 3L), "paid")).thenReturn(List.of(row(3L), paid));
-        when(marketRepository.entitledPostIds(Set.of(1L), 88L)).thenReturn(Set.of(1L));
+        Map<String, String> cache = new HashMap<>();
+        cache.put("feed:item:4", """
+                {"id":"4","title":"缓存标题","isPaid":true,"priceFen":2990,"liked":true,"hasEntitlement":true}
+                """);
+        when(valueOperations.multiGet(anyList())).thenAnswer(invocation -> {
+            List<String> keys = invocation.getArgument(0);
+            return keys.stream().map(cache::get).toList();
+        });
+        stubItemCacheWrites(cache);
+        when(mapper.listPublicFeedByIds(List.of(1L, 2L, 3L), "all")).thenReturn(List.of(row(3L), paid));
+        when(marketRepository.entitledPostIds(Set.of(1L, 4L), 88L)).thenReturn(Set.of(1L));
+        when(counterReadService.getCountsBatch("knowpost", List.of("1", "4"), List.of("like", "fav")))
+                .thenReturn(Map.of("4", Map.of("like", 70L)));
 
-        List<FeedItemResponse> items = service.listPublicFeedItemsByIds(List.of(1L, 2L, 3L), "paid", 88L);
-        assertThat(items).extracting(FeedItemResponse::id).containsExactly("1", "3");
+        List<FeedItemResponse> items = service.listPublicFeedItemsByIds(List.of(1L, 4L, 2L, 3L), "paid", 88L);
+        assertThat(items).extracting(FeedItemResponse::id).containsExactly("1", "4");
         assertThat(items.getFirst().hasEntitlement()).isTrue();
+        assertThat(items.getLast().hasEntitlement()).isFalse();
+        assertThat(items.getLast().liked()).isFalse();
+        assertThat(items.getLast().likeCount()).isEqualTo(70);
+        assertThat(cache).containsKeys("feed:item:1", "feed:item:3", "feed:item:4").doesNotContainKey("feed:item:2");
+        assertThat(service.listPublicFeedItemsByIds(List.of(4L, 3L, 1L), "free", 99L))
+                .extracting(FeedItemResponse::id).containsExactly("3");
+        verify(mapper, times(1)).listPublicFeedByIds(anyList(), eq("all"));
     }
 
     @Test
@@ -253,6 +273,17 @@ class KnowPostFeedServiceImplTest {
             return null;
         }).when(valueOperations).set(anyString(), anyString(), any(Duration.class));
         return cache;
+    }
+
+    private void stubItemCacheWrites(Map<String, String> cache) {
+        doAnswer(invocation -> {
+            List<String> keys = invocation.getArgument(1);
+            String json = invocation.getArgument(3);
+            long ttl = Long.parseLong(invocation.getArgument(4));
+            assertThat(ttl).isBetween(60L, 90L);
+            cache.put(keys.getLast(), json);
+            return 1L;
+        }).when(redis).execute(any(RedisScript.class), anyList(), anyString(), anyString(), anyString());
     }
 
     private KnowPostFeedRow row(long id) {

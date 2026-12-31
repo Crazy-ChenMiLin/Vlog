@@ -5,11 +5,15 @@ import com.tongji.knowpost.pojo.dto.KnowPostFeedCandidateDTO;
 import com.tongji.knowpost.pojo.response.FeedItemResponse;
 import com.tongji.knowpost.service.KnowPostFeedService;
 import com.tongji.recommendation.api.dto.RecommendedFeedResponse;
+import com.tongji.recommendation.evaluator.RecommendationDetailEvaluator;
 import com.tongji.recommendation.evaluator.RecommendationTagEvaluator;
 import com.tongji.recommendation.service.RecommendationInterestService;
 import com.tongji.recommendation.service.RecommendationService;
 import com.tongji.relation.service.RelationService;
+import com.tongji.search.service.SearchService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,18 +29,28 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tongji.recommendation.constant.RecommendationConstant.*;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class RecommendationServiceImpl implements RecommendationService {
+    private static final Pattern RELATED_CURSOR = Pattern.compile(CURSOR_PATTERN);
+    private static final Comparator<RankedFeedCandidateDTO> RANK_ORDER =
+            Comparator.comparingDouble(RankedFeedCandidateDTO::score).reversed()
+                    .thenComparing(ranked -> ranked.candidate().publishTime(), Comparator.nullsLast(Comparator.reverseOrder()))
+                    .thenComparing(ranked -> ranked.candidate().id(), Comparator.reverseOrder());
+
     private final KnowPostFeedService knowPostFeedService;
     private final RelationService relationService;
     private final CounterReadService counterReadService;
     private final StringRedisTemplate redis;
     private final RecommendationInterestService interestService;
+    private final SearchService searchService;
 
     private record RankedFeedCandidateDTO(KnowPostFeedCandidateDTO candidate, double score) {}
 
@@ -49,26 +63,43 @@ public class RecommendationServiceImpl implements RecommendationService {
     @Override
     public RecommendedFeedResponse getRecommendedFeed(long userId, int size, String priceType, String cursor) {
         int pageSize = Math.min(Math.max(size, 1), 50);
-        ParsedCursorDTO parsedCursor = parseCursor(cursor);
+        return getFeed(userId, pageSize, priceType, parseCursor(cursor),
+                SNAPSHOT_KEY_PREFIX + userId + ":" + priceType + ":" + pageSize + ":",
+                () -> rankCandidates(userId, priceType));
+    }
+
+    @Override
+    public RecommendedFeedResponse getRelatedFeed(long userId, long postId, int size, String cursor) {
+        if (cursor != null && !RELATED_CURSOR.matcher(cursor).matches()) throw invalidCursor();
+        int pageSize = Math.min(Math.max(size, 1), 30);
+        KnowPostFeedCandidateDTO current = knowPostFeedService.getFeedContext(postId, userId);
+        if (current == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "知文不存在或不可见");
+        return getFeed(userId, pageSize, "all", parseCursor(cursor),
+                RELATED_SNAPSHOT_KEY_PREFIX + userId + ":" + postId + ":" + pageSize + ":",
+                () -> rankRelatedCandidates(userId, current));
+    }
+
+    private RecommendedFeedResponse getFeed(long userId, int pageSize, String priceType, ParsedCursorDTO parsedCursor,
+                                            String keyPrefix, Supplier<List<Long>> rank) {
         String batchId = parsedCursor == null ? UUID.randomUUID().toString() : parsedCursor.batchId();
         int offset = parsedCursor == null ? 0 : parsedCursor.offset();
-        String key = SNAPSHOT_KEY_PREFIX + userId + ":" + priceType + ":" + pageSize + ":" + batchId;
+        String key = keyPrefix + batchId;
 
         List<Long> orderedIds;
-        if (parsedCursor == null) {
-            orderedIds = rankCandidates(userId, priceType);
-            // 首屏就保存快照：无论后续返回是否需要游标，本批次都能被同一批游标稳定复用。
-            if (!orderedIds.isEmpty()) {
-                try {
+        try {
+            if (parsedCursor == null) {
+                orderedIds = rank.get();
+                if (!orderedIds.isEmpty()) {
                     redis.opsForValue().set(key, snapshot(orderedIds), SNAPSHOT_TTL);
-                } catch (Exception e) {
-                    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "推荐暂不可用，请稍后重试");
                 }
+            } else {
+                orderedIds = getSnapshotIds(key);
             }
-        } else {
-            orderedIds = getSnapshotIds(key);
+        } catch (DataAccessException e) {
+            log.warn("Recommendation snapshot unavailable", e);
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "推荐暂不可用，请稍后重试");
         }
-        if (offset > orderedIds.size()) {
+        if (parsedCursor != null && offset >= orderedIds.size()) {
             throw invalidCursor();
         }
 
@@ -158,11 +189,37 @@ public class RecommendationServiceImpl implements RecommendationService {
         return candidates.values().stream()
                 .map(candidate -> new RankedFeedCandidateDTO(candidate,
                         scoreCandidate(candidate, followedAuthors, counts, tagWeights, now)))
-                .sorted(Comparator.comparingDouble(RankedFeedCandidateDTO::score).reversed()
-                        .thenComparing(ranked -> ranked.candidate().publishTime(), Comparator.nullsLast(Comparator.reverseOrder()))
-                        .thenComparing(ranked -> ranked.candidate().id(), Comparator.reverseOrder()))
+                .sorted(RANK_ORDER)
                 .map(ranked -> ranked.candidate().id())
                 .toList();
+    }
+
+    private List<Long> rankRelatedCandidates(long userId, KnowPostFeedCandidateDTO current) {
+        var relatedIds = searchService.listPublishedIdsByTags(current.tags(), current.id(), RELATED_TAG_LIMIT);
+        Map<Long, KnowPostFeedCandidateDTO> candidates = new HashMap<>();
+        knowPostFeedService.listPublicFeedCandidatesByAuthor(current.creatorId(), current.id(), RELATED_AUTHOR_LIMIT)
+                .forEach(candidate -> candidates.put(candidate.id(), candidate));
+        knowPostFeedService.listPublicFeedCandidates(CANDIDATE_LIMIT, "all", List.of())
+                .forEach(candidate -> candidates.putIfAbsent(candidate.id(), candidate));
+        List<Long> following = relationService.following(userId, FOLLOWING_LIMIT, 0);
+        if (!following.isEmpty()) {
+            knowPostFeedService.listPublicFeedCandidates(CANDIDATE_LIMIT, "all", following)
+                    .forEach(candidate -> candidates.putIfAbsent(candidate.id(), candidate));
+        }
+        knowPostFeedService.listPublicFeedCandidatesByIds(relatedIds.join()).forEach(candidate ->
+                candidates.putIfAbsent(candidate.id(), candidate));
+        candidates.remove(current.id());
+        if (candidates.isEmpty()) return List.of();
+
+        List<String> ids = candidates.keySet().stream().map(String::valueOf).toList();
+        Map<String, Map<String, Long>> counts = counterReadService.getCountsBatch("knowpost", ids, POPULARITY_METRICS);
+        Map<String, Integer> tagWeights = interestService.getFavoriteTagWeights(userId);
+        Instant now = Instant.now();
+        List<KnowPostFeedCandidateDTO> ranked = candidates.values().stream()
+                .map(candidate -> new RankedFeedCandidateDTO(candidate, RecommendationDetailEvaluator.scoreCandidate(
+                        current, candidate, tagWeights, counts.getOrDefault(candidate.id().toString(), Map.of()), now)))
+                .sorted(RANK_ORDER).map(RankedFeedCandidateDTO::candidate).toList();
+        return RecommendationDetailEvaluator.diversifyAuthors(ranked).stream().limit(RELATED_SNAPSHOT_LIMIT).toList();
     }
 
     private double scoreCandidate(KnowPostFeedCandidateDTO candidate, Set<Long> followedAuthors,

@@ -96,7 +96,7 @@ zg publish article.md --visible private --draft 123456789
 
 ## 阅读与检索
 
-公开内容可直接读取；未登录时 `feed` / `search` / `detail` 按匿名身份请求，已登录时带上令牌，返回与当前账号相关的状态（如 liked / faved、已解锁付费内容）。令牌过期时会先尝试刷新；刷新失败会提示登录态过期并按匿名身份读取公开内容，其他 401 仍按错误返回。
+`feed` 和 `search` 支持匿名读取。登录后会返回当前账号的点赞、收藏或付费解锁状态。`detail` 需要先执行 `zg login` 或设置访问令牌。令牌刷新失败时，`feed` 和 `search` 会以匿名身份重试，`detail` 会提示重新登录。
 
 ```bash
 zg feed --page 1 --size 10
@@ -149,7 +149,7 @@ zg delete 123456789 --yes
 | `zg feed [--page 1] [--size 20] [--price-type all] [--json]` | 查看首页知文流 |
 | `zg search <关键词> [--size 20] [--tags ...] [--price-type all] [--after ...] [--json]` | 搜索知文 |
 | `zg suggest <前缀> [--size 10] [--json]` | 搜索联想建议 |
-| `zg detail <文章ID> [--json]` | 查看知文详情 |
+| `zg detail <文章ID> [--json]` | 查看知文详情，需登录 |
 | `zg markdown <文章ID>` | 输出公开知文 Markdown 原文 |
 | `zg news [--page 1] [--size 20] [--channel ...] [--json]` | 查看资讯 Feed |
 | `zg channels [--json]` | 查看资讯来源频道及条数 |
