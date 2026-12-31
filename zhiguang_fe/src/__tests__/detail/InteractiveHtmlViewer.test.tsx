@@ -58,9 +58,12 @@ describe("htmlSandbox 工具函数", () => {
 describe("InteractiveHtmlViewer 组件", () => {
   const sampleHtml = "<!doctype html><html><body><h1>交互架构图</h1></body></html>";
 
-  it("使用无 allow-same-origin 的 iframe 沙箱渲染并支持源码与全屏切换", async () => {
+  it("使用无 allow-same-origin 的 iframe 沙箱渲染，对外不展示沙箱与重置按钮，并支持源码与真全屏切换", async () => {
     const user = userEvent.setup();
     render(<InteractiveHtmlViewer html={sampleHtml} title="系统架构" />);
+
+    expect(screen.queryByText("沙箱隔离")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "重置" })).not.toBeInTheDocument();
 
     const iframe = screen.getByTitle("系统架构") as HTMLIFrameElement;
     expect(iframe.getAttribute("sandbox")).toBe("allow-scripts");
@@ -77,12 +80,30 @@ describe("InteractiveHtmlViewer 组件", () => {
 
     await user.click(screen.getByRole("button", { name: "全屏" }));
     expect(screen.getByRole("dialog", { name: "系统架构 全屏预览" })).toBeInTheDocument();
-    expect(screen.getByTitle("系统架构 全屏视图").getAttribute("sandbox")).toBe("allow-scripts");
+    expect(screen.queryByRole("button", { name: "重置" })).not.toBeInTheDocument();
+    const fsIframe = screen.getByTitle("系统架构 全屏视图") as HTMLIFrameElement;
+    expect(fsIframe.getAttribute("sandbox")).toBe("allow-scripts");
     expect(document.querySelectorAll("iframe")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "退出全屏" })).toHaveFocus();
 
-    fireEvent.keyDown(window, { key: "Escape" });
+    // iframe 内转发 Escape 也可退出全屏
+    const channelId = fsIframe.getAttribute("srcdoc")?.match(/var c="([^"]+)"/)?.[1];
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { source: SANDBOX_MESSAGE_SOURCE, channelId, type: "escape" },
+          source: fsIframe.contentWindow
+        })
+      );
+    });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(document.querySelectorAll("iframe")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "全屏" })).toHaveFocus();
+
+    // 再次进入全屏并通过窗口 Escape 退出
+    await user.click(screen.getByRole("button", { name: "全屏" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("仅响应来自自身 iframe 且 channelId/type 合法的高度消息并按区间限制", () => {
