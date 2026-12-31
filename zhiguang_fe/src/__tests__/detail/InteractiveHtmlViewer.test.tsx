@@ -12,20 +12,10 @@ import {
 } from "@/utils/htmlSandbox";
 
 describe("htmlSandbox 工具函数", () => {
-  it("识别 interactive_html 类型与 .html/.htm 正文链接", () => {
-    expect(isInteractiveHtmlPost({ type: "interactive_html", contentUrl: null })).toBe(true);
-    expect(
-      isInteractiveHtmlPost({
-        type: "image_text",
-        contentUrl: "https://cdn.example.com/posts/1/content.html?X-Amz-Signature=abc"
-      })
-    ).toBe(true);
-    expect(
-      isInteractiveHtmlPost({
-        type: "image_text",
-        contentUrl: "https://cdn.example.com/posts/1/content.md"
-      })
-    ).toBe(false);
+  it("仅根据服务端 type=interactive_html 识别交互网页", () => {
+    expect(isInteractiveHtmlPost({ type: "interactive_html" })).toBe(true);
+    expect(isInteractiveHtmlPost({ type: "image_text" })).toBe(false);
+    expect(isInteractiveHtmlPost(null)).toBe(false);
   });
 
   it("注入严格 CSP 并移除 base 与 meta refresh 标签，用户自定义 CSP 无法削弱策略", () => {

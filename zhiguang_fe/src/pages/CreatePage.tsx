@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Navigate, useNavigate } from "react-router-dom";
 import AppLayout from "@/components/layout/AppLayout";
@@ -124,6 +124,15 @@ const CreatePage = () => {
       ? videoItems[0].url
       : null;
   const videoUploading = videoItems.some(it => it.status === "uploading" || it.status === "ready");
+
+  const htmlBytes = useMemo(
+    () => (htmlContent ? new Blob([htmlContent]).size : 0),
+    [htmlContent]
+  );
+  const htmlSummaryPreview = useMemo(
+    () => (contentMode === "html" && htmlContent ? extractHtmlSummary(htmlContent, 80) : ""),
+    [contentMode, htmlContent]
+  );
 
   // 所有 hooks 之后再判断登录态：未登录直接去登录页，避免写完才在发布时报 401。
   if (isLoading) {
@@ -312,12 +321,9 @@ const CreatePage = () => {
       }
       return;
     }
-    if (contentMode === "html") {
-      const htmlBytes = new Blob([htmlContent]).size;
-      if (htmlBytes > MAX_INTERACTIVE_HTML_BYTES) {
-        setError("交互网页文件大小请控制在 2MB 以内");
-        return;
-      }
+    if (contentMode === "html" && htmlBytes > MAX_INTERACTIVE_HTML_BYTES) {
+      setError("交互网页文件大小请控制在 2MB 以内");
+      return;
     }
     if (coverFailed) {
       setError("封面上传失败，请移除后重试");
@@ -724,8 +730,12 @@ const CreatePage = () => {
                         onChange={(e) => {
                           htmlReadSeqRef.current += 1;
                           setHtmlReading(false);
-                          setHtmlContent(e.target.value);
+                          const nextVal = e.target.value;
+                          setHtmlContent(nextVal);
                           if (htmlItems.length > 0) setHtmlItems([]);
+                          if (new Blob([nextVal]).size > MAX_INTERACTIVE_HTML_BYTES) {
+                            setError("交互网页文件大小请控制在 2MB 以内");
+                          }
                         }}
                       />
                     )}
@@ -1050,7 +1060,7 @@ const CreatePage = () => {
                         </h4>
                         <p className={styles.detailDesc}>
                           {contentMode === "html"
-                            ? (summary.trim() || extractHtmlSummary(htmlContent, 80) || "交互网页内容")
+                            ? (summary.trim() || htmlSummaryPreview || "交互网页内容")
                             : (content.trim() || "输入正文描述，真诚有价值的分享予人温暖")}
                         </p>
                         {selectedTags.length > 0 && (

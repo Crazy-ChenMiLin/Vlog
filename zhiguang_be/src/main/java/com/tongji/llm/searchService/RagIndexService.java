@@ -91,7 +91,11 @@ public class RagIndexService {
         if ("interactive_html".equalsIgnoreCase(row.getType())
                 || OssStorageService.isHtmlObjectKey(row.getContentObjectKey())) {
             log.info("Post {} is interactive_html, skip RAG indexing", postId);
-            deletePost(postId);
+            try {
+                deletePost(postId);
+            } catch (Exception e) {
+                log.warn("Skip RAG cleanup failed for interactive_html post {}: {}", postId, e.getMessage());
+            }
             return 0;
         }
 

@@ -166,10 +166,10 @@ describe("CourseDetailPage 交互网页渲染", () => {
     expect(screen.queryByRole("link", { name: "查看原文" })).not.toBeInTheDocument();
   });
 
-  it("兼容 type=image_text 但 contentUrl 为 .html 的知文，并从 SEO description 中剥离脚本", async () => {
+  it("interactive_html 缺少摘要时从正文抽取纯文本写入 SEO description 并剥离脚本", async () => {
     mockedKnowpost.detail.mockResolvedValue({
       id: "890423",
-      title: "兼容历史 HTML 链接",
+      title: "交互式系统流转图",
       description: "",
       contentUrl: "https://cdn.example.com/posts/890423/content.html?sig=1",
       images: [],
@@ -180,7 +180,7 @@ describe("CourseDetailPage 交互网页渲染", () => {
       favoriteCount: 0,
       isTop: false,
       visible: "public",
-      type: "image_text",
+      type: "interactive_html",
       publishTime: "2026-12-31T04:00:00Z",
       canRead: true
     });
@@ -193,7 +193,7 @@ describe("CourseDetailPage 交互网页渲染", () => {
 
     renderDetail();
 
-    const iframe = await screen.findByTitle("兼容历史 HTML 链接");
+    const iframe = await screen.findByTitle("交互式系统流转图");
     expect(iframe.getAttribute("sandbox")).toBe("allow-scripts");
     await waitFor(() => {
       const metaDesc = document.querySelector('meta[name="description"]')?.getAttribute("content") ?? "";

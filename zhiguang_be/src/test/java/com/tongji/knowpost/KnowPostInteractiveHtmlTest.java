@@ -213,11 +213,16 @@ class KnowPostInteractiveHtmlTest {
         row.setContentObjectKey("posts/" + POST_ID + "/content.html");
         row.setContentUrl("https://cdn.example.com/posts/" + POST_ID + "/content.html");
         when(mapper.findDetailById(POST_ID)).thenReturn(row);
+        when(mapper.findDetailByIdWithoutCover(POST_ID)).thenReturn(row);
 
         int indexed = service.reindexSinglePost(POST_ID);
 
         assertThat(indexed).isZero();
         verify(es).deleteByQuery(any(Function.class));
         verifyNoInteractions(vectorStore);
+
+        // ES 清理异常时同样不阻断 interactive_html 跳过路径
+        when(es.deleteByQuery(any(Function.class))).thenThrow(new RuntimeException("es unavailable"));
+        assertThat(service.reindexSinglePost(POST_ID)).isZero();
     }
 }

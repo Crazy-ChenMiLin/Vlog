@@ -12,24 +12,17 @@ export const SANDBOX_CSP = [
   "font-src data:",
   "media-src data: blob:",
   "connect-src 'none'",
+  "frame-src 'none'",
+  "child-src 'none'",
   "form-action 'none'",
   "base-uri 'none'",
   "object-src 'none'"
 ].join("; ");
 
 export function isInteractiveHtmlPost(
-  detail?: { type?: string | null; contentUrl?: string | null } | null
+  detail?: { type?: string | null } | null
 ): boolean {
-  if (!detail) return false;
-  if (detail.type === INTERACTIVE_HTML_POST_TYPE) return true;
-  if (!detail.contentUrl) return false;
-  try {
-    const pathname = new URL(detail.contentUrl, "https://zhiguang.local").pathname.toLowerCase();
-    return pathname.endsWith(".html") || pathname.endsWith(".htm");
-  } catch {
-    const clean = detail.contentUrl.split(/[?#]/)[0].toLowerCase();
-    return clean.endsWith(".html") || clean.endsWith(".htm");
-  }
+  return detail?.type === INTERACTIVE_HTML_POST_TYPE;
 }
 
 export function clampSandboxHeight(value: unknown): number | null {
@@ -79,8 +72,11 @@ export function buildSandboxedHtml(rawHtml: string, channelId: string): string {
   return result;
 }
 
+const SUMMARY_SCAN_LIMIT = 65536;
+
 export function extractHtmlSummary(rawHtml: string, maxLen = 50): string {
-  const withoutBlocks = rawHtml
+  const sample = rawHtml.length > SUMMARY_SCAN_LIMIT ? rawHtml.slice(0, SUMMARY_SCAN_LIMIT) : rawHtml;
+  const withoutBlocks = sample
     .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<(script|style|noscript|template)\b[^>]*>[\s\S]*?<\/\1>/gi, " ");
   const plain = withoutBlocks

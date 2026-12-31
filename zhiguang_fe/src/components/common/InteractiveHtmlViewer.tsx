@@ -31,6 +31,7 @@ const InteractiveHtmlViewer = ({ html, title, className }: InteractiveHtmlViewer
   }, [html, resetSeed]);
 
   useEffect(() => {
+    if (fullscreen) return;
     const onMessage = (event: MessageEvent) => {
       if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) {
         return;
@@ -54,7 +55,7 @@ const InteractiveHtmlViewer = ({ html, title, className }: InteractiveHtmlViewer
 
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [channelId]);
+  }, [channelId, fullscreen]);
 
   useEffect(() => {
     if (!fullscreen) return;
