@@ -1,0 +1,30 @@
+plugins {
+    id 'com.android.application' version '8.2.2'
+}
+
+android {
+    namespace 'xyz.chenmilin.zhiguang'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'xyz.chenmilin.zhiguang'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '0.1.0'
+        def api = providers.gradleProperty('zhiguangApi').getOrElse('https://web.chenmilin.xyz')
+        def uri = new URI(api)
+        if (uri.scheme != 'https' || !uri.host || uri.userInfo || uri.query || uri.fragment || !(uri.path in ['', '/'])) {
+            throw new GradleException('zhiguangApi must be an HTTPS origin')
+        }
+        buildConfigField 'String', 'API_ORIGIN', '"' + api.replaceAll('/$', '') + '"'
+    }
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    testOptions.unitTests.returnDefaultValues = false
+}
+
+dependencies { testImplementation 'junit:junit:4.13.2' }
